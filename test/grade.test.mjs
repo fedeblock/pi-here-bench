@@ -1,14 +1,14 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BenchBreakdown } from '../src/errors.mjs';
 import { fetchJars, rhinoArgv } from '../src/rhino.mjs';
-import { graderProfile } from '../src/sandbox.mjs';
+import { allowedOperations, checkSystemProfiles, graderProfile } from '../src/sandbox.mjs';
 import { grade, gradeSnapshots, score } from '../src/codegolf/grade.mjs';
 
 // Shared with the calibration test and the runner; downloaded once, verified by hash.
@@ -64,11 +64,24 @@ test('grader profile denies by default and allows only the JVM, its home and the
     `(subpath "${java.home}")`, '(subpath "/private/var/folders/x/T/w")',
     '(deny mach-lookup (xpc-service-name-prefix ""))', `(literal "${join(java.home, 'lib', 'libosxapp.dylib')}")`])
     assert.ok(p.includes(line), line);
-  assert.ok(p.indexOf('(deny mach-lookup') > p.indexOf('(import "system.sb")'), 'the xpc deny must come after the import');
-  for (const word of ['(allow default)', 'lsopen', 'appleevent', 'network', 'signal', 'file-write', 'mach-lookup (global', '/Users', '/Volumes'])
+  const imported = p.indexOf('(import "system.sb")');
+  assert.ok(p.indexOf('(deny mach-lookup') > imported, 'the xpc deny must come after the import');
+  assert.ok(p.indexOf('(deny file-write* file-write-create file-write-data file-write-unlink file-ioctl (prefix "/"))') > imported,
+    'the write deny must come after the import');
+  assert.ok(p.indexOf('(deny sysctl-write (sysctl-name-prefix ""))') > imported);
+  assert.deepEqual(p.match(/\(allow file-write[^\n]*/g), ['(allow file-write-data (literal "/dev/null"))']);
+  for (const word of ['(allow default)', 'lsopen', 'appleevent', 'network', 'signal', 'mach-lookup (global', '/Users', '/Volumes', '/cores'])
     assert.ok(!p.includes(word), word);
   assert.throws(() => graderProfile('relative/dir', java), BenchBreakdown);
   assert.throws(() => graderProfile('/tmp/a"b', java), BenchBreakdown);
+});
+
+test('grader profile fails closed when the base profiles grant an unknown write', () => {
+  assert.deepEqual([...allowedOperations('(allow file-read*\n  file-write-data ; note\n (literal "/x"))')], ['file-read*', 'file-write-data']);
+  assert.doesNotThrow(() => checkSystemProfiles());
+  assert.doesNotThrow(() => checkSystemProfiles(['(allow file-write-create (prefix "/cores/"))']));
+  assert.throws(() => checkSystemProfiles(['(allow file-read* file-write-mode (literal "/x"))']),
+    (error) => error instanceof BenchBreakdown && /file-write-mode/.test(error.message));
 });
 
 test('grader profile fails closed when a GUI library to deny is not where expected', () => {
@@ -122,6 +135,21 @@ for (const [name, body] of Object.entries(ESCAPES)) {
     assert.equal(r.pass, false);
   });
 }
+
+// system.sb lets any process create regular files under /cores: a solution
+// could fill the disk or pass state between graded runs.
+test('sandbox: files cannot be created under /cores — no', async () => {
+  const tag = `phb-probe-${process.pid}-${Date.now()}`;
+  const paths = [`/cores/${tag}-raf`, `/cores/${tag}-new`];
+  const body = `var n=0;try{var f=new java.io.RandomAccessFile("${paths[0]}","rw");f.setLength(1048576);f.close();n++}catch(e){}`
+    + `try{if(new java.io.File("${paths[1]}").createNewFile())n++}catch(e){}return n?"escaped":"blocked"`;
+  try {
+    const r = await run(`function g(){${body}}`, { timeLimitMs: 30000 }, { ...task, tests: [{ input: [], output: 'blocked' }] });
+    assert.deepEqual([r.pass, paths.filter((path) => existsSync(path))], [true, []]);
+  } finally {
+    for (const path of paths) rmSync(path, { force: true });
+  }
+});
 
 test('score', () => {
   assert.equal(score(40, 20, true), 0.25);
