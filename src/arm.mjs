@@ -20,6 +20,10 @@ const RESOURCE_KEYS = ['mode', 'load'];
 const ODD_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/;
 // pi reads these as patterns or modifiers, not as names.
 const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_-]*$/;
+// pi lists the skills in the system prompt only if one of these tools can read them.
+const SKILL_READERS = ['read', 'bash'];
+// Quoted, tagged, merged or flow keys: YAML reads another key than the one written.
+const SPECIAL_YAML = /^["'?!&*<[{|>%@`]/;
 
 // Every option pi parses itself. A preset may only add extension flags and system prompt text.
 const PI_FLAGS = new Set(['help', 'version', 'mode', 'continue', 'resume', 'provider', 'model', 'api-key',
@@ -113,6 +117,7 @@ function frontmatter(text, fail) {
       continue;
     }
     if (!line.trim() || line.startsWith('#')) continue;
+    if (SPECIAL_YAML.test(line)) fail(`el frontmatter tiene una clave entre comillas o con sintaxis especial: \`${line}\``);
     const match = /^([^\s:][^:]*):(?:[ \t]+(.*))?$/.exec(line);
     if (!match) fail(`el frontmatter tiene una línea que no se entiende: \`${line}\``);
     const key = match[1].trim();
@@ -176,8 +181,9 @@ function resolveSkill(written, context) {
 
   const fields = frontmatter(read(() => readFileSync(file, 'utf8')), fail);
   checkDescription(fields.get('description'), fail);
-  if (withoutComment(fields.get('disable-model-invocation')?.value ?? '').toLowerCase() === 'true') {
-    fail('`disable-model-invocation: true`: el modelo nunca la vería');
+  const hidden = fields.get('disable-model-invocation');
+  if (hidden && (hidden.more.length > 0 || !/^(false)?$/i.test(withoutComment(hidden.value)))) {
+    fail('solo se admite `disable-model-invocation: false` en una línea: con `true` el modelo nunca vería la skill');
   }
   const folder = basename(isFolder ? path : dirname(path)); // pi's fallback name
   return { path, file, name: skillName(fields.get('name'), fail) ?? folder };
@@ -202,6 +208,9 @@ function checkTools(tools, fail) {
   return unique(tools);
 }
 
+// pi reads a system prompt as a file when `existsSync(value)` in the run folder, which is not this one.
+const couldBePath = (text) => !/\s/.test(text.trim()) || /^(~|\.{0,2}\/)|\.\w+$/.test(text.trim());
+
 // Follows pi's own parsing, so that no argument slips in as another one's value.
 function checkExtraArgs(args, { home, cwd, fail }) {
   const refuse = (arg, why) => fail(`extraArgs: \`${arg}\` ${why}`);
@@ -213,6 +222,7 @@ function checkExtraArgs(args, { home, cwd, fail }) {
       if (statOrNull(resolvePath(text, { home, cwd }))?.isFile()) {
         refuse(arg, 'nombra un archivo, que la corrida no podría leer; escribe el texto');
       }
+      if (couldBePath(text)) refuse(arg, `con \`${text}\`, que podría ser una ruta que pi leería; escribe una frase`);
       continue;
     }
     if (!arg.startsWith('--') || arg === '--') refuse(arg, 'no se admite: ni mensajes, ni archivos, ni opciones cortas');
@@ -225,7 +235,8 @@ function checkExtraArgs(args, { home, cwd, fail }) {
 
 // ---- presets ----
 
-function checkInlineKeys(name, raw) {
+// pi-here ignores unknown keys, so a typo would leave an arm without what it was meant to load.
+function checkKeys(name, raw) {
   const check = (object, allowed, where) => {
     const unknown = isObject(object) ? Object.keys(object).find((key) => !allowed.includes(key)) : undefined;
     if (unknown !== undefined) throw new ArmError(`preset \`${name}\`: clave desconocida \`${unknown}\` en ${where}`);
@@ -253,7 +264,7 @@ function findProfile(name, { inline, presets }) {
     return { profile: inlineProfile(name, BARE), warnings };
   }
   if (Object.hasOwn(inline, name)) {
-    checkInlineKeys(name, inline[name]);
+    checkKeys(name, inline[name]);
     if (Object.hasOwn(presets, name)) {
       warnings.push(`el preset \`${name}\` del experimento sustituye al de pi-here del mismo nombre`);
     }
@@ -263,6 +274,7 @@ function findProfile(name, { inline, presets }) {
     const available = unique(['bare', ...Object.keys(inline), ...Object.keys(presets)]);
     throw new ArmError(`el preset \`${name}\` no existe. Disponibles: ${available.join(', ')}`);
   }
+  checkKeys(name, presets[name]);
   return { profile: namedProfile(name, presets), warnings };
 }
 
@@ -286,6 +298,9 @@ function resolveArm(value, settings, sources) {
   const tools = checkTools(profile.tools ?? DEFAULT_TOOLS, fail);
   const extensions = unique(profile.extensions.load.map((path) => resolveExtension(path, context)));
   const skills = resolveSkills(profile.skills.load, context);
+  if (skills.length > 0 && !tools.some((tool) => SKILL_READERS.includes(tool))) {
+    fail('carga skills pero sus herramientas no incluyen `read` ni `bash`: pi no las mostraría al modelo');
+  }
 
   if (profile.model !== null && profile.model !== model) {
     warnings.push(`el preset pide el modelo \`${profile.model}\`; se usa el del experimento, \`${model}\``);

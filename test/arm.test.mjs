@@ -176,6 +176,28 @@ test('rejects unknown keys in an inline preset', async (t) => {
   await rejects(armOf(box, { presets: { p: preset({ skills: { mode: 'only', Load: [] } }) } }), /`Load`/);
 });
 
+test('rejects unknown keys in a pi-here preset that an arm uses', async (t) => {
+  const cases = [
+    [preset({ extensions: { mode: 'only', loads: ['a.ts'] } }), /`loads`/],
+    [preset({ skills: { mode: 'only', Load: ['s'] } }), /`Load`/],
+    [preset({ tool: ['read'] }), /`tool`/],
+    [preset({ extraArg: ['--x'] }), /`extraArg`/],
+  ];
+  for (const [definition, pattern] of cases) {
+    await rejectsPreset(t, definition, {}, /`p`/, pattern);
+    const box = sandbox(t, { presets: { p: definition } });
+    await rejects(resolveArms(experiment({
+      variable: 'autoReply', values: [false, true], reference: false,
+      fixed: { model: MODEL, thinking: 'medium', preset: 'p' },
+    }), box.opts), pattern);
+  }
+});
+
+test('ignores unknown keys in pi-here presets that no arm uses', async (t) => {
+  const box = sandbox(t, { presets: { p: preset({ description: 'x' }), other: preset({ tool: ['read'] }) } });
+  assert.deepEqual((await armOf(box)).warnings, []);
+});
+
 test('rejects an inline preset that nothing uses, so a typo cannot fall back to another one', async (t) => {
   const box = sandbox(t, { presets: { p: preset() } });
   await rejects(armOf(box, { presets: { P: preset({ tools: ['read'] }) } }), /`P`/, /no se usa/);
@@ -303,6 +325,30 @@ test('rejects skills that pi would not load as declared', async (t) => {
   await rejectsPreset(t, preset({ skills: only('~/s.txt') }), { files: { 's.txt': skillText('one') } }, /\.md/);
 });
 
+test('rejects keys that pi\'s YAML parser would read differently', async (t) => {
+  const skill = (extra) => ({ 's/SKILL.md': `---\nname: one\ndescription: x\n${extra}\n---\n` });
+  const keys = ['"disable-model-invocation": true', "'disable-model-invocation': true", '? disable-model-invocation',
+    '!!str disable-model-invocation: true', '<<: *defaults'];
+  for (const line of keys) {
+    await rejectsPreset(t, preset({ skills: only('~/s') }), { files: skill(line) }, /clave/);
+  }
+  for (const line of ['"name": other', "'name': other"]) {
+    await rejectsPreset(t, preset({ skills: only('~/s') }),
+      { files: { 's/SKILL.md': `---\n${line}\ndescription: x\n---\n` } }, /clave/);
+  }
+});
+
+test('rejects any disable-model-invocation other than a plain false', async (t) => {
+  const skill = (value) => ({ 's/SKILL.md': `---\nname: one\ndescription: x\ndisable-model-invocation:${value}\n---\n` });
+  for (const value of ['\n  true', '\n\n  true', ' false\n  true', '\n- true', ' !!bool true', ' &a true', ' *a', ' >\n  true', ' True']) {
+    await rejectsPreset(t, preset({ skills: only('~/s') }), { files: skill(value) }, /disable-model-invocation/);
+  }
+  for (const value of [' false', ' False # comment', '']) {
+    const box = sandbox(t, { files: skill(value), presets: { p: preset({ skills: only('~/s') }) } });
+    assert.deepEqual((await armOf(box)).skillNames, ['one']);
+  }
+});
+
 test('rejects two skills with the same name, showing both paths', async (t) => {
   const files = { 'a/one/SKILL.md': skillText('same'), 'b/two/SKILL.md': skillText('same') };
   await rejectsPreset(t, preset({ skills: only('~/a/one', '~/b/two') }), { files }, /`same`/, /a\/one/, /b\/two/);
@@ -391,6 +437,29 @@ test('rejects a system prompt that names a file the run could not read', async (
     { files: { 'prompt.md': 'x' } }, /extraArgs/, /archivo/);
 });
 
+test('rejects an existing file as system prompt even when its name has spaces', async (t) => {
+  await rejectsPreset(t, preset({ extraArgs: ['--system-prompt', 'my prompt.md'] }),
+    { files: { 'my prompt.md': 'x' } }, /extraArgs/, /nombra un archivo/);
+});
+
+// pi reads the value as a file if it exists in the run folder, which the bench cannot know here.
+test('rejects a system prompt that could be a path in the run folder', async (t) => {
+  const values = ['AGENTS.md', 'solution.js', 'notes', 'AGENTS.md\n', ' AGENTS.md ', './my notes.md',
+    '../my notes.md', '/tmp/my notes.md', '~/my notes.md', 'my notes.md'];
+  for (const flag of ['--system-prompt', '--append-system-prompt']) {
+    for (const value of values) {
+      await rejectsPreset(t, preset({ extraArgs: [flag, value] }), {}, /extraArgs/, /ruta/);
+    }
+  }
+});
+
+test('accepts a system prompt written as a sentence', async (t) => {
+  for (const value of ['Be brief.', 'First line\nsecond line']) {
+    const arm = await armOf(sandbox(t, { presets: { p: preset({ extraArgs: ['--system-prompt', value] }) } }));
+    assert.ok(arm.piArgs.includes(value));
+  }
+});
+
 test('keeps harmless extra arguments before the fixed flags', async (t) => {
   const extraArgs = ['--append-system-prompt', 'Be brief.', '--flag', 'value', '--other=1', '--last'];
   const box = sandbox(t, { presets: { p: preset({ extraArgs, contextFiles: false }) } });
@@ -440,6 +509,17 @@ test('keeps an explicit tool list, and an empty one disables all tools', async (
 test('rejects tool patterns and modifiers', async (t) => {
   for (const tools of [['*'], ['+grep'], ['-bash'], ['read,bash'], ['mcp__*']]) {
     await rejectsPreset(t, preset({ tools }), {}, /herramienta/);
+  }
+});
+
+test('rejects skills without read or bash: pi would leave them out of the prompt', async (t) => {
+  const files = { 's/SKILL.md': skillText('one') };
+  for (const tools of [['edit', 'write'], [], ['Read'], ['grep']]) {
+    await rejectsPreset(t, preset({ skills: only('~/s'), tools }), { files }, /`read`/, /`bash`/);
+  }
+  for (const tools of [['read'], ['bash', 'write'], null]) {
+    const box = sandbox(t, { files, presets: { p: preset({ skills: only('~/s'), tools }) } });
+    assert.deepEqual((await armOf(box)).skillNames, ['one']);
   }
 });
 
