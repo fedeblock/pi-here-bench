@@ -84,9 +84,29 @@ test('statement is plain text with paragraphs, nested lists and inline spacing',
   assert.ok(!/<\/?(p|code|pre|ol|ul|li|strong)\b/.test(statement));
   assert.ok(statement.includes('represent unlit ones.\n\nThe display has 8 hexadecimal digits'));
   assert.match(statement, /^1\. All numbers must fit in a 32-bit signed integer\.\n2\. Negative numbers/m);
-  assert.match(statement, /^ {2}- 0 displays as \[ {7}0\]\.$/m);
-  assert.ok(statement.includes('[  C0FFEE]'));
+  assert.match(statement, /^ {2}- `0` displays as `\[ {7}0\]`\.$/m);
+  assert.ok(statement.includes('`[  C0FFEE]`'));
   assert.match(statement, /^- For the 6th digit/m);
+});
+
+test('<pre> blocks are fenced and inline code uses backticks', () => {
+  const { statement } = loadTask(dest, '22');
+  const source = data.problems[1].statement_html;
+  // This block holds no entities, so it must appear byte for byte.
+  const block = /<pre><code[^>]*>([\s\S]*?)<\/code><\/pre>/.exec(source)[1];
+  assert.ok(statement.includes(`\n\n\`\`\`\n${block}\`\`\`\n\n`));
+  assert.match(statement, /^`#` characters represent lit segments; `\.` characters represent unlit ones\.$/m);
+  // Outside the fence nothing may read as a markdown heading.
+  assert.doesNotMatch(statement.replace(/^```$[\s\S]*?^```$/gm, ''), /^\s*#/m);
+});
+
+test('code that backticks cannot hold stays as plain text, and fences outgrow their content', async () => {
+  const source = structuredClone(data);
+  source.problems[0].statement_html = '<pre><code>```\nx\n\n</code></pre>\n'
+    + '<p><code>a`b</code> <code>&#96;</code> <code><strong>n</strong>!</code> <code></code><code>ok</code></p>';
+  const target = fresh('backticks');
+  await importCodegolf({ dest: target, fetchFn: fakeSite({ source }) });
+  assert.equal(loadTask(target, '02').statement, '````\n```\nx\n\n````\n\na`b ` n! `ok`');
 });
 
 test('entities are decoded exactly once, in text and in <pre>', async () => {
@@ -98,8 +118,8 @@ test('entities are decoded exactly once, in text and in <pre>', async () => {
   const target = fresh('entities');
   await importCodegolf({ dest: target, fetchFn: fakeSite({ source }) });
   const task = loadTask(target, '02');
-  assert.equal(task.statement, '  a < b && "&lt;"\n\nSee the <link> next line &amp; done');
-  assert.equal(task.inputs[0].description, '1 <= len(a)');
+  assert.equal(task.statement, '```\n  a < b && "&lt;"\n```\n\nSee the <link> next line &amp; done');
+  assert.equal(task.inputs[0].description, '`1 <= len(a)`');
 });
 
 test('identifies itself with a generic User-Agent', async () => {
@@ -120,6 +140,19 @@ test('hash is stable and changes with test data', async () => {
   assert.notEqual(changed.hash, first.hash);
   assert.equal(loadTask(target, '22').tests[0].output, 8);
   assert.deepEqual(readdirSync(join(root, 'hash')), ['codegolf-js']);
+});
+
+test('hash ignores published solutions but covers the best known size', async () => {
+  const target = fresh('hash-scope');
+  const { hash } = await importCodegolf({ dest: target, fetchFn });
+  const solutions = { 'model-a': 'g=1', 'model-b': 'g=2' };
+  const published = await importCodegolf({ dest: target, fetchFn: fakeSite({ solutions }) });
+  assert.equal(published.hash, hash);
+  assert.equal(readFileSync(join(target, 'published', '22__model-b.js'), 'utf8'), 'g=2');
+  const source = structuredClone(data);
+  source.problems[1].cells.js.best -= 1;
+  const shorter = await importCodegolf({ dest: target, fetchFn: fakeSite({ source }) });
+  assert.notEqual(shorter.hash, hash);
 });
 
 test('a failed download leaves nothing behind', async () => {

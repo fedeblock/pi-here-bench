@@ -23,6 +23,22 @@ function decodeEntities(text) {
   });
 }
 
+// Fenced so that diagram lines starting with `#` are not read as headings.
+function fencedBlock(token) {
+  const content = decodeEntities(token.replace(/<[^>]*>/g, '').replace(/\n$/, ''));
+  const longest = Math.max(2, ...(content.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  return `${fence}\n${content}\n${fence}`;
+}
+
+// Backticks only where they can hold the content; otherwise plain text.
+function inlineCode(token) {
+  const body = token.slice(token.indexOf('>') + 1, token.lastIndexOf('<'));
+  const text = decodeEntities(body.replace(/<[^>]*>/g, '').replace(/\s*\n\s*/g, ' '));
+  const fits = text && !/[<\n]/.test(body) && !/[`\n]/.test(text);
+  return fits ? `\`${text}\`` : text;
+}
+
 // <pre> blocks are copied as they are. The rest loses its tags but keeps
 // paragraphs, lists and runs of spaces (`[       0]` is part of a statement).
 function htmlToText(html) {
@@ -30,22 +46,26 @@ function htmlToText(html) {
   let text = '';
   let breaks = 0;
   let marker = '';
-  let afterPre = false;
 
   const separate = (count) => { breaks = Math.max(breaks, count); };
-  const emit = (chunk, isPre = false) => {
-    if (text && breaks) text = (afterPre ? text : text.trimEnd()) + '\n'.repeat(breaks);
+  const emit = (chunk) => {
+    if (text && breaks) text = text.trimEnd() + '\n'.repeat(breaks);
     text += marker + chunk;
     breaks = 0;
     marker = '';
-    afterPre = isPre;
   };
 
-  for (const token of html.split(/(<pre\b[^>]*>[\s\S]*?<\/pre>|<\/?[a-zA-Z][^>]*>)/)) {
+  // <pre> goes first: the <code> inside it belongs to the block.
+  for (const token of html.split(/(<pre\b[^>]*>[\s\S]*?<\/pre>|<code\b[^>]*>[\s\S]*?<\/code>|<\/?[a-zA-Z][^>]*>)/)) {
     if (/^<pre\b/.test(token)) {
       separate(2);
-      emit(decodeEntities(token.replace(/<[^>]*>/g, '').replace(/\n+$/, '')), true);
+      emit(fencedBlock(token));
       separate(2);
+      continue;
+    }
+    if (/^<code\b[\s\S]*<\/code>$/.test(token)) {
+      const code = inlineCode(token);
+      if (code) emit(code);
       continue;
     }
     const tag = /^<(\/?)([a-zA-Z][\w-]*)/.exec(token);
@@ -69,7 +89,7 @@ function htmlToText(html) {
       marker = `${'  '.repeat(Math.max(lists.length - 1, 0))}${bullet} `;
     }
   }
-  return afterPre ? text : text.trimEnd();
+  return text.trimEnd();
 }
 
 async function download(url, fetchFn) {
@@ -191,7 +211,8 @@ export async function importCodegolf({ dest, baseUrl = DEFAULT_BASE_URL, fetchFn
   const files = [];
   for (const problem of problems) files.push(...await fetchProblem(problem, base, fetchFn));
 
-  const hash = hashFiles(files);
+  // Published solutions change no prompt, test or score, so they stay out of the hash.
+  const hash = hashFiles(files.filter(([path]) => !path.startsWith('published/')));
   const suite = { id: SUITE_ID, hash, importedAt: new Date().toISOString() };
   writeSuite(target, [...files, ['suite.json', `${JSON.stringify(suite, null, 2)}\n`]]);
   return { hash, tasks: problems.length };
