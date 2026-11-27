@@ -4,10 +4,11 @@ import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, sep } from 'node:path';
+import { dirname, isAbsolute, join, sep } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { resolveArms } from '../src/arm.mjs';
 import { buildPrompt } from '../src/codegolf/prompt.mjs';
@@ -109,6 +110,7 @@ function world(t, { models = MODELS, settings = SETTINGS } = {}) {
     write(`${agent}/${name}`, `SECRET-${name}`);
   }
   write(`${agent}/bin/rg`, '#!/bin/sh\n');
+  chmodSync(write(`${agent}/bin/pi`, '#!/bin/sh\necho STUB-PI\n'), 0o755);
   const skillText = (name) => `---\nname: ${name}\ndescription: Use when testing\n---\n`;
   const extension = write(`${agent}/npm/node_modules/pkg/extensions/e.ts`, 'export default function () {}\n');
   const skill = dirname(write(`${agent}/skills/demo/SKILL.md`, skillText('demo')));
@@ -290,8 +292,17 @@ test('what cannot be prepared stops the bench for good and leaves nothing behind
 test('argv runs pi under the profile, in RPC mode, ignoring project files', (t) => {
   const box = world(t);
   const run = box.prepare();
-  assert.deepEqual(run.argv, ['sandbox-exec', '-f', run.profilePath, 'pi', ...box.arm().piArgs,
+  assert.deepEqual(run.argv, ['/usr/bin/sandbox-exec', '-f', run.profilePath, join(box.agent, 'bin', 'pi'), ...box.arm().piArgs,
     '--mode', 'rpc', '--session-dir', run.sessionDir, '--no-approve']);
+  // Neither program is looked up, nor found where the run can write.
+  for (const program of [run.argv[0], run.argv[3]]) assert.ok(isAbsolute(program) && !program.startsWith(`${run.dir}${sep}`));
+});
+
+test('without the pi launcher nothing is prepared', (t) => {
+  const box = world(t);
+  rmSync(join(box.agent, 'bin', 'pi'));
+  assert.throws(() => prepareRun(box.options()), (error) => error instanceof BenchBreakdown && error.fatal);
+  assert.deepEqual(leftInRoot(box), []);
 });
 
 test('the environment is built from nothing: no keys, no other PI_ variables', (t) => {
@@ -419,11 +430,29 @@ test('a resource folder that links to another place inside the agent folder is f
 // ---- inside the sandbox ----
 
 function inside(run, script) {
-  return spawnSync(run.argv[0], ['-f', run.profilePath, '/bin/bash', '-c', script],
+  return spawnSync('/usr/bin/sandbox-exec', ['-f', run.profilePath, '/bin/bash', '-c', script],
     { cwd: run.workDir, env: run.env, encoding: 'utf8', timeout: 120000 });
 }
 
 const quoted = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+
+const made = (run, script) => {
+  const result = inside(run, script);
+  assert.equal(result.status, 0, `${script}: ${result.stderr}`);
+};
+
+test('a planted sandbox-exec or pi in the run is not what a second start runs', (t) => {
+  const box = world(t);
+  const run = box.prepare();
+  const marker = join(box.base, 'marker');
+  const bin = join(run.dir, 'bin');
+  made(run, `for n in sandbox-exec pi; do printf '#!/bin/sh\\necho PLANTED-%s\\n/usr/bin/touch %s\\n' $n ${quoted(marker)} `
+    + `> ${quoted(bin)}/$n && chmod +x ${quoted(bin)}/$n || exit 1; done`);
+  const [command, ...args] = run.argv;
+  const second = spawnSync(command, args, { cwd: run.workDir, env: run.env, encoding: 'utf8', input: '' });
+  assert.equal(second.stdout, 'STUB-PI\n', second.stderr);
+  assert.ok(!existsSync(marker));
+});
 
 test('inside: the run works in its folder, runs rhino and cannot see other runs or the originals', (t) => {
   const box = world(t);
@@ -462,17 +491,6 @@ function bystander(box) {
   return { folder, file, untouched: () => assert.deepEqual(state(), before) };
 }
 
-// Sets the flags of a path itself, without `stat` and without following a link
-// (setattrlist): what `chflags` cannot do on an entry that hides its attributes.
-const rawFlags = (path, flags) => `/usr/bin/perl -e 'my $p = shift; my $want = pack("SSLLLLL", 5, 0, 0x40000, 0, 0, 0, 0); `
-  + `my $value = pack("L", ${flags}); exit(syscall(221, $p, $want, $value, 4, 1) ? 1 : 0)' ${path}`;
-const HIDE = 'everyone deny readattr,readsecurity';
-// Each leaves an entry that cannot be examined, and proves that it holds: `rm`
-// passes over it without a word.
-const survives = (name) => `{ /bin/rm -rf ${name} 2>/dev/null; [[ " $(echo *) " == *" ${name} "* ]]; }`;
-const hidden = (create, name, chmod = 'chmod') => `${create} && ${chmod} +a "${HIDE}" ${name} && ${rawFlags(name, 2)}`
-  + ` && ${survives(name)}`;
-
 test('destroy removes everything, and can be called twice', (t) => {
   const box = world(t);
   const run = box.prepare();
@@ -481,6 +499,32 @@ test('destroy removes everything, and can be called twice', (t) => {
   assert.deepEqual(leftInRoot(box), []);
   run.destroy();
 });
+
+// The name that, passed to the old cleanup, perl read as a program: it ran the
+// script `p` outside the run's sandbox. Here that script would read a file the
+// run cannot see and kill a process the run cannot signal.
+test('destroy never reads a name the run chose as a program', async (t) => {
+  const box = world(t);
+  const run = box.prepare();
+  const secret = box.write('outside/secret', 'x');
+  const marker = join(box.base, 'marker');
+  const victim = spawn('/bin/sleep', ['60'], { stdio: 'ignore' });
+  t.after(() => victim.kill('SIGKILL'));
+  const name = '-e;system(q(sh p))#';
+  // No redirections: the old cleanup profile refused even /dev/null.
+  const payload = `[ "$(/bin/cat ${quoted(secret)})" = x ] && /bin/kill ${victim.pid}; /usr/bin/touch ${quoted(marker)}`;
+  // Inside a folder `rm -rf` cannot empty, so the script survives a first attempt.
+  made(run, `mkdir shut && cd shut && printf '%s\\n' ${quoted(payload)} > p && mkdir -- ${quoted(name)} `
+    + `&& echo x > ${quoted(`./${name}/f`)} && chmod 500 .`);
+  run.destroy();
+  await delay(300);
+  assert.equal(victim.signalCode, null, 'the payload ran');
+  assert.ok(!existsSync(marker));
+  assert.deepEqual(leftInRoot(box), []);
+});
+
+const HOSTILE_NAMES = ['-rf', '--', '-e;system(q(sh p))#', 'new\nline', `quo'te"s`, '$(touch PWNED)', '`touch PWNED`', '*', ' lead and trail ',
+  'back\\slash', 'ñandú €', 'n'.repeat(255)];
 
 test('destroy gets through what a hostile run can do, without following links out', (t) => {
   const box = world(t);
@@ -493,37 +537,114 @@ test('destroy gets through what a hostile run can do, without following links ou
     'mkdir -p locked/inner && echo x > locked/inner/f && chmod 000 locked/inner && chmod 000 locked',
     'mkdir blind && echo x > blind/f && chmod 0300 blind',
     'mkdir readonly && echo x > readonly/f && chmod 0500 readonly',
-    'echo x > immutable && chflags uchg immutable',
-    'mkdir frozen && echo x > frozen/f && chflags uchg frozen/f frozen',
-    'mkdir appendonly && chflags uappnd appendonly',
-    'echo x > guarded && chmod +a "everyone deny delete,writeattr,writesecurity" guarded',
-    'mkdir kept && echo x > kept/f && chmod +a "everyone deny delete_child,list,search" kept',
-    `ln -s ${quoted(outside.folder)} dangling-out && chmod -h +a "everyone deny delete" dangling-out`,
-    `ln -s ${quoted(outside.file)} stuck-out && chflags -h uchg stuck-out`,
-    'mkfifo pipe && chmod +a "everyone deny delete" pipe && chflags uchg pipe',
-    // Attributes hidden and the entry immutable: a file, folders, links, a pipe.
-    hidden('echo x > unseen', 'unseen'),
-    hidden('mkdir unseen-dir && echo x > unseen-dir/f && chflags uchg unseen-dir/f', 'unseen-dir'),
-    hidden(`ln -s ${quoted(outside.file)} unseen-link`, 'unseen-link', 'chmod -h'),
-    hidden(`ln -s ${quoted(outside.folder)} unseen-folder-link`, 'unseen-folder-link', 'chmod -h'),
-    hidden('mkfifo unseen-pipe', 'unseen-pipe'),
-    `ln -s /nowhere unseen-plain && chmod -h +a "${HIDE},delete" unseen-plain && ${survives('unseen-plain')}`,
-    'ln -s /nowhere stuck-link && chflags -h uchg stuck-link',
-    // One lock inside another: each can only be undone after the one around it.
-    'mkdir -p n1/n2/n3/n4 && echo x > n1/n2/n3/n4/f && chflags uchg n1/n2/n3/n4/f n1/n2/n3/n4 && chmod 000 n1/n2/n3'
-      + ' && chmod +a "everyone deny list,search,readattr,readsecurity" n1/n2 && chmod 000 n1',
-    'mkdir long && cd long && for i in $(seq 1 120); do mkdir dddddddddd && cd dddddddddd || exit 1; done'
-      + ' && echo x > f && chflags uchg f && chmod 000 .',
+    'echo x > nothing && chmod 000 nothing',
+    'mkdir -p n1/n2/n3 && echo x > n1/n2/n3/f && chmod 000 n1/n2/n3 && chmod 500 n1/n2 && chmod 000 n1',
+    // Every odd name, as a folder with a file, as a file and as a pipe.
+    ...HOSTILE_NAMES.map((name, index) => `mkdir -p odd${index} && cd odd${index} && mkdir -- ${quoted(name)} `
+      + `&& echo x > ${quoted(`./${name}/${name}`)} && mkfifo ${quoted(`./${name}/pipe`)} && chmod 500 ${quoted(`./${name}`)}`),
+    `ln -s ${quoted(outside.folder)} out-folder && ln -s ${quoted(outside.file)} out-file && ln -s /nowhere ./-n`,
+    `mkdir shut && ln -s ${quoted(outside.folder)} shut/out && ln -s ${quoted(outside.file)} shut/out-file && chmod 000 shut`,
+    'mkfifo pipe && chmod 000 pipe',
+    // The one flag a run can still set, through Finder's attribute: it hides, no more.
+    `echo x > unseen && xattr -wx com.apple.FinderInfo ${`${'00'.repeat(8)}40${'00'.repeat(23)}`} unseen && ls -lO unseen | grep -q hidden`,
+    // Far beyond PATH_MAX (1024), the leaf locked.
+    'mkdir long && cd long && for i in $(seq 1 120); do mkdir dddddddddd && cd dddddddddd || exit 1; done && echo x > f && chmod 000 .',
     'mkdir deep && cd deep && for i in $(seq 1 150); do mkdir dddddddddd && cd dddddddddd || exit 1; done',
   ];
-  for (const step of steps) {
-    const result = inside(run, step);
-    assert.equal(result.status, 0, `${step}: ${result.stderr}`);
-  }
+  for (const step of steps) made(run, step);
+  // The file system takes only UTF-8 names, so reading them as text loses nothing.
+  made(run, "! touch $'bad\\xff' 2>/dev/null");
+  // The run may not listen on a socket, so one is left from here.
+  const socket = spawnSync(process.execPath, ['-e', "require('net').createServer().listen('socket', () => process.exit(0))"],
+    { cwd: run.workDir });
+  assert.equal(socket.status, 0);
+  assert.ok(lstatSync(join(run.workDir, 'socket')).isSocket());
   chmodSync(run.dir, 0o000);
   run.destroy();
   assert.deepEqual(leftInRoot(box), []);
   outside.untouched();
+});
+
+test('destroy cuts off a process of the run that is still writing', { timeout: 30000 }, async (t) => {
+  const box = world(t);
+  const run = box.prepare();
+  const writer = spawn('/usr/bin/sandbox-exec', ['-f', run.profilePath, '/bin/bash', '-c',
+    'i=0; while :; do mkdir d$i && echo x > d$i/f && ln -s /nowhere d$i/l; i=$((i+1)); done 2>/dev/null'],
+  { cwd: run.workDir, env: run.env, detached: true, stdio: 'ignore' });
+  try {
+    while (readdirSync(run.workDir).length < 50) {
+      assert.equal(writer.exitCode, null);
+      await delay(20);
+    }
+    run.destroy();
+    assert.equal(writer.exitCode, null, 'the writer stopped before the cleaning');
+    assert.deepEqual(leftInRoot(box), []);
+  } finally {
+    // Before the temporary folder is removed, whatever happened.
+    process.kill(-writer.pid, 'SIGKILL');
+  }
+});
+
+test('what cannot be removed is named, the rest goes, and a later call finishes', (t) => {
+  const box = world(t);
+  const run = box.prepare();
+  const stuck = join(run.workDir, 'stuck');
+  writeFileSync(stuck, 'x');
+  // Set from here: inside the run no flag can be set.
+  assert.equal(spawnSync('/usr/bin/chflags', ['uchg', stuck]).status, 0);
+  try {
+    assert.throws(() => run.destroy(), (error) => error instanceof BenchBreakdown
+      && /No se pudo borrar/.test(error.message) && error.message.includes('stuck') && error.message.includes('EPERM'));
+    const left = entries(dirname(run.dir)).filter(({ stat }) => !stat.isDirectory());
+    assert.deepEqual(left.map(({ path }) => path.split(sep).at(-1)), ['stuck']);
+  } finally {
+    // Before the temporary folder is removed, whatever happened.
+    spawnSync('/usr/bin/chflags', ['-R', 'nouchg', box.root]);
+  }
+  run.destroy();
+  assert.deepEqual(leftInRoot(box), []);
+});
+
+// The one lock a run can still make: `setattrlist` sets an access list, and no
+// sandbox rule tells it apart from setting a time. It cannot leave the run folder.
+test('an access list set with setattrlist stays, and destroy says so', (t) => {
+  const box = world(t);
+  const run = box.prepare();
+  made(run, `echo x > stuck && /usr/bin/perl -e 'my $sec = pack("L a16 a16 L L a16 L L", 0x012cc16d, "", "", 1, 0, `
+    + 'pack("H*", "ABCDEFABCDEFABCDEFABCDEF0000000C"), 2, 1 << 4); my $value = pack("l L", 8, length $sec) . $sec; '
+    + 'my $want = pack("SSLLLLL", 5, 0, 0x400000, 0, 0, 0, 0); my $path = "stuck"; '
+    + "exit(syscall(221, $path, $want, $value, length $value, 1) ? 1 : 0)'");
+  try {
+    assert.throws(() => run.destroy(), (error) => error instanceof BenchBreakdown && /No se pudo borrar.*stuck/.test(error.message));
+    assert.deepEqual(entries(dirname(run.dir)).filter(({ stat }) => !stat.isDirectory()).map(({ path }) => path.split(sep).at(-1)),
+      ['stuck']);
+  } finally {
+    entries(box.root).filter(({ stat }) => stat.isFile()).forEach(({ path }) => spawnSync('/bin/chmod', ['-N', path]));
+  }
+  run.destroy();
+  assert.deepEqual(leftInRoot(box), []);
+});
+
+test('destroy leaves alone a folder that is no longer the one the bench made', (t) => {
+  const box = world(t);
+  const run = box.prepare();
+  const holder = dirname(run.dir);
+  renameSync(holder, `${holder}.moved`);
+  mkdirSync(holder);
+  writeFileSync(join(holder, 'kept'), 'x');
+  assert.throws(() => run.destroy(), BenchBreakdown);
+  assert.deepEqual(readdirSync(holder), ['kept']);
+  rmSync(holder, { recursive: true });
+  symlinkSync(`${holder}.moved`, holder);
+  assert.throws(() => run.destroy(), BenchBreakdown);
+  assert.ok(existsSync(join(`${holder}.moved`, 'profile.sb')));
+  unlinkSync(holder);
+  renameSync(`${holder}.moved`, holder);
+});
+
+test('the run environment starts no program of its own to clean up', () => {
+  const source = readFileSync(join(PROJECT, 'src', 'runenv.mjs'), 'utf8');
+  assert.ok(!/child_process/.test(source));
 });
 
 test('destroy works when the run removed its folders', (t) => {

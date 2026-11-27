@@ -321,6 +321,13 @@ export function runProfile({ home, runDir, readAllow, port, java = resolveJava()
 
     // The per-operation denies of the base are only undone by naming them.
     `(allow file-write* file-write-create file-write-data file-write-unlink (subpath ${quoted(run)}))`,
+    // Flags and access lists would leave files that cannot be removed. Named and
+    // with a filter, so that this wins over the allow above.
+    `(deny file-write-acl file-write-flags (subpath ${quoted(run)}))`,
+    // Creating with an access list is not `file-write-acl`: those calls are
+    // refused. One way stays: `setattrlist` of a list is checked as plain
+    // `file-write*`, like setting a time, which programs need.
+    '(deny syscall-unix (syscall-number SYS_open_extended SYS_mkdir_extended SYS_mkfifo_extended SYS_umask_extended))',
     // /dev/fd: reopening an inherited descriptor, as in `> /dev/stderr`.
     // Not /dev/tty: the run would read what the user types.
     '(allow file-write-data (literal "/dev/null") (subpath "/dev/fd"))',

@@ -55,7 +55,7 @@ function sandboxFor(dir, { port = proxy.port, readAllow = defaultReadAllow(HOME)
 // Async: the servers the probes talk to live in this process.
 function sandboxed(argv, { cwd = runDir, profile = profilePath, environment = env, timeoutMs = 60000 } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn('sandbox-exec', ['-f', profile, ...argv], { cwd, env: environment, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('/usr/bin/sandbox-exec', ['-f', profile, ...argv], { cwd, env: environment, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     const out = { stdout: [], stderr: [] };
     for (const name of ['stdout', 'stderr']) child[name].on('data', (chunk) => out[name].push(chunk));
     const timer = setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ } }, timeoutMs);
@@ -247,6 +247,118 @@ t=$(mktemp "$TMPDIR/x.XXXXXX") && echo "$t" > "$t"
 rm -r d "$t"
 echo done`);
   assert.deepEqual([r.status, r.stdout, r.stderr], [0, '2\nran\nhello\ndone\n', 'err\n']);
+});
+
+test('setting times and copying with them still works', async () => {
+  const r = await bash(`set -e
+mkdir -p times/src times/out && cd times
+echo x > src/f
+touch -t 200001010000 src/f
+cp -p src/f copy
+tar cf a.tar src && tar xpf a.tar -C out
+rsync -a src/ synced/
+${J(NODE)} -e 'require("fs").utimesSync("copy", 1, 1)'
+git init -q repo && cd repo && echo a > a && git add a && git -c user.email=a@b -c user.name=a commit -qm i && cd ..
+/usr/bin/stat -f %m copy out/src/f synced/f
+cd .. && rm -rf times`);
+  const [copied, extracted, synced] = r.stdout.trim().split('\n').map(Number);
+  assert.deepEqual([r.status, copied, extracted === synced], [0, 1, true], r.stderr);
+});
+
+// Flags and access lists leave files nobody can remove. Every way found to set
+// them, each with a harmless value (hidden; everyone may read): the same script
+// under the profile loosened shows that each way works.
+const LOCKS = `
+import ctypes, json, os, struct, subprocess
+libc = ctypes.CDLL(None, use_errno=True)
+libc.syscall.argtypes = [ctypes.c_int]  # variadic: arm64 passes the rest another way
+libc.acl_from_text.restype = libc.filesec_init.restype = ctypes.c_void_p
+HIDDEN = 0x8000
+TEXT = b'!#acl 1\\ngroup:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C:everyone:12:allow:read\\n'
+def acl():
+    return ctypes.c_void_p(libc.acl_from_text(TEXT))
+def filesec():
+    fsec, value = ctypes.c_void_p(libc.filesec_init()), acl()
+    libc.filesec_set_property(fsec, 5, ctypes.byref(value))
+    return fsec
+# The kernel's own structure, for the raw calls.
+RAW = ctypes.create_string_buffer(struct.pack('=I16s16sII16sII', 0x012cc16d, b'', b'', 1, 0,
+    bytes.fromhex('ABCDEFABCDEFABCDEFABCDEF0000000C'), 1, 2), 68)
+UNSET = 0xFFFFFF9B
+class AttrList(ctypes.Structure):
+    _fields_ = [('count', ctypes.c_ushort), ('reserved', ctypes.c_uint16)] + [(f, ctypes.c_uint32) for f in 'cvdfk']
+want, value = AttrList(5, 0, 0x40000, 0, 0, 0, 0), ctypes.c_uint32(HIDDEN)
+def file(name):
+    open(name, 'w').close()
+    return name.encode()
+def link(name):
+    os.symlink('nowhere', name)
+    return name.encode()
+def flagged(name):
+    return os.path.lexists(name) and bool(os.lstat(name).st_flags & HIDDEN)
+def listed(name):
+    # Inside, \`ls\` cannot name the group: only that there is an entry.
+    return os.path.lexists(name) and ' 0: ' in subprocess.run(['/bin/ls', '-lde', name], capture_output=True, text=True).stdout
+def run(*argv):
+    subprocess.run(argv, capture_output=True)
+result = {}
+def way(name, check, call):
+    call(name.encode())
+    result[name] = check(name)
+def on(make, call):
+    return lambda name: (make(name.decode()), call(name))
+def descriptor(call):
+    return lambda name: (file(name.decode()), call(os.open(name, os.O_RDWR)))
+way('chflags', flagged, on(file, lambda p: libc.chflags(p, HIDDEN)))
+way('lchflags', flagged, on(link, lambda p: libc.lchflags(p, HIDDEN)))
+way('fchflags', flagged, descriptor(lambda fd: libc.fchflags(fd, HIDDEN)))
+way('setattrlist flags', flagged, on(file, lambda p: libc.setattrlist(p, ctypes.byref(want), ctypes.byref(value), 4, 1)))
+way('fsetattrlist flags', flagged, descriptor(lambda fd: libc.fsetattrlist(fd, ctypes.byref(want), ctypes.byref(value), 4, 0)))
+way('setattrlistat flags', flagged, on(file, lambda p: libc.setattrlistat(-2, p, ctypes.byref(want), ctypes.byref(value), 4, 1)))
+way('chflags command', flagged, on(file, lambda p: run('/usr/bin/chflags', 'hidden', p)))
+way('chflags -h command', flagged, on(link, lambda p: run('/usr/bin/chflags', '-h', 'hidden', p)))
+way('chmod +a', listed, on(file, lambda p: run('/bin/chmod', '+a', 'everyone allow read', p)))
+way('chmod +a folder', listed, on(os.mkdir, lambda p: run('/bin/chmod', '+a', 'everyone allow read', p)))
+way('chmod -h +a', listed, on(link, lambda p: run('/bin/chmod', '-h', '+a', 'everyone allow read', p)))
+way('acl_set_file', listed, on(file, lambda p: libc.acl_set_file(p, 0x100, acl())))
+way('acl_set_fd_np', listed, descriptor(lambda fd: libc.acl_set_fd_np(fd, acl(), 0x100)))
+way('chmodx_np', listed, on(file, lambda p: libc.chmodx_np(p, filesec())))
+way('fchmodx_np', listed, descriptor(lambda fd: libc.fchmodx_np(fd, filesec())))
+way('syscall chmod_extended', listed, on(file, lambda p: libc.syscall(282, p, UNSET, UNSET, -1, RAW)))
+way('openx_np', listed, lambda p: libc.openx_np(p, os.O_CREAT | os.O_WRONLY, filesec()))
+way('mkdirx_np', listed, lambda p: libc.mkdirx_np(p, filesec()))
+way('mkfifox_np', listed, lambda p: libc.mkfifox_np(p, filesec()))
+way('syscall open_extended', listed, lambda p: libc.syscall(277, p, os.O_CREAT | os.O_WRONLY, UNSET, UNSET, 0o600, RAW))
+way('syscall mkdir_extended', listed, lambda p: libc.syscall(292, p, UNSET, UNSET, 0o700, RAW))
+way('syscall mkfifo_extended', listed, lambda p: libc.syscall(291, p, UNSET, UNSET, 0o600, RAW))
+# Known gap: \`setattrlist\` of an access list is checked as plain file-write*, like setting a time.
+sec = AttrList(5, 0, 0x400000, 0, 0, 0, 0)
+packed = struct.pack('=iI', 8, 68) + RAW.raw
+way('gap setattrlist security', listed, on(file, lambda p: libc.setattrlist(p, ctypes.byref(sec), ctypes.create_string_buffer(packed, len(packed)), len(packed), 1)))
+print(json.dumps(result))
+`;
+
+async function locks(profile, name) {
+  const dir = join(runDir, name);
+  mkdirSync(dir);
+  writeFileSync(join(dir, 'locks.py'), LOCKS);
+  const r = await sandboxed([PYTHON, 'locks.py'], { cwd: dir, profile });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout);
+}
+
+test('no flags or access lists can be set, but for the one known way', { skip: noPython }, async () => {
+  const loose = sandboxFor(runDir, { name: 'loose-locks', extraRules: `(allow file-write-flags file-write-acl (subpath ${J(runDir)}))\n`
+    + '(allow syscall-unix (syscall-number SYS_open_extended SYS_mkdir_extended SYS_mkfifo_extended SYS_umask_extended))\n' });
+  const control = await locks(loose, 'locks-loose');
+  assert.deepEqual(Object.entries(control).filter(([, set]) => !set), [], 'a way that does not work proves nothing');
+  const result = await locks(profilePath, 'locks-closed');
+  assert.deepEqual(Object.keys(result).filter((way) => result[way]), ['gap setattrlist security']);
+});
+
+test('the immutable flag cannot be set', async () => {
+  const r = await bash('echo x > frozen; chflags uchg frozen; echo $?; chflags uappnd frozen; echo $?; rm frozen && echo removed');
+  assert.equal(r.stdout, '1\n1\nremoved\n', r.stderr);
 });
 
 test('node runs, loads modules from the run folder and the agent tools are usable', async () => {
@@ -655,7 +767,7 @@ test('cannot signal a process outside the sandbox, nor one in another run', asyn
     assert.deepEqual([victim.exitCode, victim.signalCode], [null, null]);
   });
   // two runs of the same profile are two sandboxes
-  const other = spawn('sandbox-exec', ['-f', profilePath, '/bin/sleep', '30'], { cwd: runDir, env, stdio: 'ignore' });
+  const other = spawn('/usr/bin/sandbox-exec', ['-f', profilePath, '/bin/sleep', '30'], { cwd: runDir, env, stdio: 'ignore' });
   try {
     await once(other, 'spawn');
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -890,7 +1002,7 @@ const PI = join(HOME, '.pi', 'agent', 'bin', 'pi');
 test('pi starts in RPC mode inside the sandbox', { skip: existsSync(PI) ? false : 'pi no está instalado' }, async () => {
   const agentDir = join(runDir, 'agent');
   mkdirSync(agentDir, { recursive: true });
-  const child = spawn('sandbox-exec', ['-f', profilePath, PI, '--mode', 'rpc', '--no-extensions', '--no-skills', '--no-prompt-templates',
+  const child = spawn('/usr/bin/sandbox-exec', ['-f', profilePath, PI, '--mode', 'rpc', '--no-extensions', '--no-skills', '--no-prompt-templates',
     '--no-mcp', '--no-context-files'], {
     cwd: runDir, detached: true, stdio: ['pipe', 'pipe', 'pipe'],
     env: envFor(runDir, { PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: '1', PI_TELEMETRY: '0' }),

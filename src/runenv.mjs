@@ -7,8 +7,11 @@
 //     profile.sb
 //     run/                `RunEnv.dir`, all the run can write
 //       work/ agent/ sessions/ tmp/ home/ bin/
-import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import {
+  chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync,
+  symlinkSync, unlinkSync, writeFileSync,
+} from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { buildPrompt } from './codegolf/prompt.mjs';
 import { BenchBreakdown } from './errors.mjs';
@@ -118,45 +121,65 @@ function armReads({ extensions, skills }, agent) {
   return [...new Set(extra)];
 }
 
-// Cleaning runs outside the run's sandbox on files an untrusted model shaped
-// (and may still be changing): this profile keeps every write inside `HOLDER`,
-// whatever links it meets.
-const CLEANUP_PROFILE = '(version 1)(allow default)(deny file-write* (require-not (subpath (param "HOLDER"))))';
-const CLEANUP_TIMEOUT_MS = 60000;
+// Removing what a run left happens in this process alone: nothing the run wrote,
+// names included, reaches a program. Node has no `*at` calls, so every folder is
+// moved to the top of the holder before looking into it: there the run's
+// profile, which goes by the path a file has now, lets nothing be changed, and
+// no path grows past PATH_MAX however deep the tree was.
+// Returns what could not be removed, the first cause first.
+function emptyOut(holder, device) {
+  const failures = [];
+  const attempt = (path, action) => {
+    try {
+      action();
+    } catch (error) {
+      if (error.code !== 'ENOENT') failures.push(`${JSON.stringify(path)} (${error.code ?? error.message})`);
+    }
+  };
+  const aside = (path) => {
+    const to = join(holder, randomUUID());
+    renameSync(path, to);
+    return to;
+  };
+  const pending = [holder];
+  while (pending.length) {
+    const folder = pending.pop();
+    attempt(folder, () => {
+      // Never out of the holder: no link on the way, no other volume.
+      if (realpathSync.native(folder) !== folder || lstatSync(folder).dev !== device) throw new Error('fuera de la corrida');
+      for (const name of readdirSync(folder)) {
+        const found = join(folder, name);
+        attempt(found, () => {
+          // At the top, first out of the run's reach and only then looked at.
+          const path = folder === holder ? aside(found) : found;
+          const stat = lstatSync(path);
+          if (stat.dev !== device) throw new Error('en otro volumen');
+          if (!stat.isDirectory()) return unlinkSync(path); // a link, never its target
+          chmodSync(path, 0o700);
+          pending.push(folder === holder ? path : aside(path));
+        });
+      }
+      if (folder !== holder) rmdirSync(folder);
+    });
+  }
+  return failures;
+}
 
-// Shell commands that undo the flags and access lists the run may have set,
-// which stop `rm`. Each may block undoing the other, hence the repeat.
-const unlock = (chmod) => `/usr/bin/chflags -h nouchg,nouappnd "$@"; ${chmod} -N "$@"; /usr/bin/chflags -h nouchg,nouappnd "$@"`;
-// Clears the flags of a path without `stat` and without following a link, which
-// `chflags` cannot do: setattrlist(2) (221) of ATTR_CMN_FLAGS, FSOPT_NOFOLLOW.
-const CLEAR_FLAGS = `/usr/bin/perl -e 'my $want = pack("SSLLLLL", 5, 0, 0x40000, 0, 0, 0, 0); my $none = pack("L", 0); `
-  + `syscall(221, $ARGV[0], $want, $none, 4, 1)'`;
-// For a folder, also what is in it, by name: an access list can deny even `stat`,
-// and then `find` would not enter a folder nor `chflags` clear the flags. Links are
-// left to their own pass, which does not follow them. (A hidden one is followed
-// here: the cleanup profile stops any change outside.)
-const UNLOCK_FOLDER = `${unlock('/bin/chmod')}; /bin/chmod u+rwx "$1"; for f in "$1"/* "$1"/.[!.]* "$1"/..?*; do `
-  + `${CLEAR_FLAGS} "$f"; [ -L "$f" ] || /bin/chmod -N "$f"; done`;
-// `chmod -h` (the link, not its target) is for links alone: on a named pipe it
-// waits forever for the other end.
-const UNLOCK_LINKS = unlock('/bin/chmod -h');
-const UNLOCK_FILES = unlock('/bin/chmod');
-
-function remove(holder) {
-  const gone = () => !lstatSync(holder, { throwIfNoEntry: false });
-  const clean = (...argv) => spawnSync('/usr/bin/sandbox-exec', ['-D', `HOLDER=${holder}`, '-p', CLEANUP_PROFILE, ...argv],
-    { stdio: 'ignore', timeout: CLEANUP_TIMEOUT_MS, killSignal: 'SIGKILL' });
-  const unlockAll = (script, end, ...which) => clean('/usr/bin/find', holder, ...which, '-execdir', '/bin/sh', '-c', script, 'sh', '{}', end);
-  if (gone()) return;
-  clean('/bin/rm', '-rf', holder);
-  if (gone()) return;
-  // `find` handles a folder before entering it (one at a time: `;`), so folders
-  // locked one inside another open in turn. It does not follow links.
-  unlockAll(UNLOCK_FOLDER, ';', '-type', 'd');
-  unlockAll(UNLOCK_LINKS, '+', '-type', 'l');
-  unlockAll(UNLOCK_FILES, '+', '!', '-type', 'd', '!', '-type', 'l');
-  clean('/bin/rm', '-rf', holder);
-  if (!gone()) throw new BenchBreakdown(`No se pudo borrar la carpeta de la corrida ${holder}`);
+// `made` is the `lstat` of the holder when the bench created it. Call it once no
+// process of the run is left: one still alive can put new things where it writes.
+function remove(holder, made) {
+  const top = lstatSync(holder, { throwIfNoEntry: false });
+  if (!top) return;
+  if (!top.isDirectory() || top.dev !== made.dev || top.ino !== made.ino) {
+    throw new BenchBreakdown(`${holder} ya no es la carpeta que creó el banco: no se borra`);
+  }
+  const failures = emptyOut(holder, made.dev);
+  try {
+    rmdirSync(holder);
+  } catch (error) {
+    const cause = failures[0] ?? error.code;
+    throw new BenchBreakdown(`No se pudo borrar la carpeta de la corrida ${holder}; quedó ${cause}`);
+  }
 }
 
 // Only `task`'s prompt reaches the run: its tests and best size stay outside.
@@ -168,16 +191,19 @@ export function prepareRun({ arm, task, contextWindow, proxyPort, home, jarDir, 
   const models = runModels(join(original, 'models.json'), arm, contextWindow, proxyPort);
   const settings = runSettings(join(original, 'settings.json'));
   let tools; // pi, rg and fd
+  let pi; // started by its path: nothing is looked up where the run can write
   try {
     tools = realpathSync(join(original, 'bin'));
+    pi = realpathSync(join(tools, 'pi'));
   } catch (error) {
-    throw fatal(`No está la carpeta de herramientas de pi, ${join(original, 'bin')}: ${error.code}`);
+    throw fatal(`No está pi en ${join(original, 'bin')}: ${error.code}`);
   }
   const prompt = buildPrompt(task);
   checkResourceFolders(original);
   const allowed = armReads(arm, original);
 
   const holder = mkdtempSync(join(openRoot(root), 'run-'));
+  const made = lstatSync(holder);
   try {
     chmodSync(holder, 0o700);
     const dir = join(holder, 'run');
@@ -204,9 +230,9 @@ export function prepareRun({ arm, task, contextWindow, proxyPort, home, jarDir, 
       profilePath,
       prompt,
       // `--no-approve`: nothing found in the work folder is trusted.
-      argv: ['sandbox-exec', '-f', profilePath, 'pi', ...arm.piArgs, '--mode', 'rpc', '--session-dir', sessionDir, '--no-approve'],
+      argv: ['/usr/bin/sandbox-exec', '-f', profilePath, pi, ...arm.piArgs, '--mode', 'rpc', '--session-dir', sessionDir, '--no-approve'],
       env: {
-        // `tools` before Node's folder, so no other `pi` installed there wins.
+        // For the programs inside: `rhino` first, then rg, fd and Node.
         PATH: [binDir, tools, dirname(realpathSync(process.execPath)), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':'),
         // Not the user's: git and others fail on what they may not read there.
         HOME: homeDir,
@@ -216,10 +242,10 @@ export function prepareRun({ arm, task, contextWindow, proxyPort, home, jarDir, 
         PI_OFFLINE: '1',
         PI_TELEMETRY: '0',
       },
-      destroy: () => remove(holder),
+      destroy: () => remove(holder, made),
     };
   } catch (error) {
-    remove(holder);
+    remove(holder, made);
     throw error;
   }
 }
