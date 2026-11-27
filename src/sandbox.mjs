@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, join, sep } from 'node:path';
 import { BenchBreakdown } from './errors.mjs';
 import { resolveJava } from './rhino.mjs';
 
@@ -39,11 +39,11 @@ const REVIEWED = {
   'syscall*': 'dentro de (unless *import-path*); archivos, red, servicios y procesos se comprueban aparte',
   'syscall-unix': 'llamadas concretas que necesitan dyld y libc', 'syscall-mig': 'dos rutinas de memoria virtual',
   'system-mac-syscall': 'consultas a las políticas Sandbox y vnguard', 'system-fcntl': 'fcntl concretos de dyld',
-  'system-automount': 'exige binario de plataforma y restringido; java no lo es',
+  'system-automount': 'exige binario de plataforma y restringido: java no lo es; la corrida lo niega porque las órdenes de /bin sí',
   'iokit-open-service': 'solo dentro de system-graphics, que no se invoca',
   'iokit-open-user-client': 'solo dentro de system-graphics, que no se invoca',
   'system-socket': 'solo dentro de system-network, que no se invoca',
-  // Denied back by graderProfile.
+  // Denied back by both profiles.
   'file-write-data': 'negada', 'file-write-create': 'negada', 'file-write-unlink': 'negada', 'file-ioctl': 'negada',
   'sysctl-write': 'negada', 'system-fsctl': 'negada', 'network-outbound': 'negada (syslog, la única concedida)',
   'iokit-set-properties': 'negada, sin poder probarlo; además solo está en system-graphics, que no se invoca',
@@ -114,27 +114,28 @@ export function checkSystemProfiles(read = readBase) {
   if (unknown.size) throw new BenchBreakdown(`system.sb concede operaciones sin revisar: ${[...unknown].join(', ')}`);
 }
 
-// For the grader: everything is denied except what the JVM needs to run.
-// `system.sb` (Apple's base for system processes) gives the system libraries,
-// dyld, sysctl reads and the basic system services; on top of it only the java
-// binary may be executed, and only its home and `workDir` may be read. No
-// network, child processes, signals to others, LaunchServices, Apple events,
-// pasteboard, XPC services or writes other than /dev/null.
-// Paths must be real (`/var` links to `/private/var`).
-export function graderProfile(workDir, java = resolveJava()) {
-  const guiLibraries = GUI_LIBRARIES.map((name) => join(java.home, 'lib', name));
-  const missing = guiLibraries.filter((path) => !existsSync(path));
+// The windowing libraries of `java`, which no sandbox may read.
+function guiLibraries(java) {
+  const paths = GUI_LIBRARIES.map((name) => join(java.home, 'lib', name));
+  const missing = paths.filter((path) => !existsSync(path));
   if (missing.length) throw new BenchBreakdown(`No están las bibliotecas gráficas que el sandbox debe bloquear: ${missing.join(', ')}`);
+  return paths;
+}
+
+// Shared start of both profiles: everything denied, Apple's base for system
+// processes (system libraries, dyld, sysctl reads and the basic system
+// services), and then the grants of that base that neither needs, denied back.
+function baseProfile() {
   checkSystemProfiles();
   return [
     '(version 1)',
     '(deny default)',
     '(import "system.sb")',
-    // system.sb, under (version 1), lets any XPC service be looked up; the JVM needs none.
+    // system.sb, under (version 1), lets any XPC service be looked up; nothing here needs one.
     '(deny mach-lookup (xpc-service-name-prefix ""))',
     // It also lets regular files be created under /cores, /dev/zero, /dev/fd and
-    // /dev/dtracehelper be written, and some sysctls be set. Only /dev/null
-    // stays; the JVM writes its output to inherited pipes, which are not path checks.
+    // /dev/dtracehelper be written, and some sysctls be set. Each profile
+    // re-allows only what it needs; inherited pipes are not path checks.
     `(deny ${WRITE_OPERATIONS.join(' ')} (prefix "/"))`,
     '(deny sysctl-write (sysctl-name-prefix ""))',
     '(deny system-fsctl (fsctl-command FSIOC_CAS_BSDFLAGS))',
@@ -144,11 +145,149 @@ export function graderProfile(workDir, java = resolveJava()) {
     // Compiles, but cannot be tried here without touching a display; its only
     // grant sits inside system-graphics, which is never invoked.
     '(deny iokit-set-properties (iokit-property-prefix ""))',
+  ];
+}
+
+// For the grader: on top of the base, only the java binary may be executed, and
+// only its home and `workDir` may be read. No network, child processes, signals
+// to others, LaunchServices, Apple events, pasteboard, XPC services or writes
+// other than /dev/null.
+// Paths must be real (`/var` links to `/private/var`).
+export function graderProfile(workDir, java = resolveJava()) {
+  const gui = guiLibraries(java);
+  return [
+    ...baseProfile(),
     '(allow file-write-data (literal "/dev/null"))',
     `(allow process-exec (literal ${literal(java.bin)}))`,
     `(allow file-read* (subpath ${literal(java.home)}) (subpath ${literal(workDir)}))`,
     `(allow file-read-metadata (path-ancestors ${literal(java.home)}) (path-ancestors ${literal(workDir)}))`,
-    `(deny file-read* ${guiLibraries.map((path) => `(literal ${literal(path)})`).join(' ')})`,
+    `(deny file-read* ${gui.map((path) => `(literal ${literal(path)})`).join(' ')})`,
+    '',
+  ].join('\n');
+}
+
+// Where the programs and libraries a run may use live. Not all of /usr/local or
+// /opt/homebrew: their `var` and `etc` hold databases, logs and settings.
+const TOOL_PATHS = [
+  '/bin', '/sbin', '/usr/bin', '/usr/sbin', '/usr/libexec',
+  '/usr/local/bin', '/usr/local/include', '/usr/local/lib', '/usr/local/share',
+  '/Library/Developer/CommandLineTools',
+  ...['bin', 'sbin', 'Cellar', 'opt', 'lib', 'include', 'share', 'libexec', 'Frameworks', 'etc/openssl@3', 'etc/ca-certificates']
+    .map((name) => `/opt/homebrew/${name}`),
+];
+// Read but never executed: system settings, time zones, the shell that /bin/sh
+// points to and the developer tools that /usr/bin/git and python3 point to. Each also as spelled
+// through the /etc and /var links: that is what is checked for a missing file.
+const SYSTEM_DATA = ['/etc', '/var/select', '/var/db/timezone', '/var/db/xcode_select_link'].flatMap((path) => [`/private${path}`, path]);
+
+const OLLAMA_PORT = 11434;
+
+// `(deny default)` does not reach these under (version 1): without this a run
+// could read the arguments and environment of any process, ask whether any file
+// exists, post notifications or read firmware variables. Found by asking from
+// inside for every operation; a test keeps asking.
+const NOT_COVERED_BY_DEFAULT = ['process-info*', 'file-test-existence', 'darwin-notification-post', 'mach-cross-domain-lookup',
+  'mach-task-special-port*', 'iokit-open-service', 'iokit-get-properties', 'necp-client-open', 'system-necp-client-action',
+  'nvram*', 'system-privilege'];
+
+// A path as an SBPL string. Unlike `literal`, quotes and backslashes are escaped:
+// run folders may have any printable name.
+function quoted(path) {
+  if (!isAbsolute(path) || /[\x00-\x1f\x7f]/.test(path)) throw new BenchBreakdown(`Ruta no válida para el sandbox: ${JSON.stringify(path)}`);
+  return `"${path.replace(/[\\"]/g, '\\$&')}"`;
+}
+
+const contains = (folder, path) => path === folder || path.startsWith(folder.endsWith(sep) ? folder : folder + sep);
+
+// The real path of an existing file or, for one that does not exist yet, of its
+// closest existing parent plus the rest.
+function realOrPlanned(path) {
+  try {
+    return realpathSync(path);
+  } catch {
+    return dirname(path) === path ? path : join(realOrPlanned(dirname(path)), path.slice(dirname(path).length));
+  }
+}
+
+// The real path of a folder the run is given, refused if it would expose the
+// user's folder, previous sessions or credentials.
+function granted(path, home, what) {
+  if (typeof path !== 'string' || !isAbsolute(path)) throw new BenchBreakdown(`${what}: se necesita una ruta absoluta, no ${JSON.stringify(path)}`);
+  let real;
+  try {
+    real = realpathSync(path);
+  } catch (error) {
+    throw new BenchBreakdown(`${what}: no existe ${path}: ${error.message}`);
+  }
+  const agent = join(home, '.pi', 'agent');
+  const sessions = realOrPlanned(join(agent, 'sessions'));
+  const secrets = [realOrPlanned(home), sessions, realOrPlanned(join(agent, 'auth.json'))];
+  if (secrets.some((secret) => contains(real, secret)) || contains(sessions, real)) {
+    throw new BenchBreakdown(`${what}: ${path} dejaría a la corrida ver la carpeta personal, las sesiones o las credenciales`);
+  }
+  return real;
+}
+
+// The folders a run reads besides its own: pi and its tools and packages, the
+// user's local commands and the Node in use. Never `sessions` or `auth.json`.
+export function defaultReadAllow(home) {
+  const wanted = [...['install', 'bin', 'npm', 'extensions'].map((name) => join(home, '.pi', 'agent', name)), join(home, '.local', 'bin')];
+  return [...wanted.filter((path) => existsSync(path)), dirname(dirname(realpathSync(process.execPath)))];
+}
+
+// For one run of the agent, whose model is untrusted and has a shell: on top of
+// the base, it may run programs, read the system tools, `runDir`, `readAllow`
+// and the java home, write only under `runDir`, connect only to the proxy on
+// localhost:`port` and signal only processes of its own sandbox.
+//
+// Precedence, found by trying: a filtered allow of system.sb only loses to a
+// deny of the same operation with a filter, and a write allow must name the
+// operations denied by name above. Check every change by behaviour.
+export function runProfile({ home, runDir, readAllow, port, java = resolveJava() }) {
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || port === OLLAMA_PORT) {
+    throw new BenchBreakdown(`Puerto del intermediario no válido: ${JSON.stringify(port)}`);
+  }
+  const gui = guiLibraries(java).map((path) => `(literal ${quoted(path)})`).join(' ');
+  const run = granted(runDir, home, 'Carpeta de la corrida');
+  const extra = [...readAllow.map((path) => granted(path, home, 'Lectura permitida')), java.home];
+  const filters = (kind, paths) => paths.map((path) => `(${kind} ${quoted(path)})`).join(' ');
+  const programs = [...TOOL_PATHS, ...extra, run];
+  const readable = [...programs, ...SYSTEM_DATA];
+  return [
+    ...baseProfile(),
+    // Its grant needs a platform binary, which the tools in /bin and /usr/bin are.
+    '(deny system-automount (require-all (process-attribute is-platform-binary) (process-attribute is-restricted)))',
+    // system.sb reaches system services (preferences, trust, logging...) that
+    // would act or talk on the run's behalf: only the user database stays, which
+    // `~` and getpwuid need.
+    '(deny mach-lookup (global-name-prefix "") (local-name-prefix ""))',
+    '(allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo"))',
+    `(deny ${NOT_COVERED_BY_DEFAULT.join(' ')})`,
+    // The arguments and environment (keys included) of other processes need both
+    // this and the `process-info*` deny above: either one alone still gives them.
+    '(deny sysctl-read (sysctl-name-prefix "kern.procargs"))',
+    // The same hole, for operations the run needs on itself.
+    '(deny process-codesigning* process-info-codesignature (target others))',
+
+    '(allow process-fork)',
+    `(allow process-exec ${filters('subpath', programs)})`,
+    '(allow signal (target same-sandbox))',
+    '(allow process-info* (target same-sandbox))',
+
+    `(allow file-read* file-test-existence ${filters('subpath', readable)})`,
+    `(allow file-map-executable ${filters('subpath', programs)})`,
+    `(allow file-read-metadata file-test-existence ${filters('path-ancestors', readable)})`,
+    // After every read allow: the same operations, so these win.
+    `(deny file-read* file-map-executable ${gui})`,
+
+    // The per-operation denies of the base are only undone by naming them.
+    `(allow file-write* file-write-create file-write-data file-write-unlink (subpath ${quoted(run)}))`,
+    // /dev/fd: reopening an inherited descriptor, as in `> /dev/stderr`.
+    // Not /dev/tty: the run would read what the user types.
+    '(allow file-write-data (literal "/dev/null") (subpath "/dev/fd"))',
+    '(allow file-read-metadata file-test-existence (literal "/dev/stdin") (literal "/dev/stdout") (literal "/dev/stderr") (subpath "/dev/fd"))',
+
+    `(allow network-outbound (remote tcp "localhost:${port}"))`,
     '',
   ].join('\n');
 }

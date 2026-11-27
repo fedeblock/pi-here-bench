@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { BenchBreakdown } from './errors.mjs';
 
 // Calibrated in docs/calibracion-rhino.md.
@@ -21,13 +21,14 @@ export const jarName = (version) => `rhino-${version}.jar`;
 const sha256 = (buffer) => createHash('sha256').update(buffer).digest('hex');
 
 // Reads the jar of `version` from `dir` and checks it against the pinned hash.
-export function verifiedJar(dir, version) {
-  const path = join(dir, jarName(version));
+export const verifiedJar = (dir, version) => checkedJar(join(dir, jarName(version)), version);
+
+function checkedJar(path, version) {
   let content;
   try {
     content = readFileSync(path);
   } catch (error) {
-    throw new BenchBreakdown(`Falta el jar de Rhino ${version} en ${dir}: ${error.message}`);
+    throw new BenchBreakdown(`Falta el jar de Rhino ${version} en ${path}: ${error.message}`);
   }
   if (sha256(content) !== spec(version).sha256) throw new BenchBreakdown(`El jar ${path} no coincide con su SHA-256`);
   return content;
@@ -89,4 +90,22 @@ export function resolveJava(javaPath = 'java') {
   const java = { bin: real, home: dirname(dirname(real)) };
   resolved.set(javaPath, java);
   return java;
+}
+
+const shellQuoted = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+
+// Puts a `rhino` command in `binDir`: a verified copy of the jar and a script
+// that runs it as the grader does, with the real java and not the stub.
+export function writeRhinoShim(binDir, version, jarPath, { javaPath = 'java' } = {}) {
+  spec(version);
+  const content = checkedJar(jarPath, version);
+  const dir = resolve(binDir);
+  const jar = join(dir, jarName(version));
+  const argv = [resolveJava(javaPath).bin, ...rhinoArgv(version, jar).slice(1)];
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(jar, content);
+  const shim = join(dir, 'rhino');
+  writeFileSync(shim, `#!/bin/sh\nexec ${argv.map(shellQuoted).join(' ')} "$@"\n`);
+  chmodSync(shim, 0o755);
+  return shim;
 }
