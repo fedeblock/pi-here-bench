@@ -60,13 +60,29 @@ const MODELS = {
   },
 };
 
-const SETTINGS = {
+const COPIED_SETTINGS = {
   compaction: { enabled: true, reserveTokens: 1234 },
+  retry: { enabled: false },
+  httpIdleTimeoutMs: 0,
+};
+// Everything else stays behind: some of it loads resources, runs commands or changes tools.
+const SETTINGS = {
+  ...COPIED_SETTINGS,
+  enableInstallTelemetry: true,
   defaultModel: MODEL,
   defaultThinkingLevel: 'low',
   defaultTools: ['read'],
-  httpIdleTimeoutMs: 0,
   packages: ['npm:@juicesharp/rpiv-advisor'],
+  extensions: ['/nowhere/e.ts'],
+  skills: ['/nowhere/skill'],
+  prompts: ['/nowhere/prompts'],
+  shellPath: '/nowhere/sh',
+  shellCommandPrefix: 'export TOKEN=SECRET-prefix',
+  npmCommand: ['SECRET-npm'],
+  sessionDir: '/nowhere/sessions',
+  httpProxy: 'http://SECRET-proxy',
+  defaultProjectTrust: 'always',
+  someFutureKey: 'SECRET-future',
 };
 
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
@@ -76,8 +92,8 @@ before(async () => {
   await fetchJars(jarDir);
 });
 
-// A temporary world: fake HOME with decoys pi must never receive, a root for the
-// runs, one extension and one skill outside both.
+// A temporary world: fake HOME with decoys pi must never receive, one installed
+// extension, one skill of the user's, and a root for the runs.
 function world(t, { models = MODELS, settings = SETTINGS } = {}) {
   const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'phb-env-')));
   t.after(() => rmSync(base, { recursive: true, force: true }));
@@ -93,8 +109,9 @@ function world(t, { models = MODELS, settings = SETTINGS } = {}) {
     write(`${agent}/${name}`, `SECRET-${name}`);
   }
   write(`${agent}/bin/rg`, '#!/bin/sh\n');
-  const extension = write('pkg/extensions/e.ts', 'export default function () {}\n');
-  const skill = dirname(write('pkg/skills/demo/SKILL.md', '---\nname: demo\ndescription: Use when testing\n---\n'));
+  const skillText = (name) => `---\nname: ${name}\ndescription: Use when testing\n---\n`;
+  const extension = write(`${agent}/npm/node_modules/pkg/extensions/e.ts`, 'export default function () {}\n');
+  const skill = dirname(write(`${agent}/skills/demo/SKILL.md`, skillText('demo')));
   const home = join(base, 'home');
   const root = join(base, 'root');
   const arm = (extra = {}) => ({
@@ -107,7 +124,7 @@ function world(t, { models = MODELS, settings = SETTINGS } = {}) {
     t.after(() => run.destroy());
     return run;
   };
-  return { base, home, root, extension, skill, write, arm, options, prepare };
+  return { base, home, root, extension, skill, skillText, agent: join(home, '.pi', 'agent'), write, arm, options, prepare };
 }
 
 // Every entry below `dir`, never following links.
@@ -210,15 +227,14 @@ test('thinking xhigh is enabled only in the copy of an arm that asks for it', (t
   assert.equal(model(box.prepare()).thinkingLevelMap, undefined);
 });
 
-test('settings.json is the original without packages and defaultTools', (t) => {
+test('settings.json copies only the listed keys, with install telemetry off', (t) => {
   const run = world(t).prepare();
-  const { packages, defaultTools, ...rest } = SETTINGS;
-  assert.deepEqual(readJson(join(run.agentDir, 'settings.json')), rest);
+  assert.deepEqual(readJson(join(run.agentDir, 'settings.json')), { ...COPIED_SETTINGS, enableInstallTelemetry: false });
 });
 
-test('without a settings.json the run gets an empty one', (t) => {
+test('without a settings.json the run gets only the telemetry switch', (t) => {
   const run = world(t, { settings: null }).prepare();
-  assert.deepEqual(readJson(join(run.agentDir, 'settings.json')), {});
+  assert.deepEqual(readJson(join(run.agentDir, 'settings.json')), { enableInstallTelemetry: false });
 });
 
 test('the original files stay as they were, and none of their secrets is copied', (t) => {
@@ -309,44 +325,72 @@ test('the environment is built from nothing: no keys, no other PI_ variables', (
 const profileFor = (box, run, extra) =>
   runProfile({ home: box.home, runDir: run.dir, readAllow: [...defaultReadAllow(box.home), ...extra], port: PORT });
 
-test('the profile allows the defaults, the extension folders and the skill folders, nothing else', (t) => {
+test('the profile adds to the defaults only the declared skills of ~/.pi/agent/skills', (t) => {
   const box = world(t);
-  const run = box.prepare();
-  assert.equal(readFileSync(run.profilePath, 'utf8'), profileFor(box, run, [dirname(box.extension), box.skill]));
+  const local = box.write('home/.pi/agent/extensions/local.ts', '');
+  const installed = dirname(box.write('home/.pi/agent/npm/node_modules/pkg/skills/a/SKILL.md', box.skillText('a')));
+  const run = box.prepare({ arm: box.arm({ extensions: [box.extension, local], skills: [installed, box.skill] }) });
+  assert.equal(readFileSync(run.profilePath, 'utf8'), profileFor(box, run, [box.skill]));
 });
 
-test('a skill that is a single file opens that file only', (t) => {
+test('a single file under ~/.pi/agent/skills opens that file only, never its folder', (t) => {
   const box = world(t);
-  const loose = box.write('loose/skill.md', '---\nname: loose\ndescription: Use when testing\n---\n');
-  const run = box.prepare({ arm: box.arm({ extensions: [], skills: [loose] }) });
-  assert.equal(readFileSync(run.profilePath, 'utf8'), profileFor(box, run, [loose]));
+  const loose = box.write('home/.pi/agent/skills/loose.md', box.skillText('loose'));
+  const extension = box.write('home/.pi/agent/skills/demo/helper.ts', '');
+  const run = box.prepare({ arm: box.arm({ extensions: [extension], skills: [loose] }) });
+  assert.equal(readFileSync(run.profilePath, 'utf8'), profileFor(box, run, [extension, loose]));
 });
 
-test('an arm folder that would expose the tests, the results or other runs is refused', (t) => {
+const refusedOutside = (box, extra) => {
+  assert.throws(() => prepareRun(box.options({ arm: box.arm({ extensions: [], skills: [], ...extra }) })),
+    (error) => error instanceof BenchBreakdown && error.fatal && /paquete de pi/.test(error.message), JSON.stringify(extra));
+};
+
+test('an extension or skill outside the pi folders is refused, and nothing is created', (t) => {
   const box = world(t);
-  mkdirSync(box.root, { mode: 0o700 });
-  symlinkSync(join(PROJECT, 'data'), join(box.base, 'data-link'));
-  const cases = [
-    { extensions: [join(PROJECT, 'x.ts')] },
-    { skills: [PROJECT] },
-    { skills: [join(PROJECT, 'data')] },
-    { skills: [join(PROJECT, 'data', 'suites')] },
-    { skills: [join(box.base, 'data-link')] },
-    { extensions: [join(PROJECT, 'data', 'suites', 'codegolf-js', 'x.ts')] },
-    { skills: [box.root] },
-    { skills: [box.home] },
-    { extensions: [join(box.home, '.pi', 'agent', 'x.ts')] },
+  const outside = box.write('elsewhere/pkg/e.ts', '');
+  const outsideSkill = dirname(box.write('elsewhere/pkg/skill/SKILL.md', box.skillText('skill')));
+  const lookalike = box.write('home/.pi/agent/npm-other/e.ts', '');
+  mkdirSync(join(box.agent, 'extensions'), { recursive: true });
+  symlinkSync(outside, join(box.agent, 'extensions', 'link.ts'));
+  symlinkSync(dirname(outside), join(box.agent, 'npm', 'node_modules', 'linked'));
+  symlinkSync(outsideSkill, join(box.agent, 'skills', 'linked'));
+  const extensions = [
+    outside,
+    join(PROJECT, 'src', 'errors.mjs'),
+    lookalike,
+    join(box.agent, 'extensions', 'link.ts'),
+    join(box.agent, 'npm', 'node_modules', 'linked', 'e.ts'),
+    `${box.agent}/npm/../auth.json`,
+    join(box.agent, 'models.json'),
+    join(box.agent, 'extensions', 'missing.ts'),
   ];
-  for (const extra of cases) {
-    assert.throws(() => prepareRun(box.options({ arm: box.arm({ skills: [], extensions: [], ...extra }) })),
-      BenchBreakdown, JSON.stringify(extra));
-  }
+  for (const path of extensions.slice(0, -1)) refusedOutside(box, { extensions: [path] });
+  assert.throws(() => prepareRun(box.options({ arm: box.arm({ extensions: [extensions.at(-1)], skills: [] }) })),
+    (error) => error instanceof BenchBreakdown && error.fatal);
+  const skills = [outsideSkill, PROJECT, join(PROJECT, 'data'), box.home, box.agent, join(box.agent, 'skills', 'linked'),
+    // A whole folder of resources is not one resource.
+    join(box.agent, 'skills'), join(box.agent, 'npm'), join(box.agent, 'extensions')];
+  for (const path of skills) refusedOutside(box, { skills: [path] });
+  // One bad entry among good ones is enough.
+  refusedOutside(box, { extensions: [box.extension, outside], skills: [box.skill] });
   assert.deepEqual(leftInRoot(box), []);
-  // A folder that holds only the root of the runs, nothing else private.
-  const shared = dirname(box.write('shared/x.ts', ''));
-  assert.throws(() => prepareRun(box.options({ arm: box.arm({ extensions: [join(shared, 'x.ts')] }), root: join(shared, 'root') })),
-    BenchBreakdown);
-  assert.deepEqual(readdirSync(join(shared, 'root')), []);
+});
+
+const caseSensitive = existsSync(join(PROJECT, 'SRC')) ? false : 'el disco distingue mayúsculas';
+
+test('another spelling changes nothing: outside stays refused, inside opens nothing more', { skip: caseSensitive }, (t) => {
+  const box = world(t);
+  const outside = box.write('elsewhere/pkg/e.ts', '');
+  refusedOutside(box, { extensions: [join(box.base, 'ELSEWHERE', 'Pkg', 'E.ts')] });
+  refusedOutside(box, { extensions: [join(box.agent, 'NPM', '..', '..', '..', '..', 'elsewhere', 'pkg', 'e.ts')] });
+  refusedOutside(box, { skills: [join(box.agent, 'SKILLS')] });
+  assert.ok(existsSync(outside));
+  const run = box.prepare({ arm: box.arm({
+    extensions: [join(box.agent, 'NPM', 'node_modules', 'PKG', 'extensions', 'e.ts')],
+    skills: [join(box.agent, 'Skills', 'DEMO')],
+  }) });
+  assert.equal(readFileSync(run.profilePath, 'utf8'), profileFor(box, run, [box.skill]));
 });
 
 // ---- inside the sandbox ----
@@ -362,9 +406,10 @@ test('inside: the run works in its folder, runs rhino and cannot see other runs 
   const box = world(t);
   const other = box.prepare();
   writeFileSync(join(other.workDir, 'solution.js'), 'other');
+  const undeclared = box.write('home/.pi/agent/skills/other/SKILL.md', box.skillText('other'));
   const run = box.prepare();
   const forbidden = [join(other.workDir, 'solution.js'), join(box.home, '.pi', 'agent', 'models.json'),
-    join(box.home, '.pi', 'agent', 'auth.json'), run.profilePath];
+    join(box.home, '.pi', 'agent', 'auth.json'), run.profilePath, undeclared];
   const result = inside(run, [
     'echo "function g(n){return n}print(g(7))" > solution.js && rhino solution.js',
     'cat "$PI_CODING_AGENT_DIR/models.json" > /dev/null && echo own-models',
@@ -495,8 +540,10 @@ test('pi starts from a prepared run with the model and thinking of each arm', { 
   for (const [index, name] of ['install', 'bin'].entries()) symlinkSync(join(REAL_AGENT, name), links[index]);
   t.after(() => links.forEach((link) => { if (existsSync(link)) unlinkSync(link); }));
   // The extension leaves a mark, to show pi loaded it from inside the sandbox.
-  box.write('pkg/extensions/e.ts', 'import { writeFileSync } from "node:fs";\n'
-    + 'export default function () { writeFileSync(`${process.env.TMPDIR}/loaded`, "yes"); }\n');
+  const marker = (name) => 'import { writeFileSync } from "node:fs";\n'
+    + `export default function () { writeFileSync(\`\${process.env.TMPDIR}/${name}\`, "yes"); }\n`;
+  writeFileSync(box.extension, marker('installed'));
+  const local = box.write('home/.pi/agent/extensions/local.ts', marker('local'));
 
   const upstreamCalls = [];
   const upstream = createServer((req, res) => {
@@ -514,7 +561,7 @@ test('pi starts from a prepared run with the model and thinking of each arm', { 
     name: 'x', suites: [{ id: 'codegolf-js', tasks: 'default' }], reps: 1, timeLimitSec: 60,
     fixed: { model: `ollama/${MODEL}`, thinking: 'medium', autoReply: false },
     variable: 'preset', values: ['bare', 'p'], reference: 'bare',
-    presets: { p: { extensions: { mode: 'only', load: [box.extension] }, skills: { mode: 'only', load: [box.skill] } } },
+    presets: { p: { extensions: { mode: 'only', load: [box.extension, local] }, skills: { mode: 'only', load: [box.skill] } } },
   });
   const arms = await resolveArms(experiment, { env: {}, home: box.home, cwd: box.base });
 
@@ -528,7 +575,7 @@ test('pi starts from a prepared run with the model and thinking of each arm', { 
     assert.equal(message.data.model.contextWindow, 65536);
     assert.equal(message.data.model.baseUrl, `http://127.0.0.1:${proxy.port}/v1`);
     assert.equal(message.data.thinkingLevel, 'medium');
-    assert.equal(existsSync(join(run.tmpDir, 'loaded')), arm.id === 'p', stderr);
+    for (const mark of ['installed', 'local']) assert.equal(existsSync(join(run.tmpDir, mark)), arm.id === 'p', stderr);
   }
   assert.ok(upstreamCalls.every((call) => call === 'GET /v1/models'), upstreamCalls.join());
 });

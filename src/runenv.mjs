@@ -10,7 +10,6 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { buildPrompt } from './codegolf/prompt.mjs';
 import { BenchBreakdown } from './errors.mjs';
 import { jarName, writeRhinoShim } from './rhino.mjs';
@@ -18,17 +17,16 @@ import { defaultReadAllow, isWithin, runProfile } from './sandbox.mjs';
 
 const DEFAULT_ROOT = '/private/tmp/pi-here-bench';
 
-// The tests, best sizes and published solutions, and the results of earlier runs.
-const PRIVATE_FOLDERS = ['data/suites', 'results'].map((path) => fileURLToPath(new URL(`../${path}`, import.meta.url)));
-
 // What is copied from models.json is listed, never what is left out: keys,
 // headers (pi can run a command to fill them) and other addresses stay behind.
 const PROVIDER_FIELDS = ['api', 'compat'];
 const MODEL_FIELDS = ['id', 'name', 'reasoning', 'thinkingLevelMap', 'input', 'inputLimits', 'cost', 'promptCache',
   'contextWindow', 'maxTokens', 'samplingParams', 'samplingParamsByThinkingLevel', 'compat'];
-// `packages` would load resources of its own; `defaultTools` would change the
-// tools of the arms that do not list theirs.
-const DROPPED_SETTINGS = ['packages', 'defaultTools'];
+// The same for settings.json: other keys load resources, run commands, change the
+// tools or reach elsewhere. The model and thinking come as options.
+const SETTINGS_KEYS = ['compaction', 'retry', 'httpIdleTimeoutMs'];
+// Where the extensions and skills of an arm may be, under `~/.pi/agent`.
+const RESOURCE_FOLDERS = ['npm', 'extensions', 'skills'];
 
 const fatal = (message) => new BenchBreakdown(message, { fatal: true });
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -64,11 +62,8 @@ function runModels(path, { model, thinking }, contextWindow, proxyPort) {
   return { providers: { ollama } };
 }
 
-function runSettings(path) {
-  const settings = readConfig(path, { optional: true });
-  for (const key of DROPPED_SETTINGS) delete settings[key];
-  return settings;
-}
+const runSettings = (path) =>
+  ({ ...pick(readConfig(path, { optional: true }), SETTINGS_KEYS), enableInstallTelemetry: false });
 
 // `/private/tmp` is shared: another user could have made the folder first.
 function openRoot(root) {
@@ -86,24 +81,29 @@ function openRoot(root) {
   return realpathSync.native(root);
 }
 
-// The extension and skill folders of an arm, none of them inside or above what
-// the run must not see. `runProfile` also keeps home and credentials out.
-function armFolders({ extensions, skills }, privateFolders) {
-  const folders = [...new Set([...extensions.map((path) => dirname(path)), ...skills])];
-  // Also as spelled through the data volume, whose root is not `/`.
-  const secrets = privateFolders.flatMap((path) => [path, join('/System/Volumes/Data', path)]);
-  for (const folder of folders) {
+// What the run reads besides the defaults for the extensions and skills of an
+// arm. Their real paths must be inside the resource folders; no folder is opened
+// for what it holds around them, which could be anything.
+function armReads({ extensions, skills }, agent) {
+  const folders = RESOURCE_FOLDERS.map((name) => join(agent, name));
+  const ownSkills = folders.at(-1);
+  const extra = [];
+  for (const path of [...extensions, ...skills]) {
     let real;
     try {
-      real = realpathSync.native(folder);
+      real = realpathSync.native(path);
     } catch (error) {
-      throw fatal(`No se puede leer la carpeta ${folder} del brazo: ${error.code}`);
+      throw fatal(`No se puede leer la extensión o skill ${path}: ${error.code}`);
     }
-    if (secrets.some((secret) => isWithin(secret, real) || isWithin(real, secret))) {
-      throw fatal(`La carpeta ${folder} del brazo dejaría a la corrida ver los tests, los resultados u otras corridas`);
+    // Strictly inside: a whole resource folder is not one resource.
+    const folder = folders.find((candidate) => isWithin(real, candidate) && !isWithin(candidate, real));
+    if (!folder) {
+      throw fatal(`${path} no está dentro de ~/.pi/agent/{${RESOURCE_FOLDERS.join(',')}}: instálalo como paquete de pi (pi install)`);
     }
+    // `npm` and `extensions` are among the defaults; of `skills`, only this one.
+    if (folder === ownSkills) extra.push(real);
   }
-  return folders;
+  return [...new Set(extra)];
 }
 
 // Cleaning runs outside the run's sandbox on files an untrusted model shaped
@@ -155,10 +155,9 @@ export function prepareRun({ arm, task, contextWindow, proxyPort, home, jarDir, 
     throw fatal(`No está la carpeta de herramientas de pi, ${join(original, 'bin')}: ${error.code}`);
   }
   const prompt = buildPrompt(task);
-  const runs = openRoot(root);
-  const allowed = armFolders(arm, [...PRIVATE_FOLDERS, runs]);
+  const allowed = armReads(arm, original);
 
-  const holder = mkdtempSync(join(runs, 'run-'));
+  const holder = mkdtempSync(join(openRoot(root), 'run-'));
   try {
     chmodSync(holder, 0o700);
     const dir = join(holder, 'run');
