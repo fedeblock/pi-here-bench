@@ -94,7 +94,7 @@ const ok = () => ({ name: 'x', suites: [{ id: 'codegolf-js', tasks: 'default' }]
 test('expands default tasks', () => assert.equal(parseExperiment(ok()).suites[0].tasks.length, 10));
 test('rejects model as variable', () => assert.throws(() => parseExperiment({ ...ok(), variable: 'model' }), ExperimentError));
 test('rejects a varied key also present in fixed', () => assert.throws(() => parseExperiment({ ...ok(), fixed: { ...ok().fixed, preset: 'bare' } }), /dos variables|fixed/));
-test('requires fixed.preset when preset is not the variable', () => assert.throws(() => parseExperiment({ ...ok(), variable: 'autoReply', values: [false, true], reference: false }), /preset/));
+test('requires fixed.preset when preset is not the variable', () => assert.throws(() => parseExperiment({ ...ok(), variable: 'autoReply', values: [false, true], reference: false, fixed: { model: ok().fixed.model, thinking: 'medium' } }), /preset/));
 test('blocks thinking variable and xhigh, citing DT-1', () => {
   assert.throws(() => parseExperiment({ ...ok(), fixed: { ...ok().fixed, thinking: 'xhigh' } }), /DT-1/);
   assert.throws(() => parseExperiment({ ...ok(), variable: 'thinking', values: ['low', 'medium'], reference: 'low', fixed: { model: ok().fixed.model, autoReply: false, preset: 'bare' } }), /DT-1/);
