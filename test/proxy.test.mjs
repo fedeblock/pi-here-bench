@@ -59,6 +59,8 @@ async function fakeOllama(handler = reply) {
     server.close();
   });
   seen.url = `http://127.0.0.1:${server.address().port}`;
+  // Stops listening: open requests go on, new connections are refused.
+  seen.refuseConnections = () => server.close();
   seen.waitFor = async (count) => {
     while (seen.requests.length < count) await within(once(server, 'seen'), 2000, `el Ollama falso no recibió ${count} peticiones`);
     return seen.requests[count - 1];
@@ -556,29 +558,43 @@ test('frees the slot of a pipelined chat that is refused or fails while queued',
   }
 });
 
-// Otherwise refused chats queued behind a busy one would pile up their bodies
-// with no slot taken, past the limit on concurrent chats.
-test('keeps no body of a refused chat that is still queued', async () => {
+// Memory still reachable, in buffers or in strings.
+async function held() {
   setFlagsFromString('--expose-gc');
   const gc = runInNewContext('gc');
-  const held = async () => {
-    for (let k = 0; k < 3; k++) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      gc();
-    }
-    return process.memoryUsage().arrayBuffers;
-  };
+  for (let k = 0; k < 3; k++) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    gc();
+  }
+  const { heapUsed, external } = process.memoryUsage();
+  return heapUsed + external;
+}
+
+// Pipelines ten 4 MiB chats behind a busy one and checks that, once their slots
+// are free, their bodies are gone. Otherwise they would pile up past the limit.
+async function assertNoQueuedBodies(extra, beforeQueueing = () => {}) {
   const { ollama, proxy } = await start(hang);
-  const refused = Buffer.from(chatRequest(JSON.stringify({ model: 'other:7b', pad: 'a'.repeat(4 * 1024 * 1024) })));
+  const queued = Buffer.from(chatRequest(chat({ pad: 'a'.repeat(4 * 1024 * 1024), ...extra })));
   const socket = connect(proxy.port, '127.0.0.1');
   socket.on('error', () => {});
   socket.write(chatRequest(chat()));
   await ollama.waitFor(1);
+  beforeQueueing(ollama);
   const before = await held();
-  for (let k = 0; k < 10; k++) await within(new Promise((resolve) => socket.write(refused, resolve)));
+  for (let k = 0; k < 10; k++) await within(new Promise((resolve) => socket.write(queued, resolve)));
   const grown = (await held()) - before;
+  assert.equal(proxy.inFlight(), 1);
+  assert.equal(ollama.requests.length, 1);
   socket.destroy();
   assert.ok(grown < 12 * 1024 * 1024, `retiene ${Math.round(grown / 2 ** 20)} MiB`);
+}
+
+test('keeps no body of a refused chat that is still queued', async () => {
+  await assertNoQueuedBodies({ model: 'other:7b' });
+});
+
+test('keeps no body of a queued chat that Ollama refused to take', async () => {
+  await assertNoQueuedBodies({}, (ollama) => ollama.refuseConnections());
 });
 
 test('logs one JSON line per forwarded chat, with what was forwarded', async () => {

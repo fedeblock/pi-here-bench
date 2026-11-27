@@ -93,6 +93,9 @@ export async function startProxy({ model, upstream = 'http://127.0.0.1:11434', l
         call.done = true;
         if (isChat) chats--;
         call.upstreamReq?.destroy();
+        // A queued response keeps `call` alive, and a request that never got
+        // connected still holds the body it was to send.
+        call.upstreamReq = null;
         calls.delete(call);
         if (calls.size) return;
         for (const wake of waiters) wake();
