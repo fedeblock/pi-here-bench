@@ -282,6 +282,7 @@ function resolveArm(value, settings, sources) {
     }
   }
   checkExtraArgs(profile.extraArgs, context);
+  // The tools the run must have. Without a list of its own it may have more, from its extensions.
   const tools = checkTools(profile.tools ?? DEFAULT_TOOLS, fail);
   const extensions = unique(profile.extensions.load.map((path) => resolveExtension(path, context)));
   const skills = resolveSkills(profile.skills.load, context);
@@ -293,8 +294,8 @@ function resolveArm(value, settings, sources) {
     warnings.push(`el preset pide razonamiento \`${profile.thinking}\`; se usa el del experimento, \`${thinking}\``);
   }
   if (profile.tools === null && extensions.length > 0) {
-    warnings.push(`el preset no fija herramientas: la corrida solo tendrá ${DEFAULT_TOOLS.join(', ')}; `
-      + 'las que añadan sus extensiones quedan desactivadas');
+    warnings.push('el preset no fija herramientas: no se pasa `--tools`, así que quedan disponibles '
+      + `${DEFAULT_TOOLS.join(', ')} y las que añadan sus extensiones`);
   }
   for (const path of [...profile.extensions.load, ...profile.skills.load]) {
     if (!isAbsolute(path) && path !== '~' && !path.startsWith('~/')) {
@@ -307,7 +308,8 @@ function resolveArm(value, settings, sources) {
     ...profile,
     model,
     thinking,
-    tools,
+    // `--tools` is an allowlist that would also hide extension tools: only for a declared list.
+    tools: profile.tools === null ? null : tools,
     extensions: { mode: 'only', load: extensions },
     skills: { mode: 'only', load: skillPaths },
     contextFiles: false,

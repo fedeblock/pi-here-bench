@@ -241,7 +241,7 @@ test('loads extensions and skills by absolute real path, with names from the fro
   assert.deepEqual(arm.extensions, [box.at('ext/guard.ts')]);
   assert.deepEqual(arm.skills, [box.at('skills/folder-a'), box.at('skills/folder-b'), box.at('skills/loose.md')]);
   assert.deepEqual(arm.skillNames, ['alpha', 'folder-b', 'gamma']);
-  assert.deepEqual(arm.piArgs, ['--model', MODEL, '--thinking', 'medium', '--tools', 'read,bash,edit,write',
+  assert.deepEqual(arm.piArgs, ['--model', MODEL, '--thinking', 'medium',
     '--no-extensions', '--extension', box.at('ext/guard.ts'),
     '--no-skills', '--skill', box.at('skills/folder-a'), '--skill', box.at('skills/folder-b'),
     '--skill', box.at('skills/loose.md'), '--no-context-files', '--no-prompt-templates', '--no-mcp']);
@@ -401,11 +401,30 @@ test('keeps harmless extra arguments before the fixed flags', async (t) => {
 
 // ---- tools ----
 
-test('tools: null means the four basic tools and warns when extensions are loaded', async (t) => {
-  const box = sandbox(t, { files: RESOURCES, presets: { p: preset({ tools: null, extensions: only('~/ext/guard.ts') }) } });
+test('tools: null passes no --tools, so extension tools stay available', async (t) => {
+  for (const definition of [preset(), preset({ tools: null })]) {
+    const arm = await armOf(sandbox(t, { presets: { p: definition } }));
+    assert.deepEqual(arm.tools, FOUR); // the minimum the run must have
+    assert.ok(!arm.piArgs.includes('--tools'));
+    assert.ok(!arm.piArgs.includes('--no-tools'));
+    assert.deepEqual(arm.warnings, []);
+  }
+});
+
+test('tools: null with extensions warns that their tools are admitted', async (t) => {
+  const box = sandbox(t, { files: RESOURCES, presets: { p: preset({ extensions: only('~/ext/guard.ts') }) } });
   const arm = await armOf(box);
-  assert.deepEqual(arm.tools, FOUR);
-  assert.match(arm.warnings.join('\n'), /herramientas/);
+  assert.ok(!arm.piArgs.includes('--tools'));
+  assert.equal(arm.warnings.length, 1);
+  assert.match(arm.warnings[0], /no se pasa `--tools`.*disponibles.*extensiones/);
+});
+
+test('a preset that declares the four tools gets --tools', async (t) => {
+  const arm = await armOf(sandbox(t, { files: RESOURCES, presets: {
+    p: preset({ tools: FOUR, extensions: only('~/ext/guard.ts') }),
+  } }));
+  assert.ok(arm.piArgs.join(' ').includes('--tools read,bash,edit,write '));
+  assert.deepEqual(arm.warnings, []);
 });
 
 test('keeps an explicit tool list, and an empty one disables all tools', async (t) => {
