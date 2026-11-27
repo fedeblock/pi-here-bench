@@ -382,6 +382,22 @@ test('cannot run programs from outside the allowed places, nor with raised privi
   assert.match(r.stderr, /program: Operation not permitted[\s\S]*sudo: Operation not permitted/);
 });
 
+// node has no forced clone on macOS, so the system call is made directly.
+const CLONE = `
+import ctypes
+lib = ctypes.CDLL('/usr/lib/libSystem.B.dylib', use_errno=True)
+print(lib.clonefile(b'source', b'cloned', 0), ctypes.get_errno())
+`;
+
+// With the source readable, only the link and clone denies stand in the way.
+test('no hard links or clones, even of a file of the run', { skip: noPython }, async () => {
+  writeFileSync(join(runDir, 'source'), 's');
+  assert.equal(await attempt("fs.linkSync('source','hardlink')"), 'EPERM');
+  const clone = await sandboxed([PYTHON, '-c', CLONE]);
+  assert.equal(clone.stdout.trim(), '-1 1', clone.stderr);
+  assert.deepEqual(['hardlink', 'cloned'].filter((name) => existsSync(join(runDir, name))), []);
+});
+
 test('cannot open the terminal', async () => {
   assert.match(await attempt(`fs.closeSync(fs.openSync('/dev/tty','r+'))`), /^EPERM$/);
 });
@@ -477,17 +493,23 @@ for name in sys.argv[1:]:
     print(name, lib.bootstrap_look_up(bootstrap, name.encode(), ctypes.byref(port)))
 `;
 const SERVICES = ['com.apple.lsd.mapdb', 'com.apple.lsd.modifydb', 'com.apple.coreservices.launchservicesd', 'com.apple.coreservices.appleevents',
-  'com.apple.coreservices.quarantine-resolver', 'com.apple.pasteboard.1', 'com.apple.pbs.fetch_services', 'com.apple.SecurityServer', 'com.apple.securityd',
+  'com.apple.coreservices.quarantine-resolver', 'com.apple.pasteboard.1', 'com.apple.pbs.fetch_services', 'com.apple.SecurityServer',
   'com.apple.trustd', 'com.apple.trustd.agent', 'com.apple.cfprefsd.agent', 'com.apple.cfprefsd.daemon', 'com.apple.windowserver.active',
   'com.apple.metadata.mds', 'com.apple.logd', 'com.apple.system.logger', 'com.apple.diagnosticd', 'com.apple.analyticsd', 'com.apple.runningboard',
   'com.apple.system.notification_center', 'com.apple.system.opendirectoryd.api', 'com.apple.tccd', 'com.apple.dock.server', 'com.apple.nsurlsessiond'];
 
 test('no Mach service is reachable except the user database', { skip: noPython }, async () => {
   const names = [...SERVICES, 'com.apple.system.opendirectoryd.libinfo'];
-  const r = await sandboxed([PYTHON, '-c', LOOKUP, ...names]);
-  assert.equal(r.status, 0, r.stderr);
-  const reached = r.stdout.trim().split('\n').map((line) => line.split(' ')).filter(([, code]) => code === '0').map(([name]) => name);
-  assert.deepEqual(reached, ['com.apple.system.opendirectoryd.libinfo']);
+  const reached = async (profile) => {
+    const r = await sandboxed([PYTHON, '-c', LOOKUP, ...names], { profile });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim().split('\n').map((line) => line.split(' ')).filter(([, code]) => code === '0').map(([name]) => name);
+  };
+  assert.deepEqual(await reached(profilePath), ['com.apple.system.opendirectoryd.libinfo']);
+  // Control: a name that does not exist also fails, so every one must resolve once
+  // lookups are loosened. Only a lookup: nothing is sent to the service.
+  const loose = sandboxFor(runDir, { name: 'loose', extraRules: '(allow mach-lookup (global-name-prefix ""))\n' });
+  assert.deepEqual(await reached(loose), names);
 });
 
 test('LaunchServices is out of reach', async () => {
@@ -504,6 +526,8 @@ test('Apple events and application lookup are out of reach', async () => {
   assert.ok(!r.stdout.includes('com.apple.finder'));
 });
 
+// An empty clipboard would pass too: the proof that the pasteboard service is out
+// of reach is the Mach lookup test above.
 test('the clipboard gives nothing', async () => {
   const r = await sandboxed(['/usr/bin/pbpaste']);
   // Only the length is asserted: a failure must not print clipboard contents.
@@ -568,6 +592,8 @@ test('cannot signal a process outside the sandbox, nor one in another run', asyn
   }
 });
 
+// `ps` is setuid, so it does not even start: the system call test below is the
+// one that shows the arguments are refused.
 test('cannot see the arguments or environment of other processes', async () => {
   await withVictim(async (victim, argument) => {
     for (const script of ['ps -axww -o args', 'ps -axwwE -o command', `ps -ww -p ${victim.pid} -o args`, 'pgrep -fl sleep', 'pgrep -lf 31.4159']) {
@@ -637,12 +663,16 @@ test('no operation is allowed outright unless it was reviewed', { skip: noPython
   assert.deepEqual(r.stdout.trim().split(' ').filter((op) => !UNFILTERED.includes(op)), []);
 });
 
-test('cannot ask whether a file outside the run exists, nor read the firmware variables', async () => {
+test('cannot ask whether a file outside the run exists, nor read firmware variables or the hardware registry', async () => {
   for (const path of [SECRET_IN_HOME, join(HOME, '.pi', 'agent', 'auth.json'), join(sharedTmp, 'file.txt')]) {
     assert.equal(await attempt(`fs.accessSync(${J(path)})`), 'EPERM', path);
   }
+  // Both print data when these operations are allowed (checked by hand). Only a
+  // length and a boolean are asserted: the values identify this machine.
   const nvram = await sandboxed(['/usr/sbin/nvram', '-p']);
   assert.equal(nvram.stdout.length, 0);
+  const registry = await sandboxed(['/usr/sbin/ioreg', '-rd1', '-c', 'IOPlatformExpertDevice']);
+  assert.equal(registry.stdout.includes('IOPlatformSerialNumber'), false);
 });
 
 // ---- pi itself ----
