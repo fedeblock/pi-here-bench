@@ -49,16 +49,36 @@ test('rhinoArgv uses the calibrated flags, headless', () => {
   assert.throws(() => rhinoArgv('1.8', '/j.jar'), BenchBreakdown);
 });
 
+// A stand-in java home with the GUI libraries the profile must deny.
+function fakeJavaHome(libs = ['libawt_lwawt.dylib', 'libosxapp.dylib', 'libosxui.dylib']) {
+  const home = join(realpathSync(root), `jdk${files++}`, 'Home');
+  mkdirSync(join(home, 'lib'), { recursive: true });
+  for (const name of libs) writeFileSync(join(home, 'lib', name), '');
+  return { bin: join(home, 'bin', 'java'), home };
+}
+
 test('grader profile denies by default and allows only the JVM, its home and the work folder', () => {
-  const java = { bin: '/opt/jdk/Home/bin/java', home: '/opt/jdk/Home' };
+  const java = fakeJavaHome();
   const p = graderProfile('/private/var/folders/x/T/w', java);
-  for (const line of ['(deny default)', '(import "system.sb")', '(allow process-exec (literal "/opt/jdk/Home/bin/java"))',
-    '(subpath "/opt/jdk/Home")', '(subpath "/private/var/folders/x/T/w")'])
+  for (const line of ['(deny default)', '(import "system.sb")', `(allow process-exec (literal "${java.bin}"))`,
+    `(subpath "${java.home}")`, '(subpath "/private/var/folders/x/T/w")',
+    '(deny mach-lookup (xpc-service-name-prefix ""))', `(literal "${join(java.home, 'lib', 'libosxapp.dylib')}")`])
     assert.ok(p.includes(line), line);
-  for (const word of ['(allow default)', 'lsopen', 'appleevent', 'network', 'signal', 'file-write', '/Users', '/Volumes'])
+  assert.ok(p.indexOf('(deny mach-lookup') > p.indexOf('(import "system.sb")'), 'the xpc deny must come after the import');
+  for (const word of ['(allow default)', 'lsopen', 'appleevent', 'network', 'signal', 'file-write', 'mach-lookup (global', '/Users', '/Volumes'])
     assert.ok(!p.includes(word), word);
   assert.throws(() => graderProfile('relative/dir', java), BenchBreakdown);
   assert.throws(() => graderProfile('/tmp/a"b', java), BenchBreakdown);
+});
+
+test('grader profile fails closed when a GUI library to deny is not where expected', () => {
+  assert.throws(() => graderProfile('/private/var/folders/x/T/w', fakeJavaHome(['libawt_lwawt.dylib', 'libosxui.dylib'])),
+    (error) => error instanceof BenchBreakdown && /libosxapp/.test(error.message));
+});
+
+test('the grader profile denies the GUI libraries of the java in use', () => {
+  const p = graderProfile('/private/var/folders/x/T/w');
+  assert.match(p, /\(deny file-read\* \(literal "[^"]+\/lib\/libawt_lwawt\.dylib"\)/);
 });
 
 test('the grader profile cannot signal another process', async () => {
