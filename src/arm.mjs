@@ -17,7 +17,7 @@ const PRESET_KEYS = ['version', 'preset', 'description', 'model', 'thinking', 't
 const RESOURCE_KEYS = ['mode', 'load'];
 
 // pi trims paths and turns these into plain spaces: it would load another file than the one checked.
-const ODD_SPACES = /[  -   　]/;
+const ODD_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/;
 // pi reads these as patterns or modifiers, not as names.
 const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_-]*$/;
 
@@ -47,7 +47,7 @@ const forbiddenIn = (text) => FORBIDDEN.find((name) => text.toLowerCase().includ
 
 function packageName(dir) {
   try {
-    const { name } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8').replace(/^﻿/, ''));
+    const { name } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8').replace(/^\uFEFF/, ''));
     return typeof name === 'string' ? name : '';
   } catch {
     return '';
@@ -103,7 +103,7 @@ function resolveExtension(written, context) {
 // anything it cannot read for sure is refused by the callers.
 function frontmatter(text, fail) {
   const fields = new Map();
-  const normalized = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+  const normalized = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const end = normalized.indexOf('\n---', 3);
   if (!normalized.startsWith('---') || end === -1) return fields;
   let current;

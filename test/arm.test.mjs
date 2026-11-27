@@ -248,7 +248,7 @@ test('loads extensions and skills by absolute real path, with names from the fro
 });
 
 test('reads frontmatter with a BOM, CRLF, comments and other keys', async (t) => {
-  const text = '﻿---\r\n# a comment\r\nname: delta # trailing\r\nmetadata:\r\n  name: not-this-one\r\ndescription: "Use: quoted"\r\ndisable-model-invocation: false\r\n---\r\nBody\r\n';
+  const text = '\uFEFF---\r\n# a comment\r\nname: delta # trailing\r\nmetadata:\r\n  name: not-this-one\r\ndescription: "Use: quoted"\r\ndisable-model-invocation: false\r\n---\r\nBody\r\n';
   const box = sandbox(t, { files: { 's/SKILL.md': text }, presets: { p: preset({ skills: only('~/s') }) } });
   assert.deepEqual((await armOf(box)).skillNames, ['delta']);
 });
@@ -277,7 +277,7 @@ test('rejects an extension file that is not code', async (t) => {
 });
 
 test('rejects a path that pi would rewrite before loading it', async (t) => {
-  for (const name of ['a b.ts', 'a.ts ']) {
+  for (const name of ['a\u00A0b.ts', 'a.ts ']) {
     await rejectsPreset(t, preset({ extensions: only(`~/${name}`) }), { files: { [name]: '' } }, /espacio|\.ts/);
   }
 });
@@ -318,7 +318,7 @@ const FORBIDDEN_FILES = {
   [`${ADVISOR}/skills/ask/SKILL.md`]: skillText('ask'),
   [`${PLAN}/package.json`]: '{"name":"@narumitw/pi-plan-mode"}',
   [`${PLAN}/dist/index.ts`]: '',
-  'copy/renamed/package.json': '﻿{"name":"@juicesharp/rpiv-advisor"}',
+  'copy/renamed/package.json': '\uFEFF{"name":"@juicesharp/rpiv-advisor"}',
   'copy/renamed/deep/index.ts': '',
   'mono/rpiv-advisor/index.ts': '',
   'vendored/index.ts': '', // a copy with no package.json, reached only by its link name
