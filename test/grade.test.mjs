@@ -1,0 +1,183 @@
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { BenchBreakdown } from '../src/errors.mjs';
+import { fetchJars, rhinoArgv } from '../src/rhino.mjs';
+import { graderProfile } from '../src/sandbox.mjs';
+import { grade, gradeSnapshots, score } from '../src/codegolf/grade.mjs';
+
+// Shared with the calibration test and the runner; downloaded once, verified by hash.
+const jarDir = fileURLToPath(new URL('../data/rhino', import.meta.url));
+// Inside the project, which is under HOME: the sandbox must refuse to read it.
+const EXPECTED_FILE_IN_HOME = fileURLToPath(new URL('./fixtures/secret-in-home.txt', import.meta.url));
+const task = { id: '01', rhino: '1.7R4', bestSize: 20, tests: [{ input: [1, 2], output: 3 }, { input: [5, 5], output: 10 }] };
+const task77 = { ...task, id: '20', rhino: '1.7.7' };
+const opts = { jarDir, timeLimitMs: 30000 };
+const root = mkdtempSync(join(tmpdir(), 'grade-test-'));
+let files = 0;
+
+function file(src) {
+  const path = join(root, `s${files++}.js`);
+  writeFileSync(path, src);
+  return path;
+}
+const run = (src, extra = {}, t = task) => grade(file(src), t, { ...opts, ...extra });
+const bytesOf = (path) => statSync(path).size;
+
+// Graded against a task whose expected output is the exact listing, so a pass proves it.
+const PROBE = `function g(){var a=[],l=new java.io.File(".").list();for(var j=0;j<l.length;j++)a.push(String(l[j]));
+return [a.sort(),new java.io.File("..").list()===null]}`;
+const LISTING = ['harness.js', 'inputs.json', 'rhino.jar', 'solution.js'];
+async function listedByProbeSolution() {
+  const r = await run(PROBE, {}, { ...task, tests: [{ input: [], output: [LISTING, true] }] });
+  return r.pass ? LISTING : [`listado distinto: ${JSON.stringify(r)}`];
+}
+
+before(() => fetchJars(jarDir));
+after(() => rmSync(root, { recursive: true, force: true }));
+
+test('rhinoArgv uses the calibrated flags', () => {
+  const common = ['java', '-Xss64m', '-XX:-UsePerfData', '-Djava.util.Arrays.useLegacyMergeSort=true', '-cp', '/j.jar',
+    'org.mozilla.javascript.tools.shell.Main'];
+  assert.deepEqual(rhinoArgv('1.7R4', '/j.jar'), [...common, '-opt', '-1', '-version', '170']);
+  assert.deepEqual(rhinoArgv('1.7.7', '/j.jar'), [...common, '-opt', '9', '-version', '200']);
+  assert.throws(() => rhinoArgv('1.8', '/j.jar'), BenchBreakdown);
+});
+
+test('grader profile denies network and writes, and reads only the work folder among private ones', () => {
+  const p = graderProfile('/private/var/folders/x/T/w');
+  for (const line of ['(deny network*)', '(deny process-fork)', '(deny file-write*)', '(allow file-write* (literal "/dev/null"))',
+    `(subpath "${homedir()}")`, '(subpath "/private/tmp")', '(subpath "/private/var/folders")',
+    '(allow file-read-data (subpath "/private/var/folders/x/T/w"))'])
+    assert.ok(p.includes(line), line);
+  assert.throws(() => graderProfile('relative/dir'), BenchBreakdown);
+  assert.throws(() => graderProfile('/tmp/a"b'), BenchBreakdown);
+});
+
+test('score', () => {
+  assert.equal(score(40, 20, true), 0.25);
+  assert.equal(score(20, 20, true), 1);
+  assert.equal(score(20, 20, false), 0);
+});
+
+test('passes a correct g, even when it clobbers globals', async () => assert.equal((await run('g=function(a,b){k=99;tests=0;i=7;return a+b}')).pass, true));
+
+test('passes on 1.7.7 too, and counts tests', async () => {
+  const r = await run('function g(a,b){return a+b}', {}, task77);
+  assert.deepEqual([r.pass, r.testsPassed, r.testsTotal, r.slow], [true, 2, 2, false]);
+});
+
+test('bytes are raw file bytes', async () => assert.equal((await run('g=function(a,b){return a+b}//ñ')).bytes, 31));
+
+test('no g, throwing, endless loop and extra prints fail without throwing', async () => {
+  for (const src of ['var x=1', 'function g(){throw 1}', 'function g(){for(;;);}', 'function g(a,b){print(1);return a+b}'])
+    assert.equal((await run(src, { timeLimitMs: 3000 })).pass, false);
+});
+
+test('failure reasons and partial counts', async () => {
+  const reason = async (src, extra) => (await run(src, extra)).reason;
+  assert.equal(await reason('var x=1'), 'sin_g');
+  assert.equal(await reason('function g(){throw 1}'), 'excepción');
+  assert.equal(await reason('function g(){for(;;);}', { timeLimitMs: 3000 }), 'tiempo');
+  assert.equal(await reason('function g(a,b){print(1);return a+b}'), 'salida');
+  assert.equal(await reason('syntax error here ('), 'excepción');
+  const r = await run('function g(a,b){return a==1?3:0}');
+  assert.deepEqual([r.pass, r.reason, r.testsPassed, r.testsTotal], [false, 'salida', 1, 2]);
+});
+
+test('runaway recursion fails quickly on both versions', async () => {
+  for (const t of [task, task77]) {
+    const r = await run('function g(a,b){return 1+g(a,b)}', { timeLimitMs: 60000 }, t);
+    assert.deepEqual([r.pass, r.reason], [false, 'excepción'], t.rhino);
+  }
+});
+
+test('interpreter stack depth is 4096 on 1.7R4', async () => {
+  const deep = (n) => `function f(n){return n?1+f(n-1):0}function g(a,b){return f(${n})-${n}+a+b}`;
+  assert.equal((await run(deep(3000))).pass, true);
+  assert.equal((await run(deep(5000))).pass, false);
+});
+
+test('flooding stdout fails without exhausting memory', async () =>
+  assert.equal((await run('function g(a,b){for(;;)print("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")}', { timeLimitMs: 60000 })).reason, 'salida'));
+
+test('different stderr between the two runs is non deterministic', async () =>
+  assert.equal((await run('function g(a,b){java.lang.System.err.println(Math.random());return a+b}')).reason, 'no_determinista'));
+
+test('the same stderr in both runs is fine', async () =>
+  assert.equal((await run('function g(a,b){java.lang.System.err.println(a);return a+b}')).pass, true));
+
+test('missing java is a bench breakdown, not a failure', async () =>
+  await assert.rejects(run('function g(a,b){return a+b}', { javaPath: '/nonexistent/java' }), BenchBreakdown));
+
+test('a jar with the wrong hash is a bench breakdown', async () => {
+  const bad = join(root, 'badjars');
+  mkdirSync(bad);
+  copyFileSync(join(jarDir, 'rhino-1.7.7.jar'), join(bad, 'rhino-1.7R4.jar'));
+  await assert.rejects(run('function g(a,b){return a+b}', { jarDir: bad }), BenchBreakdown);
+});
+
+test('grading order bounds the number of Rhino calls', async () => {
+  // 10 distinct snapshots, sizes shrinking; #1 fails, #2..#9 pass, #10 (smallest) fails; final = #10
+  const ten = Array.from({ length: 10 }, (_, k) => ({ atMs: (k + 1) * 1000, path: file(`//${k}`.padEnd(100 - k * 5, 'x')) }));
+  const passing = new Set(ten.slice(1, 9).map((s) => s.path));
+  const finalPath = file(readFileSync(ten[9].path, 'utf8'));
+  const counting = async (path) => {
+    counting.calls++;
+    const pass = passing.has(path);
+    return { pass, testsPassed: pass ? 2 : 0, testsTotal: 2, bytes: bytesOf(path), slow: false, ...(pass ? {} : { reason: 'salida' }) };
+  };
+  counting.calls = 0;
+  const r = await gradeSnapshots(ten, finalPath, task, { ...opts, gradeFn: counting });
+  assert.deepEqual([r.firstPassMs, r.bestBytes, r.finalPass], [ten[1].atMs, bytesOf(ten[8].path), false]);
+  assert.equal(counting.calls, 4); // #1, #2, #10, #9
+  assert.equal(r.score, score(bytesOf(ten[8].path), task.bestSize, true));
+});
+
+test('solution cannot see expected outputs or read the home folder', async () => {
+  const secret = { ...task, tests: [{ input: [], output: 'phb-secret' }] };
+  const r = await run(`function g(){return readFile("${EXPECTED_FILE_IN_HOME}")}`, {}, secret);
+  assert.deepEqual([r.pass, r.reason], [false, 'excepción']);
+  // the temp folder handed to the JVM contains only these files
+  assert.deepEqual(await listedByProbeSolution(), ['harness.js', 'inputs.json', 'rhino.jar', 'solution.js']);
+});
+
+test('solution cannot start processes', async () => {
+  const r = await run('function g(a,b){java.lang.Runtime.getRuntime().exec("/bin/echo").waitFor();return a+b}');
+  assert.deepEqual([r.pass, r.reason], [false, 'excepción']);
+});
+
+test('solution has no network, not even a listening local port', async () => {
+  const server = createServer((socket) => socket.destroy());
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const r = await run(`function g(a,b){new java.net.Socket("127.0.0.1",${server.address().port}).close();return a+b}`);
+    assert.deepEqual([r.pass, r.reason], [false, 'excepción']);
+  } finally {
+    server.close();
+  }
+});
+
+test('snapshots: best passing size and first passing time', async () => {
+  const longOk = file('function g(a,b){return (a+b)}');
+  const shortOk = file('g=function(a,b){return a+b}');
+  const broken = file('function g(a,b){return a-b}');
+  assert.ok(bytesOf(shortOk) < bytesOf(longOk));
+  const r = await gradeSnapshots([{ atMs: 1000, path: longOk }, { atMs: 2000, path: shortOk }], broken, task, opts);
+  assert.deepEqual([r.deliverable, r.firstPassMs, r.bestBytes, r.finalPass], ['pasa', 1000, bytesOf(shortOk), false]);
+  assert.deepEqual([r.testsPassed, r.testsTotal, r.slow], [2, 2, false]);
+  assert.equal(r.score, score(bytesOf(shortOk), task.bestSize, true));
+  assert.ok(r.gradingMs > 0 && r.results.length === 3);
+});
+
+test('a failing file only is no_pasa', async () => {
+  const r = await gradeSnapshots([], file('function g(a,b){return a-b}'), task, opts);
+  assert.deepEqual([r.deliverable, r.firstPassMs, r.bestBytes, r.finalPass, r.score, r.testsPassed, r.testsTotal],
+    ['no_pasa', null, null, false, 0, 0, 2]);
+});
+
+test('no snapshot and no file is sin_archivo', async () => assert.equal((await gradeSnapshots([], null, task, opts)).deliverable, 'sin_archivo'));
