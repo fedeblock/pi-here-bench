@@ -21,3 +21,10 @@ export class ExperimentError extends Error {
     this.name = 'ExperimentError';
   }
 }
+
+export class ArmError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'ArmError';
+  }
+}
