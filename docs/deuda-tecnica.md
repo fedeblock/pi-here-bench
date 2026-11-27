@@ -1,0 +1,12 @@
+# Deuda técnica
+
+## DT-1: probar qué hace cada nivel de razonamiento (esfuerzo)
+
+- **Apuntado:** 2026-11-27. **Estado:** pendiente.
+- **Lo ya sabido (del código de `pi`):** los modelos declaran `false`, `low`, `medium` y `xhigh`, pero sin `thinkingLevelMap` en `models.json` `pi` ofrece solo `off`, `minimal`, `low`, `medium` y `high`. Pedir `xhigh` o `max` se rebaja a `high`.
+- **Qué falta saber:** qué recibe Ollama con `off`, `low`, `medium` y `xhigh`; si con `thinkingLevelMap: {"xhigh": "xhigh"}` `pi` envía `xhigh` y el punto de entrada compatible con OpenAI de Ollama lo acepta; y si `xhigh` se comporta distinto de `medium`.
+- **Decisión del usuario:** si `xhigh` existe, debe incluirse en el benchmark.
+- **Por qué importa:** si dos niveles son en realidad el mismo, un experimento con el esfuerzo como variable compararía algo consigo mismo.
+- **Cómo probarlo:** mismo prompt corto en cada nivel, varias veces; comparar lo que `pi` envía, el texto de razonamiento y los tokens de salida. En la sesión 22 `usage.reasoning` aparece en 0 pese a haber razonado, así que ese campo no sirve solo.
+- **Necesita:** la GPU libre.
+- **Bloquea:** experimentos con `variable: thinking` y cualquier uso de `xhigh`. No afecta a comparar presets con esfuerzo fijo `medium`. Verificar también el modelo `qwen3.8:27b-q4_k_m`.
