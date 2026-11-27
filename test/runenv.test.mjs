@@ -393,6 +393,29 @@ test('another spelling changes nothing: outside stays refused, inside opens noth
   assert.equal(readFileSync(run.profilePath, 'utf8'), profileFor(box, run, [box.skill]));
 });
 
+test('a resource folder that leads out of the agent folder is refused', (t) => {
+  for (const name of ['npm', 'extensions', 'skills']) {
+    for (const target of ['outside', 'agent']) {
+      const box = world(t);
+      const elsewhere = target === 'agent' ? box.agent : dirname(box.write('elsewhere/e.ts', ''));
+      const folder = join(box.agent, name);
+      rmSync(folder, { recursive: true, force: true });
+      symlinkSync(elsewhere, folder);
+      // Even for an arm that loads nothing: the defaults open two of them whole.
+      assert.throws(() => prepareRun(box.options({ arm: box.arm({ extensions: [], skills: [] }) })),
+        (error) => error instanceof BenchBreakdown && error.fatal && error.message.includes(folder), `${name} -> ${target}`);
+      assert.deepEqual(leftInRoot(box), []);
+    }
+  }
+});
+
+test('a resource folder that links to another place inside the agent folder is fine', (t) => {
+  const box = world(t);
+  mkdirSync(join(box.agent, 'mine'));
+  symlinkSync(join(box.agent, 'mine'), join(box.agent, 'extensions'));
+  box.prepare();
+});
+
 // ---- inside the sandbox ----
 
 function inside(run, script) {
@@ -428,8 +451,27 @@ function bystander(box) {
   const file = box.write('outside/folder/file.txt', 'untouched');
   const folder = dirname(file);
   chmodSync(file, 0o400);
-  return { folder, file, before: snapshot(join(box.base, 'outside')) };
+  for (const path of [file, folder]) {
+    assert.equal(spawnSync('/bin/chmod', ['+a', 'everyone allow read', path]).status, 0);
+    assert.equal(spawnSync('/usr/bin/chflags', ['hidden', path]).status, 0);
+  }
+  const state = () => [snapshot(join(box.base, 'outside')),
+    spawnSync('/bin/ls', ['-leOd', folder, file], { encoding: 'utf8' }).stdout];
+  const before = state();
+  assert.match(before[1], /hidden[\s\S]*everyone allow[\s\S]*hidden[\s\S]*everyone allow/);
+  return { folder, file, untouched: () => assert.deepEqual(state(), before) };
 }
+
+// Sets the flags of a path itself, without `stat` and without following a link
+// (setattrlist): what `chflags` cannot do on an entry that hides its attributes.
+const rawFlags = (path, flags) => `/usr/bin/perl -e 'my $p = shift; my $want = pack("SSLLLLL", 5, 0, 0x40000, 0, 0, 0, 0); `
+  + `my $value = pack("L", ${flags}); exit(syscall(221, $p, $want, $value, 4, 1) ? 1 : 0)' ${path}`;
+const HIDE = 'everyone deny readattr,readsecurity';
+// Each leaves an entry that cannot be examined, and proves that it holds: `rm`
+// passes over it without a word.
+const survives = (name) => `{ /bin/rm -rf ${name} 2>/dev/null; [[ " $(echo *) " == *" ${name} "* ]]; }`;
+const hidden = (create, name, chmod = 'chmod') => `${create} && ${chmod} +a "${HIDE}" ${name} && ${rawFlags(name, 2)}`
+  + ` && ${survives(name)}`;
 
 test('destroy removes everything, and can be called twice', (t) => {
   const box = world(t);
@@ -459,6 +501,13 @@ test('destroy gets through what a hostile run can do, without following links ou
     `ln -s ${quoted(outside.folder)} dangling-out && chmod -h +a "everyone deny delete" dangling-out`,
     `ln -s ${quoted(outside.file)} stuck-out && chflags -h uchg stuck-out`,
     'mkfifo pipe && chmod +a "everyone deny delete" pipe && chflags uchg pipe',
+    // Attributes hidden and the entry immutable: a file, folders, links, a pipe.
+    hidden('echo x > unseen', 'unseen'),
+    hidden('mkdir unseen-dir && echo x > unseen-dir/f && chflags uchg unseen-dir/f', 'unseen-dir'),
+    hidden(`ln -s ${quoted(outside.file)} unseen-link`, 'unseen-link', 'chmod -h'),
+    hidden(`ln -s ${quoted(outside.folder)} unseen-folder-link`, 'unseen-folder-link', 'chmod -h'),
+    hidden('mkfifo unseen-pipe', 'unseen-pipe'),
+    `ln -s /nowhere unseen-plain && chmod -h +a "${HIDE},delete" unseen-plain && ${survives('unseen-plain')}`,
     'ln -s /nowhere stuck-link && chflags -h uchg stuck-link',
     // One lock inside another: each can only be undone after the one around it.
     'mkdir -p n1/n2/n3/n4 && echo x > n1/n2/n3/n4/f && chflags uchg n1/n2/n3/n4/f n1/n2/n3/n4 && chmod 000 n1/n2/n3'
@@ -474,7 +523,7 @@ test('destroy gets through what a hostile run can do, without following links ou
   chmodSync(run.dir, 0o000);
   run.destroy();
   assert.deepEqual(leftInRoot(box), []);
-  assert.deepEqual(snapshot(join(box.base, 'outside')), outside.before);
+  outside.untouched();
 });
 
 test('destroy works when the run removed its folders', (t) => {
@@ -495,7 +544,7 @@ test('destroy does not follow a run folder that was turned into a link', (t) => 
   assert.ok(lstatSync(run.dir).isSymbolicLink());
   run.destroy();
   assert.deepEqual(leftInRoot(box), []);
-  assert.deepEqual(snapshot(join(box.base, 'outside')), outside.before);
+  outside.untouched();
 });
 
 // ---- pi itself ----

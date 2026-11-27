@@ -8,7 +8,7 @@
 //     run/                `RunEnv.dir`, all the run can write
 //       work/ agent/ sessions/ tmp/ home/ bin/
 import { spawnSync } from 'node:child_process';
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { buildPrompt } from './codegolf/prompt.mjs';
 import { BenchBreakdown } from './errors.mjs';
@@ -81,6 +81,18 @@ function openRoot(root) {
   return realpathSync.native(root);
 }
 
+// `defaultReadAllow` opens `npm` and `extensions` whole, and arms are checked
+// against the three: none may be a link out of the agent folder.
+function checkResourceFolders(agent) {
+  for (const folder of RESOURCE_FOLDERS.map((name) => join(agent, name))) {
+    if (!existsSync(folder)) continue;
+    const real = realpathSync.native(folder);
+    if (!isWithin(real, agent) || isWithin(agent, real)) {
+      throw fatal(`${folder} es un enlace que sale de ~/.pi/agent o lo abarca: debe llevar a una carpeta dentro de él`);
+    }
+  }
+}
+
 // What the run reads besides the defaults for the extensions and skills of an
 // arm. Their real paths must be inside the resource folders; no folder is opened
 // for what it holds around them, which could be anything.
@@ -115,9 +127,16 @@ const CLEANUP_TIMEOUT_MS = 60000;
 // Shell commands that undo the flags and access lists the run may have set,
 // which stop `rm`. Each may block undoing the other, hence the repeat.
 const unlock = (chmod) => `/usr/bin/chflags -h nouchg,nouappnd "$@"; ${chmod} -N "$@"; /usr/bin/chflags -h nouchg,nouappnd "$@"`;
-// For a folder, also the access lists of what is in it, by name: one of them can
-// deny even `stat`, and then `find` would not know the entry is there.
-const UNLOCK_FOLDER = `${unlock('/bin/chmod')}; /bin/chmod u+rwx "$1"; for f in "$1"/* "$1"/.[!.]* "$1"/..?*; do /bin/chmod -N "$f"; done`;
+// Clears the flags of a path without `stat` and without following a link, which
+// `chflags` cannot do: setattrlist(2) (221) of ATTR_CMN_FLAGS, FSOPT_NOFOLLOW.
+const CLEAR_FLAGS = `/usr/bin/perl -e 'my $want = pack("SSLLLLL", 5, 0, 0x40000, 0, 0, 0, 0); my $none = pack("L", 0); `
+  + `syscall(221, $ARGV[0], $want, $none, 4, 1)'`;
+// For a folder, also what is in it, by name: an access list can deny even `stat`,
+// and then `find` would not enter a folder nor `chflags` clear the flags. Links are
+// left to their own pass, which does not follow them. (A hidden one is followed
+// here: the cleanup profile stops any change outside.)
+const UNLOCK_FOLDER = `${unlock('/bin/chmod')}; /bin/chmod u+rwx "$1"; for f in "$1"/* "$1"/.[!.]* "$1"/..?*; do `
+  + `${CLEAR_FLAGS} "$f"; [ -L "$f" ] || /bin/chmod -N "$f"; done`;
 // `chmod -h` (the link, not its target) is for links alone: on a named pipe it
 // waits forever for the other end.
 const UNLOCK_LINKS = unlock('/bin/chmod -h');
@@ -155,6 +174,7 @@ export function prepareRun({ arm, task, contextWindow, proxyPort, home, jarDir, 
     throw fatal(`No está la carpeta de herramientas de pi, ${join(original, 'bin')}: ${error.code}`);
   }
   const prompt = buildPrompt(task);
+  checkResourceFolders(original);
   const allowed = armReads(arm, original);
 
   const holder = mkdtempSync(join(openRoot(root), 'run-'));
