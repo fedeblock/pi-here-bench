@@ -58,6 +58,25 @@ test('rejects invalid fields', () => {
   assert.throws(() => parseExperiment(null), ExperimentError);
 });
 
+const rejects = (raw, message) =>
+  assert.throws(() => parseExperiment(raw), (err) => err instanceof ExperimentError && message.test(err.message));
+
+test('rejects unknown keys, naming the key', () => {
+  rejects({ ...ok(), timeLimit: 60 }, /clave desconocida.*`timeLimit`/);
+  rejects({ ...ok(), fixed: { ...ok().fixed, autoreply: true } }, /clave desconocida.*`autoreply`.*`fixed`/);
+  rejects({ ...ok(), suites: [{ id: 'codegolf-js', tasks: 'default', task: ['02'] }] }, /clave desconocida.*`task`.*suite/);
+});
+test('rejects duplicate suite ids, naming the id', () => {
+  const suite = { id: 'codegolf-js', tasks: 'default' };
+  rejects({ ...ok(), suites: [suite, { ...suite, tasks: ['02'] }] }, /suite `codegolf-js` está repetida/);
+});
+test('rejects duplicate task ids within a suite, naming the id', () =>
+  rejects({ ...ok(), suites: [{ id: 'codegolf-js', tasks: ['02', '05', '02'] }] }, /tarea `02` está repetida/));
+test('allows the same task id in different suites', () => {
+  const suites = [{ id: 'a', tasks: ['02'] }, { id: 'b', tasks: ['02'] }];
+  assert.deepEqual(parseExperiment({ ...ok(), suites }).suites, suites);
+});
+
 test('the shipped example is valid', () => {
   const raw = JSON.parse(readFileSync(new URL('../experiments/superpowers-contra-bare.json', import.meta.url), 'utf8'));
   assert.deepEqual(parseExperiment(raw).values, ['bare', 'superpowers']);

@@ -6,6 +6,9 @@ export const DEFAULT_TASKS = ['02', '05', '10', '20', '22', '25', '27', '28', '2
 
 const VARIABLES = ['preset', 'thinking', 'autoReply'];
 const THINKING_LEVELS = ['off', 'low', 'medium'];
+const EXPERIMENT_KEYS = ['name', 'suites', 'reps', 'timeLimitSec', 'fixed', 'variable', 'values', 'reference', 'presets'];
+const FIXED_KEYS = ['model', 'thinking', 'autoReply', 'preset'];
+const SUITE_KEYS = ['id', 'tasks'];
 
 function check(condition, message) {
   if (!condition) throw new ExperimentError(message);
@@ -14,17 +17,37 @@ function check(condition, message) {
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isText = (value) => typeof value === 'string' && value.length > 0;
 const isPositiveInteger = (value) => Number.isInteger(value) && value > 0;
+const firstDuplicate = (list) => list.find((item, index) => list.indexOf(item) !== index);
+
+// A typo must never silently change an experiment.
+function checkKeys(object, allowed, where) {
+  const unknown = Object.keys(object).find((key) => !allowed.includes(key));
+  check(unknown === undefined, `clave desconocida \`${unknown}\` en ${where}`);
+}
 
 function parseSuite(suite) {
-  check(isObject(suite) && isText(suite.id), 'cada elemento de `suites` necesita un `id`');
+  check(isObject(suite), 'cada elemento de `suites` debe ser un objeto');
+  checkKeys(suite, SUITE_KEYS, 'una suite');
+  check(isText(suite.id), 'cada elemento de `suites` necesita un `id`');
   if (suite.tasks === 'default') return { id: suite.id, tasks: [...DEFAULT_TASKS] };
   check(Array.isArray(suite.tasks) && suite.tasks.length > 0 && suite.tasks.every(isText),
     `suite ${suite.id}: \`tasks\` debe ser "default" o una lista de identificadores`);
+  const repeated = firstDuplicate(suite.tasks);
+  check(repeated === undefined, `suite ${suite.id}: la tarea \`${repeated}\` está repetida`);
   return { id: suite.id, tasks: [...suite.tasks] };
+}
+
+function parseSuites(suites) {
+  check(Array.isArray(suites) && suites.length > 0, '`suites` debe ser una lista con al menos una suite');
+  const parsed = suites.map(parseSuite);
+  const repeated = firstDuplicate(parsed.map((suite) => suite.id));
+  check(repeated === undefined, `la suite \`${repeated}\` está repetida`);
+  return parsed;
 }
 
 function parseFixed(fixed, variable) {
   check(isObject(fixed), '`fixed` debe ser un objeto');
+  checkKeys(fixed, FIXED_KEYS, '`fixed`');
   check(!Object.hasOwn(fixed, variable),
     `\`${variable}\` es la variable y también está en \`fixed\`: no puede estar en los dos`);
 
@@ -56,11 +79,12 @@ function parseValues(values, variable) {
 
 export function parseExperiment(raw) {
   check(isObject(raw), 'el experimento debe ser un objeto');
-  const { name, suites, reps, timeLimitSec, variable, reference, presets = {} } = raw;
+  checkKeys(raw, EXPERIMENT_KEYS, 'el experimento');
+  const { name, reps, timeLimitSec, variable, reference, presets = {} } = raw;
 
   check(typeof name === 'string' && /^[a-z0-9-]+$/.test(name),
     '`name` solo admite minúsculas, números y guiones');
-  check(Array.isArray(suites) && suites.length > 0, '`suites` debe ser una lista con al menos una suite');
+  const suites = parseSuites(raw.suites);
   check(isPositiveInteger(reps), '`reps` debe ser un entero positivo');
   check(isPositiveInteger(timeLimitSec), '`timeLimitSec` debe ser un entero positivo');
   check(VARIABLES.includes(variable), `\`variable\` debe ser exactamente una de: ${VARIABLES.join(', ')}`);
@@ -74,7 +98,7 @@ export function parseExperiment(raw) {
 
   return {
     name,
-    suites: suites.map(parseSuite),
+    suites,
     reps,
     timeLimitSec,
     fixed,
