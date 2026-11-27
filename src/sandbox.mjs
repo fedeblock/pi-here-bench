@@ -243,7 +243,7 @@ function identity(path) {
 // Whether `path` is `folder` or lies inside it. Compared by file identity, never
 // as text: the filesystem ignores case and shows the data volume at two places,
 // and so does the sandbox. `path` may not exist yet; its existing parents count.
-function isWithin(path, folder) {
+export function isWithin(path, folder) {
   const wanted = identity(folder);
   if (wanted === null) return false;
   for (let p = path; ; p = dirname(p)) {
