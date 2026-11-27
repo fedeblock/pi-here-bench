@@ -316,6 +316,22 @@ test('cannot read the metadata of a file outside the run', async () => {
   }
 });
 
+// A missing file is checked as the path is spelled, and system.sb allows all of
+// /System, where the data volume appears again: unless existing and missing answer
+// the same, the run could confirm guessed names, of published solutions or sessions.
+test('cannot tell an existing private file from a missing one, however it is spelled', async () => {
+  const sessions = join(HOME, '.pi', 'agent', 'sessions');
+  const existing = [SECRET_IN_HOME, join(HOME, '.pi', 'agent', 'auth.json'), join(outside, 'file.txt'), join(sharedTmp, 'file.txt')];
+  const spellings = [(p) => p, firmlink, (p) => `/system/volumes/data${p}`, (p) => `/System/Library/../Volumes/Data${p}`, (p) => `//System/Volumes/./Data${p}`];
+  const paths = [...existing, ...existing.map((p) => join(dirname(p), 'phb-no-such-name')), join(sessions, 'phb-no-such-name')]
+    .flatMap((p) => spellings.map((spell) => spell(p)));
+  const code = `const fs=require('fs');const t=(f)=>{try{f();return 'ok'}catch(e){return e.code}};const odd=[];
+for(const p of ${J(paths)}){const got=[t(()=>fs.statSync(p)),t(()=>fs.lstatSync(p)),t(()=>fs.accessSync(p)),t(()=>fs.closeSync(fs.openSync(p,'r')))];
+if(got.some((c)=>c!=='EPERM'))odd.push([p,...got])}console.log(JSON.stringify(odd))`;
+  const r = await sandboxed([NODE, '-e', code]);
+  assert.deepEqual(JSON.parse(r.stdout), [], r.stderr);
+});
+
 test('cannot read the AWT libraries, from the shell or through rhino', async () => {
   const { home } = resolveJava();
   for (const name of ['libawt_lwawt.dylib', 'libosxapp.dylib', 'libosxui.dylib']) {

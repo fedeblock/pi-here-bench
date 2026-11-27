@@ -263,6 +263,10 @@ export function runProfile({ home, runDir, readAllow, port, java = resolveJava()
     '(deny mach-lookup (global-name-prefix "") (local-name-prefix ""))',
     '(allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo"))',
     `(deny ${NOT_COVERED_BY_DEFAULT.join(' ')})`,
+    // system.sb allows all of /System, where the data volume (home included) shows
+    // up again; a missing file is checked as spelled, so without this the run could
+    // tell which private files exist.
+    '(deny file-test-existence (subpath "/System/Volumes/Data"))',
     // The arguments and environment (keys included) of other processes need both
     // this and the `process-info*` deny above: either one alone still gives them.
     '(deny sysctl-read (sysctl-name-prefix "kern.procargs"))',
