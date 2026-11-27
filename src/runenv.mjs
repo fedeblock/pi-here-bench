@@ -42,7 +42,7 @@ function readConfig(path, { optional = false } = {}) {
   }
   let value;
   try {
-    value = JSON.parse(text.replace(/^﻿/, ''));
+    value = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
     // Without the parser's message: it quotes the file, which may hold keys.
   }
@@ -115,11 +115,11 @@ const CLEANUP_TIMEOUT_MS = 60000;
 // Shell commands that undo the flags and access lists the run may have set,
 // which stop `rm`. Each may block undoing the other, hence the repeat.
 const unlock = (chmod) => `/usr/bin/chflags -h nouchg,nouappnd "$@"; ${chmod} -N "$@"; /usr/bin/chflags -h nouchg,nouappnd "$@"`;
-// `chmod -h` (the link, not its target) is for links alone: on a named pipe it
-// waits forever for the other end.
 // For a folder, also the access lists of what is in it, by name: one of them can
 // deny even `stat`, and then `find` would not know the entry is there.
 const UNLOCK_FOLDER = `${unlock('/bin/chmod')}; /bin/chmod u+rwx "$1"; for f in "$1"/* "$1"/.[!.]* "$1"/..?*; do /bin/chmod -N "$f"; done`;
+// `chmod -h` (the link, not its target) is for links alone: on a named pipe it
+// waits forever for the other end.
 const UNLOCK_LINKS = unlock('/bin/chmod -h');
 const UNLOCK_FILES = unlock('/bin/chmod');
 
