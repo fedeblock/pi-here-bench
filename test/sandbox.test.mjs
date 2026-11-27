@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { BenchBreakdown } from '../src/errors.mjs';
 import { startProxy } from '../src/proxy.mjs';
 import { fetchJars, jarName, resolveJava, writeRhinoShim } from '../src/rhino.mjs';
-import { defaultReadAllow, runProfile } from '../src/sandbox.mjs';
+import { defaultReadAllow, graderProfile, runProfile } from '../src/sandbox.mjs';
 
 const HOME = homedir();
 const NODE = realpathSync(process.execPath);
@@ -146,6 +146,64 @@ test('run profile fails closed on bad input', () => {
   const newline = join(base, 'a\nb');
   mkdirSync(newline);
   assert.throws(() => runProfile(options({ runDir: newline })), BenchBreakdown);
+});
+
+// The filesystem ignores case and shows the data volume twice, and so does the
+// sandbox: the guard must not compare spellings.
+const OTHER_SPELLINGS = [
+  (p) => p.toUpperCase(),
+  (p) => p.toLowerCase(),
+  (p) => p.replace(/\/\.pi(?=\/|$)/, '/.PI'),
+  (p) => `/System/Volumes/Data${p}`,
+  (p) => `/system/volumes/data${p.toLowerCase()}`,
+];
+const sameFileSystemRules = existsSync(HOME.toUpperCase()) ? false : 'el volumen distingue mayúsculas';
+
+function refused(extra, label) {
+  assert.throws(() => runProfile(options(extra)), (error) => error instanceof BenchBreakdown && /dejaría/.test(error.message), label);
+}
+
+test('the guard refuses the home, sessions and credentials however they are spelled', { skip: sameFileSystemRules }, () => {
+  const agent = join(HOME, '.pi', 'agent');
+  // fixed names only: nothing of these folders is listed or printed
+  for (const path of [HOME, dirname(HOME), join(HOME, '.pi'), agent, join(agent, 'sessions'), join(agent, 'auth.json')]) {
+    for (const [k, spell] of OTHER_SPELLINGS.entries()) {
+      const entry = spell(path);
+      if (!existsSync(entry)) continue;
+      refused({ readAllow: [entry] }, `readAllow ${entry}`);
+      refused({ runDir: entry }, `runDir ${entry}`);
+    }
+  }
+  for (const entry of ['/System/Volumes/Data', '/System/Volumes', '/system', '/system/volumes/DATA']) {
+    refused({ readAllow: [entry] }, `readAllow ${entry}`);
+    refused({ runDir: entry }, `runDir ${entry}`);
+  }
+});
+
+test('the guard also holds for a spelled home, inside sessions and for what does not exist yet', { skip: sameFileSystemRules }, () => {
+  const full = join(base, 'Guard-Home');
+  mkdirSync(join(full, '.pi', 'agent', 'sessions', 'Old'), { recursive: true });
+  writeFileSync(join(full, '.pi', 'agent', 'auth.json'), '{}');
+  const bare = join(base, 'Bare-Home'); // no sessions and no credentials yet
+  mkdirSync(join(bare, '.pi', 'agent'), { recursive: true });
+  const linked = join(base, 'Linked-Home'); // sessions kept somewhere else
+  mkdirSync(join(linked, '.pi', 'agent'), { recursive: true });
+  mkdirSync(join(base, 'Elsewhere', 'kept'), { recursive: true });
+  symlinkSync(join(base, 'Elsewhere', 'kept'), join(linked, '.pi', 'agent', 'sessions'));
+  for (const spell of [(p) => p, ...OTHER_SPELLINGS]) {
+    for (const [home, entry] of [[full, join(full, '.pi', 'agent', 'sessions', 'Old')], [full, join(full, '.pi', 'agent', 'auth.json')],
+      [bare, join(bare, '.pi', 'agent')], [bare, join(bare, '.pi')], [bare, bare], [linked, join(base, 'Elsewhere')],
+      [linked, join(base, 'Elsewhere', 'kept')]]) {
+      if (!existsSync(spell(entry))) continue;
+      refused({ home, readAllow: [spell(entry)] }, `readAllow ${spell(entry)}`);
+      refused({ home: spell(home), readAllow: [entry] }, `home ${spell(home)}`);
+    }
+  }
+});
+
+test('an allowed folder spelled in another case is written to the profile as it is on disk', { skip: sameFileSystemRules }, () => {
+  const p = runProfile(options({ runDir: runDir.toUpperCase() }));
+  assert.ok(p.includes(`(subpath "${runDir}")`));
 });
 
 test('run profile fails closed when a GUI library to deny is not where expected', () => {
@@ -690,6 +748,139 @@ test('cannot ask whether a file outside the run exists, nor read firmware variab
   const registry = await sandboxed(['/usr/sbin/ioreg', '-rd1', '-c', 'IOPlatformExpertDevice']);
   assert.equal(registry.stdout.includes('IOPlatformSerialNumber'), false);
 });
+
+// ---- the grader profile ----
+
+const CLT = '/Library/Developer/CommandLineTools';
+// The interpreter itself: `python3` starts a second program, which the grader forbids.
+const PYTHON_APP = join(CLT, 'Library/Frameworks/Python3.framework/Versions/Current/Resources/Python.app/Contents/MacOS/Python');
+
+// The grader runs only java, which cannot make these calls: the developer tools'
+// Python is let in, and nothing else, to try the rules from inside.
+function inGrader(code, ...args) {
+  const work = join(base, 'grader-work');
+  mkdirSync(work, { recursive: true });
+  const profile = join(base, 'grader.sb');
+  writeFileSync(profile, `${graderProfile(work)}(allow process-exec file-read* file-test-existence file-map-executable (subpath "${CLT}"))
+(allow file-read-metadata file-test-existence (path-ancestors "${CLT}"))
+`);
+  return sandboxed([realpathSync(PYTHON_APP), '-S', '-c', code, ...args], { cwd: work, profile, environment: {} });
+}
+
+test('grader: no operation is allowed outright unless it was reviewed', { skip: noPython }, async () => {
+  const r = await inGrader(CHECK, ...appleOperations());
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split(' ').filter((op) => !UNFILTERED.includes(op) || op === 'process-fork'), []);
+});
+
+test('grader: nothing about the arguments or environment of another process', { skip: noPython }, async () => {
+  await withVictim(async (victim) => {
+    const r = await inGrader(PROCARGS, `${PROBE_TAG}-env`, String(victim.pid));
+    assert.equal(r.status, 0, r.stderr);
+    const lines = r.stdout.trim().split('\n').map((line) => line.split(' '));
+    assert.equal(lines.length, 2);
+    for (const [, kind, result, leaked] of lines) assert.deepEqual([result, leaked], ['-1', 'False'], `sysctl ${kind}`);
+  });
+});
+
+// The error of stat and access for each path; nothing is opened.
+const EXISTENCE = `
+import ctypes, errno, os, sys
+lib = ctypes.CDLL('/usr/lib/libSystem.B.dylib', use_errno=True)
+for path in sys.argv[1:]:
+    codes = []
+    try:
+        os.stat(path)
+        codes.append('ok')
+    except OSError as e:
+        codes.append(errno.errorcode[e.errno])
+    codes.append('ok' if lib.access(path.encode(), 0) == 0 else errno.errorcode[ctypes.get_errno()])
+    print(*codes)
+`;
+
+test('grader: cannot tell an existing private file from a missing one', { skip: noPython }, async () => {
+  const existing = [SECRET_IN_HOME, join(HOME, '.pi', 'agent', 'auth.json')];
+  const paths = [...existing, ...existing.map((p) => join(dirname(p), 'phb-no-such-name'))].flatMap((p) => [p, `/System/Volumes/Data${p}`]);
+  const r = await inGrader(EXISTENCE, ...paths);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split('\n'), paths.map(() => 'EPERM EPERM'));
+});
+
+// ---- the system volumes ----
+
+const VOLUMES = '/System/Volumes';
+const PREBOOT = `${VOLUMES}/Preboot`;
+
+// Folders that must be closed and a few files of each, chosen by name here:
+// nothing is opened outside the sandbox.
+function systemVolumeTargets() {
+  const uuid = readdirSync(PREBOOT).find((name) => /^[0-9A-F-]{36}$/i.test(name));
+  const closed = [
+    ...['Hardware', 'iSCPreboot', 'xarts', 'Update', 'VM', 'Recovery', 'BaseSystem', 'FieldService', 'FieldServiceDiagnostic', 'FieldServiceRepair']
+      .map((name) => `${VOLUMES}/${name}`),
+    ...['var', 'var/db', 'Library', 'Library/Preferences', 'PreLoginData', 'restore-staged', 'restore', 'boot', 'System', 'usr', 'etc']
+      .map((name) => `${PREBOOT}/${uuid}/${name}`),
+  ].filter((path) => existsSync(path));
+  const files = [];
+  const collect = (dir, depth, found) => {
+    let entries = [];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch { /* not for this user either */ }
+    for (const entry of entries) {
+      const path = join(dir, entry.name);
+      if (found.length >= 4) return;
+      if (entry.isDirectory() && depth > 0) collect(path, depth - 1, found);
+      else if (entry.isFile()) found.push(path);
+    }
+  };
+  for (const folder of closed) {
+    const found = [];
+    collect(folder, 3, found);
+    files.push(...found.map((path) => [folder, path]));
+  }
+  // the files the review found readable
+  for (const dir of [`${PREBOOT}/${uuid}/var/db`, `${PREBOOT}/${uuid}/Library/Preferences`]) {
+    for (const name of existsSync(dir) ? readdirSync(dir) : []) if (/UserInfo|loginwindow/.test(name)) files.push([dir, join(dir, name)]);
+  }
+  const open = [`${PREBOOT}/Cryptexes/OS`, `${PREBOOT}/${uuid}/cryptex1`].filter((path) => existsSync(path));
+  return { closed, files, open };
+}
+
+// Prints, per target, only its position and the error codes: never a name or content.
+const VOLUME_PROBE = `
+import ctypes, errno, json, os, sys
+lib = ctypes.CDLL('/usr/lib/libSystem.B.dylib', use_errno=True)
+def code(call):
+    try:
+        call()
+        return 'ok'
+    except OSError as e:
+        return errno.errorcode[e.errno]
+def access(path, mode):
+    return 'ok' if lib.access(path.encode(), mode) == 0 else errno.errorcode[ctypes.get_errno()]
+for kind, path in json.loads(sys.argv[1]):
+    if kind == 'folder':
+        print(code(lambda: os.listdir(path)))
+    else:
+        print(access(path, 0), access(path, 4), code(lambda: os.close(os.open(path, os.O_RDONLY))))
+`;
+
+for (const [profileName, probe] of [['run', (arg) => sandboxed([PYTHON, '-c', VOLUME_PROBE, arg])], ['grader', (arg) => inGrader(VOLUME_PROBE, arg)]]) {
+  test(`${profileName}: the private parts of the system volumes cannot be listed, tested or opened`, { skip: noPython }, async () => {
+    const { closed, files, open } = systemVolumeTargets();
+    assert.ok(closed.length >= 8 && files.length >= 8 && open.length >= 1, `pocos objetivos: ${closed.length} ${files.length} ${open.length}`);
+    const targets = [...closed.map((p) => ['folder', p]), ...files.map(([, p]) => ['file', p]), ...open.map((p) => ['folder', p])];
+    const r = await probe(J(targets));
+    assert.equal(r.status, 0, r.stderr);
+    const got = r.stdout.trim().split('\n');
+    // only folder names are reported on failure, never the files inside
+    const labels = [...closed, ...files.map(([folder]) => `un archivo de ${folder}`), ...open];
+    const wrong = got.map((codes, k) => [labels[k], codes]).filter(([, codes], k) => codes !== (k < closed.length ? 'EPERM'
+      : k < closed.length + files.length ? 'EPERM EPERM EPERM' : 'ok'));
+    assert.deepEqual(wrong, []);
+  });
+}
 
 // ---- pi itself ----
 

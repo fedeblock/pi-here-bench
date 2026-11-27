@@ -70,8 +70,11 @@ test('grader profile denies by default and allows only the JVM, its home and the
     'the write deny must come after the import');
   assert.ok(p.indexOf('(deny sysctl-write (sysctl-name-prefix ""))') > imported);
   assert.deepEqual(p.match(/\(allow file-write[^\n]*/g), ['(allow file-write-data (literal "/dev/null"))']);
-  for (const word of ['(allow default)', 'lsopen', 'appleevent', '(allow network', 'signal', 'mach-lookup (global', '/Users', '/Volumes', '/cores'])
+  for (const word of ['(allow default)', 'lsopen', 'appleevent', '(allow network', 'signal', 'mach-lookup (global'])
     assert.ok(!p.includes(word), word);
+  // denies name system volumes; no allow reaches user or volume folders
+  for (const line of p.split('\n').filter((l) => l.startsWith('(allow'))) for (const word of ['/Users', '/Volumes', '/cores'])
+    assert.ok(!line.includes(word), line);
   assert.throws(() => graderProfile('relative/dir', java), BenchBreakdown);
   assert.throws(() => graderProfile('/tmp/a"b', java), BenchBreakdown);
 });
@@ -119,6 +122,12 @@ test('grader profile fails closed when a GUI library to deny is not where expect
 test('the grader profile denies the GUI libraries of the java in use', () => {
   const p = graderProfile('/private/var/folders/x/T/w');
   assert.match(p, /\(deny file-read\* \(literal "[^"]+\/lib\/libawt_lwawt\.dylib"\)/);
+});
+
+// A solution may use dates: the sandbox must not change the time zone the JVM sees.
+test('the local time zone is the one of the machine', async () => {
+  const task0 = { ...task, tests: [{ input: [], output: new Date(0).getTimezoneOffset() }] };
+  assert.equal((await run('function g(){return new Date(0).getTimezoneOffset()}', {}, task0)).pass, true);
 });
 
 test('the grader profile cannot signal another process', async () => {

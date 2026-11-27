@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, join, sep } from 'node:path';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { dirname, isAbsolute, join } from 'node:path';
 import { BenchBreakdown } from './errors.mjs';
 import { resolveJava } from './rhino.mjs';
 
@@ -20,6 +20,21 @@ const GUI_LIBRARIES = ['libawt_lwawt.dylib', 'libosxapp.dylib', 'libosxui.dylib'
 // each one is denied by name with a filter that matches everything.
 const WRITE_OPERATIONS = ['file-write*', 'file-write-create', 'file-write-data', 'file-write-unlink', 'file-ioctl'];
 const PROFILES_DIR = '/System/Library/Sandbox/Profiles';
+
+// `(deny default)` does not reach these under (version 1): without this a
+// sandboxed program could read the arguments and environment of any process, ask
+// whether any file exists, post notifications or read firmware variables. Found
+// by asking from inside for every operation; a test keeps asking.
+const NOT_COVERED_BY_DEFAULT = ['process-info*', 'file-test-existence', 'darwin-notification-post', 'mach-cross-domain-lookup',
+  'mach-task-special-port*', 'iokit-open-service', 'iokit-get-properties', 'necp-client-open', 'system-necp-client-action',
+  'nvram*', 'system-privilege'];
+
+// system.sb allows all of /System, and the other volumes of the machine hang from
+// it, with account names, login settings and device tickets. Of the preboot
+// volume only the cryptexes (system libraries) stay readable.
+const PRIVATE_VOLUMES = ['Hardware', 'iSCPreboot', 'xarts', 'Update', 'VM', 'Recovery', 'BaseSystem',
+  'FieldService', 'FieldServiceDiagnostic', 'FieldServiceRepair'];
+const PRIVATE_PREBOOT = '^/System/Volumes/Preboot/[^/]+/(var|Library|PreLoginData|restore-staged|restore|boot|System|usr|etc)(/|$)';
 
 // Every operation that `system.sb` and its imports may allow, reviewed by hand.
 // Anything else (a new operation, or a wildcard such as default, file*,
@@ -145,6 +160,17 @@ function baseProfile() {
     // Compiles, but cannot be tried here without touching a display; its only
     // grant sits inside system-graphics, which is never invoked.
     '(deny iokit-set-properties (iokit-property-prefix ""))',
+    `(deny file-read* file-test-existence ${PRIVATE_VOLUMES.map((name) => `(subpath "/System/Volumes/${name}")`).join(' ')} (regex #"${PRIVATE_PREBOOT}"))`,
+    `(deny ${NOT_COVERED_BY_DEFAULT.join(' ')})`,
+    // system.sb allows all of /System, where the data volume (home included) shows
+    // up again; a missing file is checked as spelled, so without this a sandboxed
+    // program could tell which private files exist.
+    '(deny file-test-existence (subpath "/System/Volumes/Data"))',
+    // The arguments and environment (keys included) of other processes need both
+    // this and the `process-info*` deny above: either one alone still gives them.
+    '(deny sysctl-read (sysctl-name-prefix "kern.procargs"))',
+    // The same hole, for operations a program needs on itself.
+    '(deny process-codesigning* process-info-codesignature (target others))',
   ];
 }
 
@@ -157,10 +183,14 @@ export function graderProfile(workDir, java = resolveJava()) {
   const gui = guiLibraries(java);
   return [
     ...baseProfile(),
+    // The JVM asks about itself while starting and dies if it cannot.
+    '(allow process-info-pidinfo (target self))',
+    // Asked for as spelled; without this the JVM falls back to GMT.
+    '(allow file-test-existence (literal "/etc/localtime") (subpath "/var/db/timezone"))',
     '(allow file-write-data (literal "/dev/null"))',
     `(allow process-exec (literal ${literal(java.bin)}))`,
-    `(allow file-read* (subpath ${literal(java.home)}) (subpath ${literal(workDir)}))`,
-    `(allow file-read-metadata (path-ancestors ${literal(java.home)}) (path-ancestors ${literal(workDir)}))`,
+    `(allow file-read* file-test-existence (subpath ${literal(java.home)}) (subpath ${literal(workDir)}))`,
+    `(allow file-read-metadata file-test-existence (path-ancestors ${literal(java.home)}) (path-ancestors ${literal(workDir)}))`,
     `(deny file-read* ${gui.map((path) => `(literal ${literal(path)})`).join(' ')})`,
     '',
   ].join('\n');
@@ -182,14 +212,6 @@ const SYSTEM_DATA = ['/etc', '/var/select', '/var/db/timezone', '/var/db/xcode_s
 
 const OLLAMA_PORT = 11434;
 
-// `(deny default)` does not reach these under (version 1): without this a run
-// could read the arguments and environment of any process, ask whether any file
-// exists, post notifications or read firmware variables. Found by asking from
-// inside for every operation; a test keeps asking.
-const NOT_COVERED_BY_DEFAULT = ['process-info*', 'file-test-existence', 'darwin-notification-post', 'mach-cross-domain-lookup',
-  'mach-task-special-port*', 'iokit-open-service', 'iokit-get-properties', 'necp-client-open', 'system-necp-client-action',
-  'nvram*', 'system-privilege'];
-
 // A path as an SBPL string. Unlike `literal`, quotes and backslashes are escaped:
 // run folders may have any printable name.
 function quoted(path) {
@@ -197,15 +219,36 @@ function quoted(path) {
   return `"${path.replace(/[\\"]/g, '\\$&')}"`;
 }
 
-const contains = (folder, path) => path === folder || path.startsWith(folder.endsWith(sep) ? folder : folder + sep);
-
-// The real path of an existing file or, for one that does not exist yet, of its
-// closest existing parent plus the rest.
+// The real path, with the case it has on disk, of an existing file or, for one
+// that does not exist yet, of its closest existing parent plus the rest.
 function realOrPlanned(path) {
   try {
-    return realpathSync(path);
+    return realpathSync.native(path);
   } catch {
     return dirname(path) === path ? path : join(realOrPlanned(dirname(path)), path.slice(dirname(path).length));
+  }
+}
+
+// Which file a path names, or `null` if there is none.
+function identity(path) {
+  try {
+    const { dev, ino } = statSync(path, { bigint: true });
+    return `${dev}:${ino}`;
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+    throw new BenchBreakdown(`No se puede comprobar ${path} para el sandbox: ${error.message}`);
+  }
+}
+
+// Whether `path` is `folder` or lies inside it. Compared by file identity, never
+// as text: the filesystem ignores case and shows the data volume at two places,
+// and so does the sandbox. `path` may not exist yet; its existing parents count.
+function isWithin(path, folder) {
+  const wanted = identity(folder);
+  if (wanted === null) return false;
+  for (let p = path; ; p = dirname(p)) {
+    if (identity(p) === wanted) return true;
+    if (dirname(p) === p) return false;
   }
 }
 
@@ -215,14 +258,16 @@ function granted(path, home, what) {
   if (typeof path !== 'string' || !isAbsolute(path)) throw new BenchBreakdown(`${what}: se necesita una ruta absoluta, no ${JSON.stringify(path)}`);
   let real;
   try {
-    real = realpathSync(path);
+    real = realpathSync.native(path);
   } catch (error) {
     throw new BenchBreakdown(`${what}: no existe ${path}: ${error.message}`);
   }
   const agent = join(home, '.pi', 'agent');
   const sessions = realOrPlanned(join(agent, 'sessions'));
-  const secrets = [realOrPlanned(home), sessions, realOrPlanned(join(agent, 'auth.json'))];
-  if (secrets.some((secret) => contains(real, secret)) || contains(sessions, real)) {
+  // Also through the data volume: its root is above them there, and is not `/`.
+  const secrets = [realOrPlanned(home), sessions, realOrPlanned(join(agent, 'auth.json'))]
+    .flatMap((secret) => [secret, join('/System/Volumes/Data', secret)]);
+  if (secrets.some((secret) => isWithin(secret, real)) || isWithin(real, sessions)) {
     throw new BenchBreakdown(`${what}: ${path} dejaría a la corrida ver la carpeta personal, las sesiones o las credenciales`);
   }
   return real;
@@ -262,16 +307,6 @@ export function runProfile({ home, runDir, readAllow, port, java = resolveJava()
     // `~` and getpwuid need.
     '(deny mach-lookup (global-name-prefix "") (local-name-prefix ""))',
     '(allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo"))',
-    `(deny ${NOT_COVERED_BY_DEFAULT.join(' ')})`,
-    // system.sb allows all of /System, where the data volume (home included) shows
-    // up again; a missing file is checked as spelled, so without this the run could
-    // tell which private files exist.
-    '(deny file-test-existence (subpath "/System/Volumes/Data"))',
-    // The arguments and environment (keys included) of other processes need both
-    // this and the `process-info*` deny above: either one alone still gives them.
-    '(deny sysctl-read (sysctl-name-prefix "kern.procargs"))',
-    // The same hole, for operations the run needs on itself.
-    '(deny process-codesigning* process-info-codesignature (target others))',
 
     '(allow process-fork)',
     `(allow process-exec ${filters('subpath', programs)})`,
