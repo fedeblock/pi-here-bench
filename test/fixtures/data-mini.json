@@ -1,0 +1,58 @@
+{
+  "problems": [
+    {
+      "id": "02",
+      "name": "Addition by hand",
+      "statement_html": "<p>In order to add two decimal numbers by hand, typically we need to memorize the <code>9×9</code> addition table first, including rules like <code>3+4=7</code> or <code>4+7=11</code>. Then we write these two numbers down vertically, with the least significant digit (the rightmost one) aligned on the right side. The digits are divided into columns, and starting from the rightmost column we perform the same addition operation according to the <code>9×9</code> table. If the column sum, including any incoming carry, is at least <code>10</code>, the number <code>1</code> will be carried into the next column. This process continues until the leftmost column is processed and no more carried numbers are generated; leading zeros might be placed if applicable.</p>\n<p>Given two decimal numbers <code>a</code> and <code>b</code>, find the number of carrying operations needed to add them.</p>\n<p>For example, <code>1+999=1000</code> requires three carrying operations, while <code>1246+804=2050</code> requires only two.</p>\n",
+      "inputs": [
+        {
+          "name": "a",
+          "type": "string",
+          "description_html": "<code>1 &lt;= len(a) &lt;= 50</code>; <code>a</code> contains only digits and has no leading zeros."
+        },
+        {
+          "name": "b",
+          "type": "string",
+          "description_html": "<code>1 &lt;= len(b) &lt;= 50</code>; <code>b</code> contains only digits and has no leading zeros."
+        }
+      ],
+      "output": {
+        "type": "int",
+        "description_html": "The number of carrying operations needed."
+      },
+      "cells": {
+        "js": {
+          "best": 70
+        }
+      },
+      "solutions_url": "solutions/02.json?v=66893fabe56a"
+    },
+    {
+      "id": "22",
+      "name": "Hexadecimal 7-Segment Display",
+      "statement_html": "<p>Consider a 7-segment display on an old-fashioned calculator, which can display the hexadecimal digits as follows:</p>\n<pre><code class=\"language-text\">  0     1     2     3     4     5     6     7     8     9     A     B     C     D     E     F  (blank)\n\n ###   ...   ###   ###   ...   ###   ###   ###   ###   ###   ###   ...   ###   ...   ###   ###   ...\n#   # .   # .   # .   # #   # #   . #   . .   # #   # #   # #   # #   . #   . .   # #   . #   . .   .\n#   # .   # .   # .   # #   # #   . #   . .   # #   # #   # #   # #   . #   . .   # #   . #   . .   .\n ...   ...   ###   ###   ###   ###   ###   ...   ###   ###   ###   ###   ...   ###   ###   ###   ...\n#   # .   # #   . .   # .   # .   # #   # .   # #   # .   # #   # #   # #   . #   # #   . #   . .   .\n#   # .   # #   . .   # .   # .   # #   # .   # #   # .   # #   # #   # #   . #   # #   . #   . .   .\n ###   ...   ###   ###   ...   ###   ###   ...   ###   ###   ...   ###   ###   ###   ###   ...   ...\n</code></pre>\n<p><code>#</code> characters represent lit segments; <code>.</code> characters represent unlit ones.</p>\n<p>The display has 8 hexadecimal digits and follows these rules:</p>\n<ol>\n<li>All numbers must fit in a 32-bit signed integer.</li>\n<li>Negative numbers are shown using their 32-bit two's complement representation, e.g. <code>-1</code> displays as <code>[FFFFFFFF]</code> and <code>-1059168225</code> displays as <code>[C0DE601F]</code>.</li>\n<li>The display is right-justified and does not include any leading zeroes, e.g. <code>12648430</code> displays as <code>[  C0FFEE]</code> with the leftmost two digits blank (no segments turned on).\n<ul>\n<li><code>0</code> displays as <code>[       0]</code>.</li>\n<li>Note that the display aligns to nibbles (hexadecimal digits) and not bytes. It is possible for an odd number of digits to be displayed, e.g. <code>912559</code> (<code>0x000DECAF</code>) displays as <code>[   DECAF]</code> even though its four bytes are <code>00 0D EC AF</code>; the <code>0</code> in <code>0D</code> counts as a leading zero.</li>\n</ul>\n</li>\n</ol>\n<p>Given two 32-bit integers in base 10, how many segments toggle their state transitioning between the two numbers?</p>\n<p><strong>Example 1:</strong> Suppose the numbers are <code>51966</code> (<code>0xCAFE</code>) and <code>49374</code> (<code>0xC0DE</code>). Only the 6th and 7th digits change.</p>\n<ul>\n<li>For the 6th digit to change from <code>A</code> to <code>0</code>, the middle horizontal bar turns off and the bottom horizontal bar turns on, a total of 2 toggles.</li>\n<li>For the 7th digit to change from <code>F</code> to <code>D</code>, the top horizontal bar and the top left vertical bar turn off, and both right vertical bars and the bottom horizontal bar turn on, a total of 5 toggles.</li>\n</ul>\n<p>Therefore the output should be <code>7</code>.</p>\n<p><strong>Example 2:</strong> Suppose the numbers are <code>1</code> and <code>129</code> (<code>0x81</code>). Only the 7th digit changes from a blank to an <code>8</code>, turning on all seven segments. Therefore the output should also be <code>7</code>.</p>\n",
+      "inputs": [
+        {
+          "name": "a",
+          "type": "int",
+          "description_html": "First number"
+        },
+        {
+          "name": "b",
+          "type": "int",
+          "description_html": "Second number"
+        }
+      ],
+      "output": {
+        "type": "int",
+        "description_html": "Number of segments that are toggled"
+      },
+      "cells": {
+        "js": {
+          "best": 96
+        }
+      },
+      "solutions_url": "solutions/22.json?v=6b12f7c6946d"
+    }
+  ]
+}
