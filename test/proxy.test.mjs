@@ -8,6 +8,8 @@ import { createServer, request } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { startProxy } from '../src/proxy.mjs';
 
 const MODEL = 'allowed:7b';
@@ -427,6 +429,156 @@ test('cuts the answer when Ollama dies mid-stream and stays up', async () => {
   assert.equal(res.complete, false, 'la respuesta cortada no debe parecer completa');
   assert.equal(await proxy.waitIdle(1000), true);
   assert.equal((await send(proxy, { method: 'GET', path: '/v1/models' })).status, 200);
+});
+
+async function until(condition, what) {
+  for (let k = 0; !condition() && k < 400; k++) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.ok(condition(), what);
+}
+
+// The fake holds every chat until the test ends it.
+const hang = (req, res) => {
+  if (req.method === 'GET') reply(req, res);
+};
+
+async function fillSlots(proxy, ollama) {
+  const from = ollama.requests.length;
+  const busy = [];
+  for (let k = 0; k < 4; k++) {
+    busy.push(open(proxy, { body: chat({ k }) }));
+    await ollama.waitFor(from + k + 1);
+  }
+  return busy;
+}
+
+const chatRequest = (body) => `POST ${CHAT} HTTP/1.1\r\nHost: x\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`;
+
+test('answers 429 to a fifth concurrent chat without reading it or touching Ollama', async () => {
+  const log = join(logDir(), 'chat.jsonl');
+  const { ollama, proxy } = await start(hang, { logFile: log });
+  await fillSlots(proxy, ollama);
+  assert.equal((await send(proxy, { body: chat() })).status, 429);
+  // Only the headers are sent: the answer cannot depend on the body.
+  const req = request({ host: '127.0.0.1', port: proxy.port, method: 'POST', path: CHAT, headers: { 'content-length': 1000 }, agent: false });
+  req.on('error', () => {});
+  req.flushHeaders();
+  const [res] = await within(once(req, 'response'), 2000, 'esperó al cuerpo antes de contestar');
+  assert.equal(res.statusCode, 429);
+  assert.equal(proxy.inFlight(), 4);
+  req.destroy();
+  assert.equal(ollama.connections, 4);
+  assert.equal(ollama.requests.length, 4);
+  assert.equal(lines(log).length, 4);
+});
+
+test('accepts a new chat once a busy one finishes or aborts', async () => {
+  const { ollama, proxy } = await start(hang);
+  const busy = await fillSlots(proxy, ollama);
+
+  ollama.requests[0].res.end('fin');
+  (await within(busy[0].response)).resume();
+  await until(() => proxy.inFlight() === 3, 'el chat terminado sigue ocupando sitio');
+  open(proxy, { body: chat() });
+  await ollama.waitFor(5);
+  assert.equal((await send(proxy, { body: chat() })).status, 429);
+
+  busy[1].req.destroy();
+  await until(() => proxy.inFlight() === 3, 'el chat abortado sigue ocupando sitio');
+  open(proxy, { body: chat() });
+  await ollama.waitFor(6);
+  assert.equal((await send(proxy, { body: chat() })).status, 429);
+});
+
+test('does not block GET /v1/models while the chats are busy', async () => {
+  const { ollama, proxy } = await start(hang);
+  await fillSlots(proxy, ollama);
+  assert.equal((await send(proxy, { method: 'GET', path: '/v1/models' })).status, 200);
+});
+
+test('frees the slot of a chat that is refused, too large, abandoned or failed', async () => {
+  let failing = true;
+  const { ollama, proxy } = await start((req, res) => {
+    if (!failing) return;
+    if (JSON.parse(ollama.requests.at(-1).body).cut) {
+      res.writeHead(200);
+      res.write('a', () => setImmediate(() => res.socket.destroy()));
+    } else req.socket.destroy();
+  });
+  const huge = chat({ pad: 'a'.repeat(17 * 1024 * 1024) });
+  for (let k = 0; k < 5; k++) {
+    assert.equal((await send(proxy, { body: '{"model":"other:7b"}' })).status, 403);
+    assert.equal((await send(proxy, { headers: { 'content-length': Buffer.byteLength(huge) }, body: huge })).status, 413);
+    assert.equal((await send(proxy, { body: chat() })).status, 502);
+    const cut = await within(open(proxy, { body: chat({ cut: true }) }).response);
+    assert.equal(cut.statusCode, 200);
+    cut.on('error', () => {});
+    cut.resume();
+    await within(new Promise((resolve) => cut.on('close', resolve)));
+    const socket = connect(proxy.port, '127.0.0.1');
+    socket.on('error', () => {});
+    socket.write(`POST ${CHAT} HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\n{`);
+    await until(() => proxy.inFlight() === 1, 'la subida a medias no llegó');
+    socket.destroy();
+    await until(() => proxy.inFlight() === 0, 'la subida abandonada sigue ocupando sitio');
+  }
+  failing = false;
+  await fillSlots(proxy, ollama);
+  assert.equal((await send(proxy, { body: chat() })).status, 429);
+});
+
+// A response queued behind a busy one is not closed until that one ends.
+test('frees the slot of a pipelined chat that is refused or fails while queued', async () => {
+  const { ollama, proxy } = await start((req, res) => {
+    const { fail } = JSON.parse(ollama.requests.at(-1).body);
+    if (fail === 'before') req.socket.destroy();
+    if (fail === 'during') {
+      res.writeHead(200);
+      res.write('a', () => setImmediate(() => res.socket.destroy()));
+    }
+  });
+  const queued = {
+    refused: '{"model":"other:7b"}',
+    'failed before answering': chat({ fail: 'before' }),
+    'cut mid-answer': chat({ fail: 'during' }),
+  };
+  for (const [name, body] of Object.entries(queued)) {
+    const from = ollama.requests.length;
+    const socket = connect(proxy.port, '127.0.0.1');
+    socket.on('error', () => {});
+    socket.write(chatRequest(chat()));
+    await ollama.waitFor(from + 1);
+    socket.write(chatRequest(body));
+    if (name !== 'refused') await ollama.waitFor(from + 2);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(proxy.inFlight(), 1, name);
+    socket.destroy();
+    await until(() => proxy.inFlight() === 0, name);
+  }
+});
+
+// Otherwise refused chats queued behind a busy one would pile up their bodies
+// with no slot taken, past the limit on concurrent chats.
+test('keeps no body of a refused chat that is still queued', async () => {
+  setFlagsFromString('--expose-gc');
+  const gc = runInNewContext('gc');
+  const held = async () => {
+    for (let k = 0; k < 3; k++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      gc();
+    }
+    return process.memoryUsage().arrayBuffers;
+  };
+  const { ollama, proxy } = await start(hang);
+  const refused = Buffer.from(chatRequest(JSON.stringify({ model: 'other:7b', pad: 'a'.repeat(4 * 1024 * 1024) })));
+  const socket = connect(proxy.port, '127.0.0.1');
+  socket.on('error', () => {});
+  socket.write(chatRequest(chat()));
+  await ollama.waitFor(1);
+  const before = await held();
+  for (let k = 0; k < 10; k++) await within(new Promise((resolve) => socket.write(refused, resolve)));
+  const grown = (await held()) - before;
+  socket.destroy();
+  assert.ok(grown < 12 * 1024 * 1024, `retiene ${Math.round(grown / 2 ** 20)} MiB`);
 });
 
 test('logs one JSON line per forwarded chat, with what was forwarded', async () => {

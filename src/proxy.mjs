@@ -10,6 +10,9 @@ import { BenchBreakdown } from './errors.mjs';
 
 // Far above a full context of text; a longer body is not buffered.
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
+// A body near that limit takes over 100 MiB while it is handled, and the proxy
+// lives in the bench runner: unbounded chats at once would crash it.
+const MAX_CHATS = 4;
 
 // Compared with the raw request line: no decoding or normalisation, so query
 // strings, other spellings of a path and absolute-form targets do not match.
@@ -35,14 +38,20 @@ function readBody(req) {
   return new Promise((resolve) => {
     let chunks = [];
     let size = 0;
-    req.on('data', (chunk) => {
+    const onData = (chunk) => {
       size += chunk.length;
       if (size > MAX_BODY_BYTES) chunks = null;
       else chunks?.push(chunk);
-    });
-    req.on('end', () => resolve(chunks && Buffer.concat(chunks)));
-    req.on('error', () => resolve(undefined));
-    req.on('close', () => resolve(undefined));
+    };
+    const onEnd = () => done(chunks && Buffer.concat(chunks));
+    const onGone = () => done(undefined);
+    // A queued response keeps `req` alive: listeners left on it would keep the
+    // body too, even after its slot is free.
+    const done = (body) => {
+      req.off('data', onData).off('end', onEnd).off('error', onGone).off('close', onGone);
+      resolve(body);
+    };
+    req.on('data', onData).on('end', onEnd).on('error', onGone).on('close', onGone);
   });
 }
 
@@ -68,11 +77,12 @@ export async function startProxy({ model, upstream = 'http://127.0.0.1:11434', l
   let log = logFile;
   const sockets = new Set();
   const calls = new Set(); // requests in flight
+  let chats = 0; // how many of them are chats
   const waiters = new Set();
 
   // A request counts as in flight until `finish`, which also drops its
   // connection to Ollama: that is what cancels the generation.
-  function track(socket, res) {
+  function track(socket, res, isChat) {
     const call = {
       socket,
       res,
@@ -81,6 +91,7 @@ export async function startProxy({ model, upstream = 'http://127.0.0.1:11434', l
       finish() {
         if (call.done) return;
         call.done = true;
+        if (isChat) chats--;
         call.upstreamReq?.destroy();
         calls.delete(call);
         if (calls.size) return;
@@ -89,8 +100,16 @@ export async function startProxy({ model, upstream = 'http://127.0.0.1:11434', l
       },
     };
     calls.add(call);
+    if (isChat) chats++;
     res.once('close', call.finish);
     return call;
+  }
+
+  // For a request that ends in an error. A response queued behind another one
+  // (pipelining) is not closed until that one ends, so its slot is freed here.
+  function fail(call, status, message) {
+    answer(call.res, status, message);
+    call.finish();
   }
 
   function forward(call, method, path, text) {
@@ -106,13 +125,17 @@ export async function startProxy({ model, upstream = 'http://127.0.0.1:11434', l
       }
       res.writeHead(reply.statusCode, relayed);
       res.flushHeaders();
+      reply.once('close', () => {
+        if (!reply.complete) call.finish();
+      });
       // On failure both ends are destroyed, so a cut answer never looks complete.
       pipeline(reply, res, () => {});
     });
     upstreamReq.on('error', () => {
       if (call.done) return;
-      if (res.headersSent) res.destroy();
-      else answer(res, 502, 'El banco no pudo conectar con Ollama');
+      if (!res.headersSent) return fail(call, 502, 'El banco no pudo conectar con Ollama');
+      res.destroy();
+      call.finish();
     });
     upstreamReq.end(text);
   }
@@ -132,16 +155,21 @@ export async function startProxy({ model, upstream = 'http://127.0.0.1:11434', l
       req.resume();
       return answer(res, 403, FORBIDDEN);
     }
-    const call = track(req.socket, res);
-    if (line === MODELS) {
+    const isChat = line === CHAT;
+    if (isChat && chats >= MAX_CHATS) {
+      req.resume(); // discarded as it arrives, never buffered
+      return answer(res, 429, 'Demasiadas peticiones de chat a la vez');
+    }
+    const call = track(req.socket, res, isChat);
+    if (!isChat) {
       req.resume();
       return forward(call, 'GET', '/v1/models');
     }
     const raw = await readBody(req);
     if (raw === undefined || call.done) return;
-    if (raw === null) return answer(res, 413, 'La petición es demasiado grande');
+    if (raw === null) return fail(call, 413, 'La petición es demasiado grande');
     const text = chatText(raw, model);
-    if (text === null) return answer(res, 403, FORBIDDEN);
+    if (text === null) return fail(call, 403, FORBIDDEN);
     record(text);
     forward(call, 'POST', '/v1/chat/completions', text);
   }
