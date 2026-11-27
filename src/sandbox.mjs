@@ -1,7 +1,6 @@
-import { realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { BenchBreakdown } from './errors.mjs';
+import { resolveJava } from './rhino.mjs';
 
 // Paths go inside SBPL string literals: refuse anything that could escape them.
 function literal(path) {
@@ -9,19 +8,25 @@ function literal(path) {
   return `"${path}"`;
 }
 
-// For the grader: no network, no writes, no child processes, and among HOME
-// and the temporary folders only `workDir` is readable. `workDir` must be a real path
-// (`/var` is a link to `/private/var`, and the sandbox matches real paths).
-export function graderProfile(workDir) {
+// AWT's windowing libraries: without them Desktop, the clipboard and any other
+// GUI call fail at once, even if the solution turns headless mode off.
+const GUI_LIBRARIES = ['libawt_lwawt.dylib', 'libosxapp.dylib', 'libosxui.dylib'];
+
+// For the grader: everything is denied except what the JVM needs to run.
+// `system.sb` (Apple's base for system processes) gives the system libraries,
+// dyld, sysctl reads and the basic system services; on top of it only the java
+// binary may be executed, and only its home and `workDir` may be read. No
+// network, writes, child processes, signals to others, LaunchServices,
+// Apple events or pasteboard. Paths must be real (`/var` links to `/private/var`).
+export function graderProfile(workDir, java = resolveJava()) {
   return [
     '(version 1)',
-    '(allow default)',
-    '(deny network*)',
-    '(deny process-fork)',
-    `(deny file-read-data (subpath ${literal(realpathSync(homedir()))}) (subpath "/private/tmp") (subpath "/private/var/folders"))`,
-    `(allow file-read-data (subpath ${literal(workDir)}))`,
-    '(deny file-write*)',
-    '(allow file-write* (literal "/dev/null"))',
+    '(deny default)',
+    '(import "system.sb")',
+    `(allow process-exec (literal ${literal(java.bin)}))`,
+    `(allow file-read* (subpath ${literal(java.home)}) (subpath ${literal(workDir)}))`,
+    `(allow file-read-metadata (path-ancestors ${literal(java.home)}) (path-ancestors ${literal(workDir)}))`,
+    `(deny file-read* ${GUI_LIBRARIES.map((name) => `(literal ${literal(join(java.home, 'lib', name))})`).join(' ')})`,
     '',
   ].join('\n');
 }

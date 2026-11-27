@@ -1,6 +1,7 @@
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { BenchBreakdown } from './errors.mjs';
 
 // Calibrated in docs/calibracion-rhino.md.
@@ -59,6 +60,33 @@ export async function fetchJars(dir, { fetchFn = fetch } = {}) {
 }
 
 export function rhinoArgv(version, jarPath, { opt = spec(version).opt } = {}) {
-  return ['java', '-Xss64m', '-XX:-UsePerfData', '-Djava.util.Arrays.useLegacyMergeSort=true', '-cp', jarPath,
+  return ['java', '-Xss64m', '-XX:-UsePerfData', '-Djava.util.Arrays.useLegacyMergeSort=true', '-Djava.awt.headless=true', '-cp', jarPath,
     'org.mozilla.javascript.tools.shell.Main', '-opt', String(opt), '-version', String(spec(version).version)];
+}
+
+const STUB = '/usr/bin/java';
+const resolved = new Map();
+
+// The real java binary and its home, so a sandbox can allow exactly those.
+// `/usr/bin/java` is only a stub that execs the JDK chosen by java_home.
+export function resolveJava(javaPath = 'java') {
+  if (resolved.has(javaPath)) return resolved.get(javaPath);
+  let bin;
+  if (javaPath === 'java' || javaPath === STUB) {
+    const r = spawnSync('/usr/libexec/java_home', [], { encoding: 'utf8' });
+    const home = r.status === 0 ? r.stdout.trim() : '';
+    if (!home) throw new BenchBreakdown(`No se encuentra Java: /usr/libexec/java_home falló (${(r.stderr || r.error?.message || '').trim()})`);
+    bin = join(home, 'bin', 'java');
+  } else {
+    bin = javaPath;
+  }
+  let real;
+  try {
+    real = realpathSync(bin);
+  } catch (error) {
+    throw new BenchBreakdown(`No se encuentra Java en ${bin}: ${error.message}`);
+  }
+  const java = { bin: real, home: dirname(dirname(real)) };
+  resolved.set(javaPath, java);
+  return java;
 }

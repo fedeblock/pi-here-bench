@@ -1,6 +1,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -40,23 +41,67 @@ async function listedByProbeSolution() {
 before(() => fetchJars(jarDir));
 after(() => rmSync(root, { recursive: true, force: true }));
 
-test('rhinoArgv uses the calibrated flags', () => {
-  const common = ['java', '-Xss64m', '-XX:-UsePerfData', '-Djava.util.Arrays.useLegacyMergeSort=true', '-cp', '/j.jar',
-    'org.mozilla.javascript.tools.shell.Main'];
+test('rhinoArgv uses the calibrated flags, headless', () => {
+  const common = ['java', '-Xss64m', '-XX:-UsePerfData', '-Djava.util.Arrays.useLegacyMergeSort=true', '-Djava.awt.headless=true',
+    '-cp', '/j.jar', 'org.mozilla.javascript.tools.shell.Main'];
   assert.deepEqual(rhinoArgv('1.7R4', '/j.jar'), [...common, '-opt', '-1', '-version', '170']);
   assert.deepEqual(rhinoArgv('1.7.7', '/j.jar'), [...common, '-opt', '9', '-version', '200']);
   assert.throws(() => rhinoArgv('1.8', '/j.jar'), BenchBreakdown);
 });
 
-test('grader profile denies network and writes, and reads only the work folder among private ones', () => {
-  const p = graderProfile('/private/var/folders/x/T/w');
-  for (const line of ['(deny network*)', '(deny process-fork)', '(deny file-write*)', '(allow file-write* (literal "/dev/null"))',
-    `(subpath "${homedir()}")`, '(subpath "/private/tmp")', '(subpath "/private/var/folders")',
-    '(allow file-read-data (subpath "/private/var/folders/x/T/w"))'])
+test('grader profile denies by default and allows only the JVM, its home and the work folder', () => {
+  const java = { bin: '/opt/jdk/Home/bin/java', home: '/opt/jdk/Home' };
+  const p = graderProfile('/private/var/folders/x/T/w', java);
+  for (const line of ['(deny default)', '(import "system.sb")', '(allow process-exec (literal "/opt/jdk/Home/bin/java"))',
+    '(subpath "/opt/jdk/Home")', '(subpath "/private/var/folders/x/T/w")'])
     assert.ok(p.includes(line), line);
-  assert.throws(() => graderProfile('relative/dir'), BenchBreakdown);
-  assert.throws(() => graderProfile('/tmp/a"b'), BenchBreakdown);
+  for (const word of ['(allow default)', 'lsopen', 'appleevent', 'network', 'signal', 'file-write', '/Users', '/Volumes'])
+    assert.ok(!p.includes(word), word);
+  assert.throws(() => graderProfile('relative/dir', java), BenchBreakdown);
+  assert.throws(() => graderProfile('/tmp/a"b', java), BenchBreakdown);
 });
+
+test('the grader profile cannot signal another process', async () => {
+  const victim = spawn('/bin/sleep', ['30']);
+  const base = mkdtempSync(join(realpathSync(tmpdir()), 'phb-signal-'));
+  try {
+    const work = join(base, 'work');
+    mkdirSync(work);
+    // The grader only execs java; /bin/kill is let in here just to try the signal itself.
+    writeFileSync(join(base, 'p.sb'), `${graderProfile(work)}(allow process-exec file-read* (literal "/bin/kill"))\n`);
+    const r = spawnSync('sandbox-exec', ['-f', join(base, 'p.sb'), '/bin/kill', '-TERM', String(victim.pid)], { cwd: work });
+    assert.notEqual(r.status, 0);
+    assert.equal(victim.exitCode, null);
+    assert.equal(victim.signalCode, null);
+  } finally {
+    victim.kill('SIGKILL');
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+// Each probe returns the expected output only if the sandbox let it through.
+const ESCAPES = {
+  'Desktop browse of an unknown scheme reaches LaunchServices': 'java.lang.System.setProperty("java.awt.headless","false");'
+    + 'try{java.awt.Desktop.getDesktop().browse(new java.net.URI("phbnoscheme9x:probe"));return "escaped"}'
+    + 'catch(e){return String(e).indexOf("-10814")>=0?"escaped":"blocked:"+e}',
+  'clipboard can be read': 'java.lang.System.setProperty("java.awt.headless","false");'
+    + 'java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().getContents(null);return "escaped"',
+  'Desktop browse in default headless mode': 'try{java.awt.Desktop.getDesktop().browse(new java.net.URI("phbnoscheme9x:probe"));return "escaped"}'
+    + 'catch(e){return String(e).indexOf("-10814")>=0?"escaped":"blocked:"+e}',
+  'clipboard in default headless mode': 'java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().getContents(null);return "escaped"',
+  'home read through the data-volume firmlink': `readFile("/System/Volumes/Data${realpathSync(EXPECTED_FILE_IN_HOME)}");return "escaped"`,
+  '/System/Volumes/Data/Users can be listed': 'return new java.io.File("/System/Volumes/Data/Users").list()!==null?"escaped":"blocked"',
+  '/System/Volumes/Data/Volumes can be listed': 'return new java.io.File("/System/Volumes/Data/Volumes").list()!==null?"escaped":"blocked"',
+  '/System/Volumes/Data/private/var/folders can be listed': 'return new java.io.File("/System/Volumes/Data/private/var/folders").list()!==null?"escaped":"blocked"',
+  '/Users/Shared can be listed': 'return new java.io.File("/Users/Shared").list()!==null?"escaped":"blocked"',
+  '/Volumes can be listed': 'return new java.io.File("/Volumes").list()!==null?"escaped":"blocked"',
+};
+for (const [name, body] of Object.entries(ESCAPES)) {
+  test(`sandbox: ${name} — no`, async () => {
+    const r = await run(`function g(){${body}}`, { timeLimitMs: 30000 }, { ...task, tests: [{ input: [], output: 'escaped' }] });
+    assert.equal(r.pass, false);
+  });
+}
 
 test('score', () => {
   assert.equal(score(40, 20, true), 0.25);

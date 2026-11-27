@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpat
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BenchBreakdown } from '../errors.mjs';
-import { RHINO, rhinoArgv, verifiedJar } from '../rhino.mjs';
+import { RHINO, resolveJava, rhinoArgv, verifiedJar } from '../rhino.mjs';
 import { graderProfile } from '../sandbox.mjs';
 
 const HARNESS = new URL('./harness.js', import.meta.url);
@@ -135,6 +135,7 @@ export async function grade(solutionPath, task, { jarDir, timeLimitMs = DEFAULT_
   const version = task.rhino;
   if (!Object.hasOwn(RHINO, version)) throw new BenchBreakdown(`Tarea ${task.id}: versión de Rhino desconocida ${JSON.stringify(version)}`);
   const jar = verifiedJar(jarDir, version);
+  const java = resolveJava(javaPath);
   const solution = readFileSync(solutionPath);
   const inputs = task.tests.map((item) => item.input);
   const expected = task.tests.map((item) => JSON.stringify(item.output));
@@ -145,7 +146,7 @@ export async function grade(solutionPath, task, { jarDir, timeLimitMs = DEFAULT_
     const workDir = join(base, 'work');
     mkdirSync(workDir);
     const profilePath = join(base, 'profile.sb'); // outside the folder the JVM can read
-    writeFileSync(profilePath, graderProfile(workDir));
+    writeFileSync(profilePath, graderProfile(workDir, java));
     writeFileSync(join(workDir, 'solution.js'), solution);
     copyFileSync(HARNESS, join(workDir, 'harness.js'));
     writeFileSync(join(workDir, 'rhino.jar'), jar);
@@ -154,7 +155,7 @@ export async function grade(solutionPath, task, { jarDir, timeLimitMs = DEFAULT_
     const runOnce = async (order, opt) => {
       writeFileSync(join(workDir, 'inputs.json'), JSON.stringify(order.map((index) => inputs[index])));
       const argv = [...rhinoArgv(version, 'rhino.jar', { opt }), 'harness.js'];
-      const run = await execute({ argv, javaPath, workDir, profilePath, timeLimitMs });
+      const run = await execute({ argv, javaPath: java.bin, workDir, profilePath, timeLimitMs });
       if (run.ms > SLOW_MS) slow = true;
       return evaluate(run, order, expected);
     };
