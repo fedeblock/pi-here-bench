@@ -70,18 +70,45 @@ test('grader profile denies by default and allows only the JVM, its home and the
     'the write deny must come after the import');
   assert.ok(p.indexOf('(deny sysctl-write (sysctl-name-prefix ""))') > imported);
   assert.deepEqual(p.match(/\(allow file-write[^\n]*/g), ['(allow file-write-data (literal "/dev/null"))']);
-  for (const word of ['(allow default)', 'lsopen', 'appleevent', 'network', 'signal', 'mach-lookup (global', '/Users', '/Volumes', '/cores'])
+  for (const word of ['(allow default)', 'lsopen', 'appleevent', '(allow network', 'signal', 'mach-lookup (global', '/Users', '/Volumes', '/cores'])
     assert.ok(!p.includes(word), word);
   assert.throws(() => graderProfile('relative/dir', java), BenchBreakdown);
   assert.throws(() => graderProfile('/tmp/a"b', java), BenchBreakdown);
 });
 
-test('grader profile fails closed when the base profiles grant an unknown write', () => {
-  assert.deepEqual([...allowedOperations('(allow file-read*\n  file-write-data ; note\n (literal "/x"))')], ['file-read*', 'file-write-data']);
+// Base profiles served from memory: `system.sb` is the root, imports are followed.
+const fakeBase = (files) => (name) => {
+  if (!Object.hasOwn(files, name)) throw Object.assign(new Error(`ENOENT: ${name}`), { code: 'ENOENT' });
+  return files[name];
+};
+const breakdownNaming = (word) => (error) => error instanceof BenchBreakdown && error.message.includes(word);
+
+test('base profile parser: operations, imports, comments and strings', () => {
+  const text = '(import "a.sb") ; (allow nvram*) in a comment\n(allow file-read*\n  file-test-existence ; note (\n (literal "/x;y(z"))\n'
+    + '(allow mach-lookup (global-name "com.apple.logd"))';
+  assert.deepEqual(allowedOperations(text), { operations: ['file-read*', 'file-test-existence', 'mach-lookup'], imports: ['a.sb'] });
+});
+
+test('base profiles: only reviewed operations are accepted, imports included', () => {
   assert.doesNotThrow(() => checkSystemProfiles());
-  assert.doesNotThrow(() => checkSystemProfiles(['(allow file-write-create (prefix "/cores/"))']));
-  assert.throws(() => checkSystemProfiles(['(allow file-read* file-write-mode (literal "/x"))']),
-    (error) => error instanceof BenchBreakdown && /file-write-mode/.test(error.message));
+  const ok = '(import "dyld-support.sb")\n(allow file-read* (subpath "/System"))';
+  assert.doesNotThrow(() => checkSystemProfiles(fakeBase({ 'system.sb': ok, 'dyld-support.sb': '(allow system-fcntl)' })));
+  for (const op of ['file-write-mode', 'default', 'file*', 'nvram*', 'user-preference*', 'process-exec', 'appleevent-send', 'lsopen', 'signal'])
+    assert.throws(() => checkSystemProfiles(fakeBase({ 'system.sb': `(allow ${op})` })), breakdownNaming(op), op);
+  assert.throws(() => checkSystemProfiles(fakeBase({ 'system.sb': '(import "extra.sb")', 'extra.sb': '(allow file-write-mode)' })),
+    breakdownNaming('file-write-mode'));
+  assert.throws(() => checkSystemProfiles(fakeBase({ 'system.sb': '(import "missing.sb")' })), breakdownNaming('missing.sb'));
+  assert.throws(() => checkSystemProfiles(fakeBase({})), breakdownNaming('system.sb'));
+});
+
+test('grader profile denies back the other grants of system.sb by name and filter', () => {
+  const p = graderProfile('/private/var/folders/x/T/w', fakeJavaHome());
+  const imported = p.indexOf('(import "system.sb")');
+  for (const line of ['(deny system-fsctl (fsctl-command FSIOC_CAS_BSDFLAGS))',
+    '(deny file-link file-clone file-mknod file-revoke (prefix "/"))',
+    '(deny network-outbound (literal "/private/var/run/syslog"))',
+    '(deny iokit-set-properties (iokit-property-prefix ""))'])
+    assert.ok(p.indexOf(line) > imported, line);
 });
 
 test('grader profile fails closed when a GUI library to deny is not where expected', () => {
