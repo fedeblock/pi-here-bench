@@ -6,7 +6,7 @@ Fecha: 2026-11-28. Rama: `fases-0-2`. Diseño: [spec](superpowers/specs/2026-11-
 
 ## En una frase
 
-Las 14 tareas del plan están construidas y probadas con un modelo falso; **todavía no se ha hecho ninguna corrida completa con el modelo real**, así que no hay resultados.
+Las 14 tareas del plan están construidas y la prueba corta con el modelo real terminó bien; **el experimento completo no se ha corrido**, así que todavía no hay resultados que publicar.
 
 ## Qué hay
 
@@ -28,22 +28,21 @@ Experimentos definidos:
 | Pruebas automáticas | 427 pasan, 0 fallan, 1 omitida (la calibración) | `npm test`, commit `9fca01d` |
 | Calibración del calificador | 704 de 704 soluciones publicadas | Ver [calibracion-rhino.md](calibracion-rhino.md) |
 | Fase 0 con el modelo real (A: `pi` en el sandbox; C: abortar detiene la GPU) | 14 de 14 | `qwen3.8-pi-adapted:q8_0`, `pi` 1.6.1, Ollama 0.40.19, commit `a78a4a1`. Ver [fase0.md](fase0.md) |
+| Prueba corta real (`humo`), 2026-11-28 | 2 de 2 corridas en 3 min 22 s; ambas `terminó`, `no_pasa` por errores de la solución | `pi` 1.7.0, Ollama 0.40.19, commit `58cd57f` |
+| Publicación (`--publish`) con esa prueba | Genera los tres archivos, sin rutas, usuario, equipo ni código | Datos reales |
 | Ensayos de punta a punta con modelo falso | Pausa, reanudación, límite de tiempo, doble `Ctrl-C`, rechazo de un segundo `run` y de otro modelo cargado | `pi` 1.7.0 real |
 
 ## Qué no está verificado ni hecho
 
-- **La prueba corta real** (`experiments/humo.json`). La fase 0 real es anterior al arranque, el bucle de corridas y la actualización a `pi` 1.7.0. Las comprobaciones previas nunca han corrido contra el Ollama real.
-- Después de la prueba corta hay que mirar `manifest.json` (`ollama.server` debe traer los ajustes del `llama-server`) y revisar en las sesiones que no haya lecturas fuera de la carpeta de la corrida.
+- **El experimento completo.** La prueba corta no cubre el límite de tiempo, la pausa ni la reanudación con el modelo real; solo con el falso.
 - **Comprobación B** (equivalencia con `ollama launch pi`): no construida.
 - **DT-1** (qué hace cada nivel de razonamiento): pendiente, ver [deuda-tecnica.md](deuda-tecnica.md).
 - No se ha visto un mensaje real de caída del motor de Ollama; su reconocimiento sale de los textos que contiene el programa.
-- La publicación (`--publish`) solo está probada con datos sintéticos.
 
 ## Siguiente paso
 
 1. Cerrar toda sesión de `pi`, `songe pause`, GPU libre y solo el modelo del experimento cargado.
-2. `node bin/pi-here-bench.mjs run experiments/humo.json`.
-3. Decidir el tamaño de la primera publicación: un piloto de 20 corridas (1 repetición, hasta 10 h) o el experimento completo de 60 (hasta 30 h).
+2. `node bin/pi-here-bench.mjs run experiments/superpowers-contra-bare.json`. Las corridas van por repetición, así que pausar tras las primeras 20 deja un piloto completo (los 10 problemas con los 2 brazos) que se puede publicar como parcial y reanudar después sin repetir nada.
 
 Pendiente de decidir: la hoja de ruta posterior. Propuesta, no aprobada: fase 3 (intervalos pareados, HTML, minutos y tokens por problema resuelto), fase 4 (Aider Polyglot), una suite propia de varias etapas y una muestra de SWE-bench tras estudiar su viabilidad.
 
