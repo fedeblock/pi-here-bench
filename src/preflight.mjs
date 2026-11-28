@@ -193,10 +193,21 @@ export function piVersion(home = homedir()) {
 }
 
 // The settings of the process that runs the model, a child of the server
-// listening on `baseUrl`'s port: its flags, without the model, the port, the
-// host or any path (those change between loads or name the user). Sorted, so
+// listening on `baseUrl`'s port: the allowed flags below, never the model, the
+// port, the host or a path (those change between loads or name the user). Sorted, so
 // that two loads of the same model give the same list. Null if none was found.
-const DROPPED_FLAGS = new Set(['--model', '-m', '--port', '--host']);
+// By allowlist: the manifest is published, and an unknown flag could carry a
+// secret. Only settings that change results or speed, with simple values.
+const SERVER_FLAGS = new Set([
+  '--ctx-size', '-c', '--batch-size', '-b', '--ubatch-size', '-ub', '--parallel', '-np', '--flash-attn', '-fa',
+  '--context-shift', '--no-context-shift', '--cache-type-k', '-ctk', '--cache-type-v', '-ctv',
+  '--n-gpu-layers', '--gpu-layers', '-ngl', '--threads', '-t', '--threads-batch', '-tb',
+  '--mmap', '--no-mmap', '--mlock', '--rope-scaling', '--rope-scale', '--rope-freq-base', '--rope-freq-scale',
+  '--yarn-orig-ctx', '--yarn-ext-factor', '--yarn-attn-factor', '--yarn-beta-slow', '--yarn-beta-fast',
+  '--chat-template', '--jinja', '--no-jinja', '--reasoning-format', '--reasoning-budget',
+]);
+// Numbers, on/off/auto and short identifiers: nothing with `/` or `=`.
+const SIMPLE_VALUE = /^(-?\d+(\.\d+)?|[A-Za-z][A-Za-z0-9_.-]{0,31})$/;
 
 function modelServer(run, baseUrl) {
   const port = new URL(baseUrl).port || '80';
@@ -216,7 +227,7 @@ function modelServer(run, baseUrl) {
       const next = words[k + 1];
       const value = next !== undefined && !/^--?[A-Za-z]/.test(next) ? next : null;
       if (value !== null) k++;
-      if (DROPPED_FLAGS.has(word) || word.includes('/') || value?.includes('/')) continue;
+      if (!SERVER_FLAGS.has(word) || (value !== null && !SIMPLE_VALUE.test(value))) continue;
       flags.add(value === null ? word : `${word} ${value}`);
     }
   }

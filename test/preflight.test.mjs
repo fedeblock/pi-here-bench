@@ -479,3 +479,17 @@ test('without a model runner under the Ollama server the preflight refuses; a re
   const rehearsal = await b.run({ rehearsal: true, baseUrl: 'http://127.0.0.1:5' }, alone);
   assert.equal(rehearsal.manifest.ollama.server, null);
 });
+
+test('runner flags are kept by allowlist, with simple values only: unknown flags never reach the manifest', async (t) => {
+  const b = box(t);
+  const ps = () => ({ stdout: '  500     1 /Applications/Ollama.app/Contents/Resources/ollama serve\n'
+    + '  600   500 /Applications/Ollama.app/Contents/Resources/llama-server --model /m --api-key abc123 --ctx-size 65536 '
+    + '-ngl 999 --cache-type-k q8_0 --chat-template chatml --jinja --rope-scaling yarn --secret-thing x '
+    + '--threads a=b --mlock --alias zutano-model --port 5\n' });
+  const { manifest } = await b.run({}, { ps });
+  assert.deepEqual(manifest.ollama.server, ['--cache-type-k q8_0', '--chat-template chatml', '--ctx-size 65536', '--jinja', '--mlock', '--rope-scaling yarn', '-ngl 999']);
+  // The fake preset elsewhere has its own `--some-api-key`: only the server settings here.
+  const text = JSON.stringify(manifest.ollama);
+  assert.ok(!JSON.stringify(manifest).includes('abc123'));
+  for (const secret of ['abc123', 'api-key', 'secret-thing', 'a=b', 'alias']) assert.ok(!text.includes(secret), secret);
+});
