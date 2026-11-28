@@ -179,6 +179,7 @@ export function hashSuite(dir) {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
       const path = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (!prefix && (entry.name === 'suite.json' || entry.name === 'published')) continue;
+      if (entry.name === '.DS_Store') continue; // Finder's, never the importer's
       if (entry.isDirectory()) visit(join(folder, entry.name), path);
       else files.push([path, readFileSync(join(folder, entry.name))]);
     }

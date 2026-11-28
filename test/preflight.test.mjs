@@ -458,6 +458,8 @@ test('the suite hash is recomputed: a changed task or test is refused, a publish
     await refuses(b.run(), /huella/, /codegolf-js/);
     writeFileSync(file, original);
   }
+  b.write(join(b.suite, 'tasks', '02', '.DS_Store'), 'finder');
+  await b.run();
   b.write(join(b.suite, 'tasks', '02', 'extra.txt'), 'x');
   await refuses(b.run(), /huella/);
 });
