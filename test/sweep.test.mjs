@@ -1,10 +1,11 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { processesIn, sweep } from '../src/sweep.mjs';
+import { processesIn, RUN_TOKEN_VAR, sweep, tokenCarriers } from '../src/sweep.mjs';
 
 const cleanups = [];
 afterEach(() => {
@@ -17,8 +18,13 @@ function tempDir() {
   return dir;
 }
 
-function sleeper(cwd) {
-  const child = spawn('/bin/sleep', ['60'], { cwd, detached: true, stdio: 'ignore' });
+const newToken = () => randomBytes(16).toString('hex');
+
+// A `sleep 60` of this test, in `cwd`, with the token or without it.
+function sleeper(cwd, token) {
+  const env = { PATH: '/usr/bin:/bin' };
+  if (token) env[RUN_TOKEN_VAR] = token;
+  const child = spawn('/bin/sleep', ['60'], { cwd, env, detached: true, stdio: 'ignore' });
   child.unref();
   cleanups.push(() => {
     try {
@@ -42,19 +48,37 @@ async function gone(pid) {
   return !alive(pid);
 }
 
-test('finds and kills a detached process working under the folder, and leaves others alone', async () => {
+const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
+const sorted = (list) => [...list].sort((a, b) => a - b);
+
+test('a carrier of the token dies wherever it works; others stay alive', async () => {
   const dir = tempDir();
   const other = tempDir();
   mkdirSync(join(dir, 'work'));
-  const inside = sleeper(join(dir, 'work'));
-  const outside = sleeper(other);
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  assert.deepEqual(processesIn(dir), [inside]);
-  const { killed, left } = await sweep(dir);
-  assert.deepEqual(killed, [inside]);
+  const token = newToken();
+  const inside = sleeper(join(dir, 'work'), token);
+  const escaped = sleeper(other, token);
+  const unrelated = sleeper(other, newToken());
+  await settle();
+  assert.deepEqual(sorted(tokenCarriers(token)), sorted([inside, escaped]));
+  const { killed, left } = await sweep(dir, token);
+  assert.deepEqual(sorted(killed), sorted([inside, escaped]));
   assert.deepEqual(left, []);
   assert.ok(await gone(inside));
-  assert.ok(alive(outside));
+  assert.ok(await gone(escaped));
+  assert.ok(alive(unrelated));
+});
+
+test('a process working in the folder without the token is not killed: it is left, with its command', async () => {
+  const dir = tempDir();
+  const stranger = sleeper(dir);
+  await settle();
+  assert.deepEqual(processesIn(dir), [stranger]);
+  const { killed, left } = await sweep(dir, newToken());
+  assert.deepEqual(killed, []);
+  assert.equal(left.length, 1);
+  assert.match(left[0], new RegExp(`^${stranger} \\(.*sleep.*\\)$`));
+  assert.ok(alive(stranger));
 });
 
 test('a folder whose name only starts like the run folder is not inside it', async () => {
@@ -62,7 +86,12 @@ test('a folder whose name only starts like the run folder is not inside it', asy
   mkdirSync(`${dir}x`);
   cleanups.push(() => rmSync(`${dir}x`, { recursive: true, force: true }));
   const pid = sleeper(`${dir}x`);
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await settle();
   assert.deepEqual(processesIn(dir), []);
   assert.ok(alive(pid));
+});
+
+test('a token that is not 32 hexadecimal characters is refused', async () => {
+  await assert.rejects(sweep(tempDir(), 'abc'), TypeError);
+  await assert.rejects(sweep(tempDir(), undefined), TypeError);
 });

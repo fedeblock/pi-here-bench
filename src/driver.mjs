@@ -16,7 +16,7 @@ import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdi
 import { dirname, join, relative, sep } from 'node:path';
 import { BenchBreakdown, Interrupted } from './errors.mjs';
 import { startRpc } from './rpc.mjs';
-import { sweep } from './sweep.mjs';
+import { RUN_TOKEN_VAR, sweep } from './sweep.mjs';
 
 export const NUDGE = 'Continúa con tus propios supuestos hasta guardar la solución.';
 export const MAX_NUDGES = 3;
@@ -34,6 +34,9 @@ const SHOWN = 2000;
 
 const fatal = (message) => new BenchBreakdown(message, { fatal: true });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// pi prints its startup diagnostics as `Error: …` and `Warning: …` (colours
+// aside). Only an error line is fatal: a failed extension load prints one and exits 1.
+const errorLines = (text) => text.replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((line) => line.startsWith('Error:'));
 const tail = (text) => (text ? `\nSalida de error: ${text.slice(-SHOWN)}` : '');
 
 function deferred() {
@@ -150,22 +153,26 @@ function copyRegular(from, to, max) {
   return false;
 }
 
-// Copies of `solution.js`, each time its content changes.
-function snapshotStore(outDir, workDir) {
+// Copies of `solution.js`, each time its content changes. Times are whole
+// milliseconds from the prompt, never past `limitMs`. Once frozen (at the
+// deadline), nothing more is read: what the run writes later does not count.
+function snapshotStore(outDir, workDir, limitMs) {
   const folder = join(outDir, 'snapshots');
   mkdirSync(folder);
   const snapshots = [];
   let last = null;
-  return {
+  let frozen = null;
+  const store = {
     snapshots,
     // The path of the copy that holds the file now, or null if there is none.
     take(atMs) {
+      if (frozen) return frozen.path;
       const content = readSolution(workDir);
       if (content === null) return null;
       if (last?.content.equals(content)) return last.path;
-      let at = Math.max(0, Math.round(atMs));
-      if (snapshots.length) at = Math.max(at, snapshots.at(-1).atMs + 1);
-      const path = join(folder, `${at}.js`);
+      const at = Math.min(Math.max(0, Math.floor(atMs)), Math.floor(limitMs));
+      let path = join(folder, `${at}.js`);
+      for (let k = 1; snapshots.some((snapshot) => snapshot.path === path); k++) path = join(folder, `${at}-${k}.js`);
       let fd;
       try {
         fd = openSync(path, 'wx', 0o600);
@@ -179,7 +186,12 @@ function snapshotStore(outDir, workDir) {
       snapshots.push({ atMs: at, path });
       return path;
     },
+    freeze(atMs) {
+      if (!frozen) frozen = { path: store.take(atMs) };
+      return frozen.path;
+    },
   };
+  return store;
 }
 
 // ---- the run ----
@@ -188,6 +200,10 @@ export async function driveRun({ runEnv, arm, timeLimitMs, signal, graceMs = 100
   if (!Number.isFinite(timeLimitMs) || timeLimitMs <= 0) throw new TypeError(`timeLimitMs no válido: ${timeLimitMs}`);
   if (!Number.isFinite(graceMs) || graceMs < 0) throw new TypeError(`graceMs no válido: ${graceMs}`);
   if (typeof idle !== 'function') throw new TypeError('falta idle (Proxy.waitIdle)');
+  const { token } = runEnv;
+  if (typeof token !== 'string' || !/^[0-9a-f]{32}$/.test(token) || runEnv.env?.[RUN_TOKEN_VAR] !== token) {
+    throw new TypeError(`El RunEnv no lleva su token en ${RUN_TOKEN_VAR}`);
+  }
   if (signal?.aborted) throw new Interrupted('Corrida interrumpida antes de empezar');
 
   // lsof reports real paths.
@@ -198,7 +214,7 @@ export async function driveRun({ runEnv, arm, timeLimitMs, signal, graceMs = 100
   } catch (error) {
     throw new BenchBreakdown(`No se pudo crear ${outDir} (${error.code}): cada RunEnv sirve para un solo arranque de pi`);
   }
-  const store = snapshotStore(outDir, runEnv.workDir);
+  const store = snapshotStore(outDir, runEnv.workDir, timeLimitMs);
 
   const dialogs = [];
   const extensionErrors = [];
@@ -227,7 +243,9 @@ export async function driveRun({ runEnv, arm, timeLimitMs, signal, graceMs = 100
     } else if (event.type === 'extension_error') {
       extensionErrors.push(`${event.extensionPath ?? '?'} (${event.event ?? '?'}): ${event.error ?? ''}`.slice(0, SHOWN));
     } else if (event.type === 'tool_execution_end' && t0 !== null) {
-      store.take(performance.now() - t0);
+      const at = performance.now() - t0;
+      if (at < timeLimitMs) store.take(at); // later ones wait for the deadline, which freezes the copies
+
     } else if (event.type === 'agent_settled') {
       settled.resolve(event);
     }
@@ -252,13 +270,14 @@ export async function driveRun({ runEnv, arm, timeLimitMs, signal, graceMs = 100
   signal?.removeEventListener('abort', onAbort);
 
   // Nothing of the run may outlive this: pi's group while it is there, then
-  // every process working under the run folder.
+  // every process that carries the run's token, wherever it works. One working
+  // under the run folder without the token is reported, never killed.
   if (!gone) rpc.killGroup();
   await Promise.race([rpc.exited, sleep(EXIT_MS)]);
-  const { left } = await sweep(dir);
+  const { left } = await sweep(dir, token);
   if (left.length) {
     const why = failure ? ` (antes: ${failure.message})` : '';
-    throw new BenchBreakdown(`Siguen procesos de la corrida en ${dir}: ${left.join(', ')}${why}`);
+    throw new BenchBreakdown(`Siguen procesos de la corrida, o sin su token en ${dir} (no se matan): ${left.join(', ')}${why}`);
   }
   if (failure) {
     if (!(failure instanceof Interrupted)) await idle(IDLE_MS);
@@ -266,7 +285,8 @@ export async function driveRun({ runEnv, arm, timeLimitMs, signal, graceMs = 100
   }
   if (!(await idle(IDLE_MS))) throw new BenchBreakdown(`Ollama no quedó ocioso ${IDLE_MS / 1000} s después de la corrida`);
 
-  // With no process left, the file cannot change while it is read.
+  // With no process left, the file cannot change while it is read. After a
+  // deadline, this is the copy taken then.
   const finalPath = store.take(outcome.wallMs);
   const session = findSession(runEnv.sessionDir, outcome.sessionFile);
   const sessionCopy = join(outDir, 'session.jsonl');
@@ -288,7 +308,7 @@ export async function driveRun({ runEnv, arm, timeLimitMs, signal, graceMs = 100
     await Promise.race([rpc.exited, sleep(1000)]);
     const stderr = rpc.stderr.trim();
     const message = `pi no arrancó: ${error.message}${error.message.includes(stderr) ? '' : tail(stderr)}`;
-    return stderr ? fatal(message) : new BenchBreakdown(message);
+    return errorLines(stderr).length ? fatal(message) : new BenchBreakdown(message);
   }
 
   async function conduct() {
@@ -301,7 +321,8 @@ export async function driveRun({ runEnv, arm, timeLimitMs, signal, graceMs = 100
       throw await startFailure(error);
     }
     if (extensionErrors.length) throw fatal(`Una extensión falló al arrancar: ${extensionErrors.join('; ')}`);
-    if (rpc.stderr.trim()) throw fatal(`pi escribió en la salida de error al arrancar:${tail(rpc.stderr)}`);
+    const errors = errorLines(rpc.stderr);
+    if (errors.length) throw fatal(`pi informó de un error al arrancar: ${errors.join('; ').slice(0, SHOWN)}`);
     if (gone) throw await startFailure(new Error('terminó antes del prompt'));
 
     const slash = arm.model.indexOf('/');
@@ -315,7 +336,19 @@ export async function driveRun({ runEnv, arm, timeLimitMs, signal, graceMs = 100
     }
 
     t0 = performance.now();
-    const deadline = new Promise((resolve) => { deadlineTimer = setTimeout(() => resolve('deadline'), timeLimitMs); });
+    // At the deadline, the file as it is then is the last that counts.
+    let deadlineAt;
+    const deadline = new Promise((resolve) => {
+      deadlineTimer = setTimeout(() => {
+        deadlineAt = performance.now() - t0;
+        try {
+          store.freeze(deadlineAt);
+        } catch (error) {
+          trouble.reject(error);
+        }
+        resolve('deadline');
+      }, timeLimitMs);
+    });
     const exited = rpc.exited.then(() => 'exited');
     let message = runEnv.prompt;
     let nudges = 0;
@@ -347,9 +380,10 @@ export async function driveRun({ runEnv, arm, timeLimitMs, signal, graceMs = 100
       message = NUDGE;
     }
 
+    if (!timedOut) clearTimeout(deadlineTimer);
     let answered = true;
     if (timedOut) {
-      wallMs = performance.now() - t0;
+      wallMs = deadlineAt;
       answered = await stop();
     }
     let stats = null;

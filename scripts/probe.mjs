@@ -189,15 +189,15 @@ function teardown(pi) {
   pi.torn ??= (async () => {
     pi.rpc?.killGroup();
     if (pi.rpc) await Promise.race([pi.rpc.exited, sleep(5000)]);
-    const { killed: swept, left } = await sweep(pi.runEnv.dir);
+    const { killed: swept, left } = await sweep(pi.runEnv.dir, pi.runEnv.token);
     if (pi.rpc) {
       writeFileSync(join(pi.dir, 'stderr.txt'), pi.rpc.stderr);
       if (pi.rpc.noise.length) writeFileSync(join(pi.dir, 'stdout-noise.txt'), `${pi.rpc.noise.join('\n')}\n`);
     }
-    if (swept.length) say(`  ${pi.label}: muertos fuera del grupo de pi (trabajaban en la carpeta de la corrida): ${swept.join(', ')}`);
+    if (swept.length) say(`  ${pi.label}: muertos fuera del grupo de pi (llevaban el token de la corrida): ${swept.join(', ')}`);
     pi.sessionFiles = copySessions(pi.runEnv.sessionDir, join(pi.dir, 'sessions'));
     if (left.length) {
-      say(`  procesos que siguen en ${pi.runEnv.dir}: ${left.join(', ')}; la carpeta no se borra`);
+      say(`  procesos de la corrida o sin su token en ${pi.runEnv.dir} (no se matan): ${left.join(', ')}; la carpeta no se borra`);
     } else {
       try {
         pi.runEnv.destroy();

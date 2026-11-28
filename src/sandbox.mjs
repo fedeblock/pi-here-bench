@@ -324,6 +324,10 @@ export function runProfile({ home, runDir, readAllow, port, java = resolveJava()
     // Flags and access lists would leave files that cannot be removed. Named and
     // with a filter, so that this wins over the allow above.
     `(deny file-write-acl file-write-flags (subpath ${quoted(run)}))`,
+    // The run folder and its work folder stay where they are: swapped for a link
+    // between the bench's check and its read, they would point it elsewhere.
+    // What is inside can still be created, changed and removed.
+    `(deny file-write-unlink (literal ${quoted(run)}) (literal ${quoted(join(run, 'work'))}))`,
     // Creating with an access list is not `file-write-acl`: those calls are
     // refused. One way stays: `setattrlist` of a list is checked as plain
     // `file-write*`, like setting a time, which programs need.

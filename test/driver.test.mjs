@@ -1,6 +1,7 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import {
   existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
@@ -9,7 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { driveRun, NUDGE } from '../src/driver.mjs';
 import { BenchBreakdown, Interrupted } from '../src/errors.mjs';
-import { processesIn } from '../src/sweep.mjs';
+import { processesIn, RUN_TOKEN_VAR } from '../src/sweep.mjs';
 
 const FAKE_PI = fileURLToPath(new URL('./fake-pi.mjs', import.meta.url));
 const ARM = { model: 'ollama/fake-model', thinking: 'medium', autoReply: false };
@@ -28,13 +29,15 @@ function setup(script = {}) {
   const [workDir, sessionDir] = ['work', 'sessions'].map((name) => join(dir, name));
   for (const path of [dir, workDir, sessionDir]) mkdirSync(path);
   const log = join(holder, 'commands.jsonl');
+  const token = randomBytes(16).toString('hex');
   const runEnv = {
     dir,
+    token,
     workDir,
     sessionDir,
     prompt: PROMPT,
     argv: [process.execPath, FAKE_PI],
-    env: { PATH: process.env.PATH, FAKE_PI_SCRIPT: JSON.stringify(script), FAKE_PI_LOG: log },
+    env: { PATH: process.env.PATH, FAKE_PI_SCRIPT: JSON.stringify(script), FAKE_PI_LOG: log, [RUN_TOKEN_VAR]: token },
   };
   const records = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) : []);
   return { holder, runEnv, records };
@@ -56,6 +59,21 @@ const alive = (pid) => {
 async function dead(pid) {
   for (let i = 0; i < 40 && alive(pid); i++) await new Promise((resolve) => setTimeout(resolve, 50));
   return !alive(pid);
+}
+
+const readLog = (runEnv) => {
+  const log = runEnv.env.FAKE_PI_LOG;
+  return existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [];
+};
+
+// Runs `action` once `ready()` holds, checking every 10 ms.
+function when(ready, action) {
+  const timer = setInterval(() => {
+    if (!ready()) return;
+    clearInterval(timer);
+    action();
+  }, 10);
+  cleanups.push(() => clearInterval(timer));
 }
 
 const childOf = (records) => records().find((record) => record.type === 'fake_child')?.pid;
@@ -257,15 +275,15 @@ test('pi leaving at start without error output is a breakdown, not fatal', async
 });
 
 test('an extension that fails to load (error output and exit) is fatal', async () => {
-  const { runEnv } = setup({ startup: [{ stderr: 'Failed to load extension /x/ext.ts\n' }, { exit: 1 }] });
+  const { runEnv } = setup({ startup: [{ stderr: 'Error: Failed to load extension "/x/ext.ts": boom\n' }, { exit: 1 }] });
   await rejects(drive(runEnv), (error) => {
     assert.equal(error.fatal, true);
     assert.match(error.message, /Failed to load extension/);
   });
 });
 
-test('error output at start while pi keeps running is fatal', async () => {
-  const { runEnv, records } = setup({ startup: [{ stderr: 'Failed to load extension /x/ext.ts\n' }] });
+test('an Error: line at start while pi keeps running is fatal', async () => {
+  const { runEnv, records } = setup({ startup: [{ stderr: 'Warning: harmless\n\u001b[31mError: Failed to load extension "/x/ext.ts"\u001b[39m\n' }] });
   await rejects(drive(runEnv), (error) => assert.equal(error.fatal, true));
   assert.equal(sent(records, 'prompt').length, 0);
 });
@@ -348,4 +366,64 @@ test('one RunEnv serves one start', async () => {
   const { runEnv } = setup();
   await drive(runEnv);
   await rejects(drive(runEnv), (error) => assert.ok(error instanceof BenchBreakdown));
+});
+
+test('a warning at start is not fatal', async () => {
+  const { runEnv } = setup({ startup: [{ stderr: 'Warning: Extension package "/x": deprecated field\n' }] });
+  const result = await drive(runEnv);
+  assert.equal(result.timedOut, false);
+});
+
+test('a child of the run that left the run folder still dies: it carries the token', async () => {
+  const { runEnv, records } = setup({ steps: [{ spawnChild: { cwd: '/' } }] });
+  await drive(runEnv);
+  const pid = childOf(records);
+  assert.ok(pid);
+  assert.ok(await dead(pid), `sigue vivo ${pid}`);
+});
+
+test('a process in the run folder without the token is not killed: breakdown naming it', async () => {
+  const { runEnv } = setup();
+  const stranger = spawn('/bin/sleep', ['30'], { cwd: runEnv.workDir, env: { PATH: '/usr/bin:/bin' }, detached: true, stdio: 'ignore' });
+  stranger.unref();
+  cleanups.push(() => {
+    try {
+      process.kill(stranger.pid, 'SIGKILL');
+    } catch { /* gone */ }
+  });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await rejects(drive(runEnv), (error) => {
+    assert.ok(error instanceof BenchBreakdown);
+    assert.ok(error.message.includes(String(stranger.pid)), error.message);
+    assert.match(error.message, /sleep/);
+  });
+  assert.ok(alive(stranger.pid));
+});
+
+test('a write after the deadline is not the final file, and no copy is dated past the limit', async () => {
+  const { runEnv } = setup({ steps: [{ write: { path: 'solution.js', content: 'g=1' } }, { ignoreAbort: true }, { hang: true }] });
+  const { records } = { records: () => readLog(runEnv) };
+  // Once abort was sent, that is, after the deadline.
+  when(() => sent(records, 'abort').length > 0, () => writeFileSync(join(runEnv.workDir, 'solution.js'), 'g=late'));
+  const result = await drive(runEnv, { timeLimitMs: 300, graceMs: 400 });
+  assert.equal(result.timedOut, true);
+  assert.equal(readFileSync(result.finalPath, 'utf8'), 'g=1');
+  assert.deepEqual(result.snapshots.map(({ path }) => readFileSync(path, 'utf8')), ['g=1']);
+  for (const { atMs } of result.snapshots) assert.ok(atMs <= 300 && atMs <= result.wallMs, `atMs ${atMs}`);
+});
+
+test('a write just before the deadline, with no tool event, is copied at the deadline', async () => {
+  const { runEnv } = setup({ steps: [{ hang: true }] });
+  const { records } = { records: () => readLog(runEnv) };
+  when(() => sent(records, 'prompt').length > 0, () => writeFileSync(join(runEnv.workDir, 'solution.js'), 'g=2'));
+  const result = await drive(runEnv, { timeLimitMs: 300 });
+  assert.equal(readFileSync(result.finalPath, 'utf8'), 'g=2');
+  assert.equal(result.snapshots.length, 1);
+  assert.ok(result.snapshots[0].atMs <= 300);
+});
+
+test('a RunEnv without its token is refused before starting', async () => {
+  const { runEnv, records } = setup();
+  await rejects(drive({ ...runEnv, token: undefined }), (error) => assert.ok(error instanceof TypeError));
+  assert.deepEqual(records(), []);
 });

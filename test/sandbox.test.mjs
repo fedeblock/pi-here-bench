@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createSocket } from 'node:dgram';
 import { once } from 'node:events';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
@@ -247,6 +247,50 @@ t=$(mktemp "$TMPDIR/x.XXXXXX") && echo "$t" > "$t"
 rm -r d "$t"
 echo done`);
   assert.deepEqual([r.status, r.stdout, r.stderr], [0, '2\nran\nhello\ndone\n', 'err\n']);
+});
+
+test('the run folder and its work folder cannot be removed, moved or replaced; their contents can', async () => {
+  const work = join(runDir, 'work');
+  mkdirSync(work, { recursive: true });
+  const inside = await bash(`set -e
+cd work
+mkdir -p sub/deeper && echo a > sub/deeper/f && echo b > f
+mv f g && echo c >> g && rm g && rm -r sub
+mkdir again && rmdir again
+echo ok`);
+  assert.deepEqual([inside.status, inside.stdout], [0, 'ok\n'], inside.stderr);
+  assert.deepEqual(readdirSync(work), []);
+  for (const [what, body] of Object.entries({
+    rmdirWork: `fs.rmdirSync(${J(work)})`,
+    renameWork: `fs.renameSync(${J(work)},${J(join(runDir, 'work2'))})`,
+    renameOverWork: `fs.mkdirSync(${J(join(runDir, 'decoy'))});fs.renameSync(${J(join(runDir, 'decoy'))},${J(work)})`,
+    rmdirRun: `fs.rmdirSync(${J(runDir)})`,
+    renameRun: `fs.renameSync(${J(runDir)},${J(join(base, 'moved'))})`,
+  })) {
+    try {
+      assert.equal(await attempt(body), 'EPERM', what);
+    } finally {
+      rmSync(join(runDir, 'decoy'), { recursive: true, force: true });
+    }
+  }
+  const replaced = await bash('rm -rf work; ln -sfn /private/tmp work; mv -f work work3; ls -ld work');
+  assert.ok(statSync(work).isDirectory() && !existsSync(join(runDir, 'work2')) && !existsSync(join(runDir, 'work3')), replaced.stdout + replaced.stderr);
+  assert.ok(lstatSync(work).isDirectory(), 'work sigue siendo una carpeta, no un enlace');
+  assert.ok(existsSync(runDir) && !existsSync(join(base, 'moved')));
+});
+
+test('the work folder cannot be swapped atomically for a link either', { skip: noPython }, async () => {
+  const work = join(runDir, 'work');
+  mkdirSync(work, { recursive: true });
+  const SWAP = `import ctypes,os
+os.symlink('/private/tmp','swap')
+libc=ctypes.CDLL(None,use_errno=True)
+r=libc.renamex_np(b'swap',b'work',2)
+print('ok' if r==0 else os.strerror(ctypes.get_errno()))
+os.unlink('swap') if os.path.islink('swap') else None`;
+  const r = await sandboxed([PYTHON, '-c', SWAP]);
+  assert.equal(r.stdout.trim(), 'Operation not permitted', r.stderr);
+  assert.ok(lstatSync(work).isDirectory());
 });
 
 test('setting times and copying with them still works', async () => {

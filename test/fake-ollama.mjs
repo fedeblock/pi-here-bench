@@ -12,7 +12,8 @@
 // POST /v1/chat/completions that answers by what the conversation holds:
 //   - "count from 1 to 100000" asked -> first a `bash` call that leaves a
 //                                       `sleep 300` behind in a process group of
-//                                       its own, out of reach of a group kill;
+//                                       its own, out of reach of a group kill
+//                                       (`backgroundCommand` replaces it);
 //                                       after its result, text forever, slowly,
 //                                       burning CPU between chunks, until the
 //                                       client leaves;
@@ -45,6 +46,7 @@ function burn(ms) {
 export async function startFakeOllama({
   port = 0, contextLength = 65536, parameters = 'temperature 0.8\nnum_ctx 65536', quantization = 'Q8_0',
   chunkMs = 200, burnMs = 150, logFile = null,
+  backgroundCommand = `node -e "require('child_process').spawn('sleep', ['300'], { detached: true, stdio: 'ignore' }).unref()"`,
 } = {}) {
   const digest = 'f'.repeat(64);
   const loaded = new Set();
@@ -80,7 +82,7 @@ export async function startFakeOllama({
     }
     if (mode === 'tool' || mode === 'background') {
       const [name, args] = mode === 'tool' ? ['write', { path: 'a.txt', content: 'ok' }]
-        : ['bash', { command: `node -e "require('child_process').spawn('sleep', ['300'], { detached: true, stdio: 'ignore' }).unref()"` }];
+        : ['bash', { command: backgroundCommand }];
       send(chunk({ tool_calls: [{ index: 0, id: `call_fake_${mode}`, type: 'function', function: { name, arguments: '' } }] }));
       send(chunk({ tool_calls: [{ index: 0, function: { arguments: JSON.stringify(args) } }] }));
       return end('tool_calls');

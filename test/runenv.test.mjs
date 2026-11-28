@@ -320,6 +320,8 @@ test('the environment is built from nothing: no keys, no other PI_ variables', (
   });
   Object.assign(process.env, planted);
   const run = box.prepare();
+  assert.match(run.token, /^[0-9a-f]{32}$/);
+  assert.notEqual(box.prepare().token, run.token, 'cada corrida tiene su token');
   assert.deepEqual(run.env, {
     PATH: [join(run.dir, 'bin'), join(box.home, '.pi', 'agent', 'bin'), NODE_DIR, '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':'),
     HOME: join(run.dir, 'home'),
@@ -328,6 +330,7 @@ test('the environment is built from nothing: no keys, no other PI_ variables', (
     PI_CODING_AGENT_DIR: run.agentDir,
     PI_OFFLINE: '1',
     PI_TELEMETRY: '0',
+    PI_HERE_BENCH_RUN: run.token,
   });
 });
 
@@ -647,22 +650,24 @@ test('the run environment starts no program of its own to clean up', () => {
   assert.ok(!/child_process/.test(source));
 });
 
-test('destroy works when the run removed its folders', (t) => {
+test('destroy works when the run removed all it could; the run and work folders stay', (t) => {
   const box = world(t);
   const run = box.prepare();
-  const result = inside(run, `cd / && /bin/rm -rf ${quoted(run.dir)}; test ! -e ${quoted(run.workDir)}`);
+  const result = inside(run, `cd / && /bin/rm -rf ${quoted(run.dir)}; test ! -e ${quoted(run.agentDir)} && test -d ${quoted(run.workDir)}`);
   assert.equal(result.status, 0, result.stderr);
+  assert.ok(lstatSync(run.dir).isDirectory() && lstatSync(run.workDir).isDirectory());
+  assert.deepEqual(readdirSync(run.workDir), []);
   run.destroy();
   assert.deepEqual(leftInRoot(box), []);
 });
 
-test('destroy does not follow a run folder that was turned into a link', (t) => {
+test('the run cannot turn its run folder into a link', (t) => {
   const box = world(t);
   const run = box.prepare();
   const outside = bystander(box);
-  const result = inside(run, `cd / && /bin/rm -rf ${quoted(run.dir)}; ln -s ${quoted(outside.folder)} ${quoted(run.dir)}`);
-  assert.equal(result.status, 0, result.stderr);
-  assert.ok(lstatSync(run.dir).isSymbolicLink());
+  const result = inside(run, `cd / && /bin/rm -rf ${quoted(run.dir)}; ln -sfn ${quoted(outside.folder)} ${quoted(run.dir)}; mv -f ${quoted(run.dir)} ${quoted(`${run.dir}2`)}`);
+  assert.notEqual(result.status, 0);
+  assert.ok(lstatSync(run.dir).isDirectory());
   run.destroy();
   assert.deepEqual(leftInRoot(box), []);
   outside.untouched();

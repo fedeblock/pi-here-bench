@@ -15,7 +15,8 @@
 //   {"hang":true}                      stays running until `abort`
 //   {"ignoreAbort":true}               from here on, `abort` and SIGTERM do nothing
 //   {"spawnChild":true}                `sleep 60` in a group of its own, as pi's
-//                                      bash does; its pid is logged as `fake_child`
+//                                      bash does; its pid is logged as `fake_child`.
+//                                      `{"spawnChild":{"cwd":"/"}}` starts it elsewhere
 //   {"handled":true}                   must be next when a prompt arrives: it is
 //                                      answered `handled` and starts no run
 //   {"exit":code}                      leaves at once
@@ -68,7 +69,7 @@ async function perform(step, signal) {
     ignoreAbort = true;
     process.on('SIGTERM', () => {});
   } else if ('spawnChild' in step) {
-    const child = spawn('sleep', ['60'], { detached: true, stdio: 'ignore' });
+    const child = spawn('sleep', ['60'], { cwd: step.spawnChild?.cwd, detached: true, stdio: 'ignore' });
     child.unref();
     log({ type: 'fake_child', pid: child.pid });
     toolEnd('bash', {});

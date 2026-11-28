@@ -7,7 +7,7 @@
 //     profile.sb
 //     run/                `RunEnv.dir`, all the run can write
 //       work/ agent/ sessions/ tmp/ home/ bin/
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync,
   symlinkSync, unlinkSync, writeFileSync,
@@ -17,6 +17,7 @@ import { buildPrompt } from './codegolf/prompt.mjs';
 import { BenchBreakdown } from './errors.mjs';
 import { jarName, writeRhinoShim } from './rhino.mjs';
 import { defaultReadAllow, isWithin, runProfile } from './sandbox.mjs';
+import { RUN_TOKEN_VAR } from './sweep.mjs';
 
 const DEFAULT_ROOT = '/private/tmp/pi-here-bench';
 
@@ -217,6 +218,8 @@ export function prepareRun({ arm, task, contextWindow, proxyPort, home, jarDir, 
     symlinkSync(tools, join(agentDir, 'bin'));
     writeRhinoShim(binDir, task.rhino, join(jarDir, jarName(task.rhino)));
 
+    // Every program of the run inherits it: that is how its processes are found.
+    const token = randomBytes(16).toString('hex');
     const profilePath = join(holder, 'profile.sb');
     const readAllow = [...defaultReadAllow(home), ...allowed];
     writeFileSync(profilePath, runProfile({ home, runDir: dir, readAllow, port: proxyPort }));
@@ -241,7 +244,9 @@ export function prepareRun({ arm, task, contextWindow, proxyPort, home, jarDir, 
         PI_CODING_AGENT_DIR: agentDir,
         PI_OFFLINE: '1',
         PI_TELEMETRY: '0',
+        [RUN_TOKEN_VAR]: token,
       },
+      token,
       destroy: () => remove(holder, made),
     };
   } catch (error) {
