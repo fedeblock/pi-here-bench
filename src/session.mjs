@@ -8,9 +8,11 @@ import { basename, dirname, resolve } from 'node:path';
 import { BenchBreakdown } from './errors.mjs';
 
 const WINDOW_MARGIN = 64;
-// The last one is what the bench proxy answers when it cannot reach Ollama: pi
-// itself did connect, so nothing else would tell it apart from a model error.
-const CONNECTION_ERROR = /ECONNREFUSED|fetch failed|ENOTFOUND|Connection error\.|El banco no pudo conectar con Ollama/;
+// Only whole transport errors: other messages can quote what the model wrote
+// (Ollama's `error parsing tool call: raw='…'`). ECONNREFUSED and ENOTFOUND
+// come after `Connection error.:`. The last form is the 502 of the bench proxy
+// when it cannot reach Ollama, as pi writes it: pi itself did connect.
+const CONNECTION_ERROR = /^(?:fetch failed|Connection error\.(?::|$))|^502: \{"message":"El banco no pudo conectar con Ollama"\}$/;
 // Commands that show a file's content.
 const READERS = ['cat', 'head', 'tail', 'sed', 'less', 'more', 'awk', 'nl', 'bat'];
 // Quoted text, redirections, command separators and words. Not a shell.

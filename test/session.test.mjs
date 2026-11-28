@@ -208,6 +208,7 @@ test('connection errors, the proxy failing to reach Ollama included, are breakdo
     'fetch failed',
     'Connection error.: getaddrinfo ENOTFOUND localhost',
     'Connection error.',
+    'Connection error.: connect ECONNREFUSED 127.0.0.1:11434',
     '502: {"message":"El banco no pudo conectar con Ollama"}',
   ]) {
     assert.throws(() => endState(failed(message), settled, WINDOW), breakdown(false), message);
@@ -217,6 +218,19 @@ test('connection errors, the proxy failing to reach Ollama included, are breakdo
 test('a 429 of the proxy, caused by the model, and other errors are results of the model', () => {
   for (const message of ['429: {"message":"Demasiadas peticiones de chat a la vez"}', 'terminated', undefined, 7]) {
     assert.equal(endState(failed(message), settled, WINDOW), 'error_modelo', String(message));
+  }
+});
+
+test('transport words quoted from what the model wrote are a result of the model', () => {
+  for (const quoted of [
+    'connect ECONNREFUSED 127.0.0.1:11434',
+    'fetch failed',
+    'getaddrinfo ENOTFOUND localhost',
+    'Connection error.',
+    '502: {"message":"El banco no pudo conectar con Ollama"}',
+  ]) {
+    const message = `500: ${JSON.stringify({ message: `error parsing tool call: raw='${quoted}', err=invalid character` })}`;
+    assert.equal(endState(failed(message), settled, WINDOW), 'error_modelo', message);
   }
 });
 
