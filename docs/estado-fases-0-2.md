@@ -25,7 +25,7 @@ Experimentos definidos:
 
 | Comprobación | Resultado | Con qué |
 |---|---|---|
-| Pruebas automáticas | 427 pasan, 0 fallan, 1 omitida (la calibración) | `npm test`, commit `5ee4cd1` |
+| Pruebas automáticas | 427 pasan, 0 fallan, 1 omitida (la calibración) | `npm test`, commit `9fca01d` |
 | Calibración del calificador | 704 de 704 soluciones publicadas | Ver [calibracion-rhino.md](calibracion-rhino.md) |
 | Fase 0 con el modelo real (A: `pi` en el sandbox; C: abortar detiene la GPU) | 14 de 14 | `qwen3.8-pi-adapted:q8_0`, `pi` 1.6.1, Ollama 0.40.19, commit `a78a4a1`. Ver [fase0.md](fase0.md) |
 | Ensayos de punta a punta con modelo falso | Pausa, reanudación, límite de tiempo, doble `Ctrl-C`, rechazo de un segundo `run` y de otro modelo cargado | `pi` 1.7.0 real |
@@ -89,6 +89,7 @@ Se tomaron sin consultar, para no detener el trabajo. Cada una dice qué cuesta 
 | R43 | La huella identifica al banco por `src/`, `bin/` y el lockfile, no por el commit | Un cambio en `scripts/` o `experiments/` no recogido en el manifiesto pasaría |
 | R44 | El informe genera además una carpeta publicable sin datos privados | Algo más de lo que pedía el plan |
 | R45 | El orden de los brazos alterna por tarea y repetición | Se aparta de la redacción del plan |
+| R47 | La última corrección (un mensaje de caída que faltaba) tiene prueba pero no otra revisión | Un defecto en esa línea no se habría visto |
 
 ## Residuos conocidos y aplazados
 
@@ -102,4 +103,5 @@ Los que afectan a cómo se leen los resultados están además en «Límites cono
 - **Métricas:** turnos y tiempo de modelo incluyen reintentos; `skills_read` es aproximado; lo cargado se juzga al final de la corrida.
 - **Comprobaciones previas:** una carpeta enlazada dentro de una skill se identifica solo por el enlace; no se incluyen dependencias instaladas fuera del paquete; el manifiesto lista cuatro herramientas para `superpowers` aunque no se limita; los ajustes se releen en cada corrida sin volver a compararlos.
 - **Ejecución:** sin tope total al tiempo de calificación; no se conserva nada de los intentos fallidos; una caída del banco puede dejar procesos; un Ollama colgado queda como `sin_tiempo`; un modelo cargado y descargado dentro de una corrida no se ve; si Ollama no responde justo al terminar, esa corrida se repite; escrituras no del todo a prueba de disco lleno o corte de luz.
+- **Caídas del motor:** algún texto reconocido (`Compute error.`) quizá no llegue nunca en esa forma; un modelo escrito sin etiqueta en el experimento se confundiría con «otro modelo».
 - **Informe:** la mediana de bytes compara conjuntos de problemas distintos (va rotulada); los nombres de herramientas de la sesión llegan al resumen sin filtrar; el CSV local de un ensayo no lleva marca.

@@ -25,7 +25,7 @@ Defined experiments:
 
 | Check | Result | With |
 |---|---|---|
-| Automated tests | 427 pass, 0 fail, 1 skipped (the calibration) | `npm test`, commit `5ee4cd1` |
+| Automated tests | 427 pass, 0 fail, 1 skipped (the calibration) | `npm test`, commit `9fca01d` |
 | Grader calibration | 704 of 704 published solutions | See [calibracion-rhino.en.md](calibracion-rhino.en.md) |
 | Phase 0 with the real model (A: `pi` in the sandbox; C: abort stops the GPU) | 14 of 14 | `qwen3.8-pi-adapted:q8_0`, `pi` 1.6.1, Ollama 0.40.19, commit `a78a4a1`. See [fase0.md](fase0.md) (Spanish) |
 | End-to-end rehearsals with a fake model | Pause, resume, time limit, double `Ctrl-C`, refusal of a second `run` and of another loaded model | Real `pi` 1.7.0 |
@@ -89,6 +89,7 @@ Taken without asking, so work would not stall. Each states what it costs if wron
 | R43 | The fingerprint identifies the benchmark by `src/`, `bin/` and the lockfile, not by commit | A change in `scripts/` or `experiments/` not captured by the manifest would pass |
 | R44 | The report also produces a publishable folder with no private data | Slightly more than the plan asked |
 | R45 | Arm order alternates by task and repetition | Departs from the plan's wording |
+| R47 | The last fix (a missing crash message) has a test but no further review | A defect in that line would not have been seen |
 
 ## Known and deferred residuals
 
@@ -102,4 +103,5 @@ Those that affect how results are read are also under "Known limitations" in the
 - **Metrics:** turns and model time include retries; `skills_read` is approximate; what got loaded is judged at the end of the run.
 - **Preflight:** a linked folder inside a skill is identified only by the link; dependencies installed outside the package are not included; the manifest lists four tools for `superpowers` although they are not restricted; settings are re-read on every run without being compared again.
 - **Execution:** no overall cap on grading time; nothing is kept from failed attempts; a benchmark crash can leave processes; a hung Ollama is recorded as `sin_tiempo`; a model loaded and unloaded within one run goes unseen; if Ollama does not answer right at the end, that run is repeated; writes are not fully proof against a full disk or a power cut.
+- **Engine crashes:** some recognised text (`Compute error.`) may never arrive in that form; a model written without a tag in the experiment would be mistaken for "another model".
 - **Report:** the byte median compares different sets of problems (labelled as such); tool names from the session reach the summary unfiltered; the local CSV of a rehearsal carries no mark.
