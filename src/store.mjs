@@ -113,6 +113,11 @@ function readJson(path) {
 function openManifest(dir, name, manifest, print) {
   const path = join(dir, 'manifest.json');
   if (!existsSync(path)) {
+    // Nothing would say what the saved runs were made with.
+    if (scan(join(dir, 'runs')).done.length) {
+      throw new BenchBreakdown(`Falta ${path} y ya hay corridas guardadas en runs/: no se adoptan con un manifiesto nuevo. `
+        + 'Restáuralo, o dale otro nombre al experimento', { fatal: true });
+    }
     replaceDurable(path, `${JSON.stringify({ fingerprint: print, manifest }, null, 2)}\n`);
     return;
   }

@@ -13,6 +13,10 @@ const WINDOW_MARGIN = 64;
 // come after `Connection error.:`. The last form is the 502 of the bench proxy
 // when it cannot reach Ollama, as pi writes it: pi itself did connect.
 const CONNECTION_ERROR = /^(?:fetch failed|Connection error\.(?::|$))|^502: \{"message":"El banco no pudo conectar con Ollama"\}$/;
+// Ollama's own words when the process that runs the model dies or runs out of
+// memory, anchored for the same reason: bare inside a stream already begun
+// (quoted if Ollama sends a string), after the status in an HTTP 5xx.
+const RUNNER_CRASH = /^(?:5\d\d: \{"message":"|"?)(?:model runner has unexpectedly stopped|llama-server process (?:has terminated|no longer running)|error reading llama-server (?:chat )?response: (?:unexpected EOF|read tcp )|Compute error\.)/;
 // Commands that show a file's content.
 const READERS = ['cat', 'head', 'tail', 'sed', 'less', 'more', 'awk', 'nl', 'bat'];
 // Quoted text, redirections, command separators and words. Not a shell.
@@ -211,6 +215,7 @@ export function endState(entries, drive, contextWindow) {
   if (last.stopReason === 'error') {
     const text = typeof last.errorMessage === 'string' ? last.errorMessage : '';
     if (CONNECTION_ERROR.test(text)) throw new BenchBreakdown(`pi no pudo hablar con Ollama: ${text.slice(0, 500)}`);
+    if (RUNNER_CRASH.test(text)) throw new BenchBreakdown(`El proceso del modelo falló en Ollama: ${text.slice(0, 500)}`);
     return 'error_modelo';
   }
   return 'terminó';

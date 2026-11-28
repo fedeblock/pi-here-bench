@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { BenchBreakdown } from '../src/errors.mjs';
-import { loadedModels, ollamaVersion, showModel, warm } from '../src/ollama.mjs';
+import { loadedModels, ollamaVersion, otherModels, otherModelsMessage, showModel, warm } from '../src/ollama.mjs';
 import { startFakeOllama } from './fake-ollama.mjs';
 
 const MODEL = 'qwen-test:q8_0';
@@ -64,9 +64,17 @@ test('loadedModels lists name, digest and effective context of /api/ps', async (
 
 test('warm loads the model without a prompt and returns its context and digest', async () => {
   const server = await fake({ contextLength: 32768 });
-  assert.deepEqual(await warm(MODEL, { baseUrl: server.url }), { contextLength: 32768, digest: server.digest });
+  assert.deepEqual(await warm(MODEL, { baseUrl: server.url }), { contextLength: 32768, digest: server.digest, others: [] });
   const generate = server.requests.find((entry) => entry.url === '/api/generate');
   assert.deepEqual(generate, { method: 'POST', url: '/api/generate', body: { model: MODEL } });
+});
+
+test('any other loaded model is named, with how to stop it', async () => {
+  const server = await fake();
+  await warm('otro:latest', { baseUrl: server.url });
+  assert.deepEqual(await otherModels(MODEL, { baseUrl: server.url }), ['otro:latest']);
+  assert.deepEqual((await warm(MODEL, { baseUrl: server.url })).others, ['otro:latest']);
+  assert.match(otherModelsMessage(['otro:latest', 'b:q4']), /`ollama stop otro:latest`.*`ollama stop b:q4`/);
 });
 
 test('warm fails when the model does not show up as loaded', async () => {

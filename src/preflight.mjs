@@ -200,7 +200,7 @@ export function piVersion(home = homedir()) {
 // secret. Only settings that change results or speed, with simple values.
 const SERVER_FLAGS = new Set([
   '--ctx-size', '-c', '--batch-size', '-b', '--ubatch-size', '-ub', '--parallel', '-np', '--flash-attn', '-fa',
-  '--context-shift', '--no-context-shift', '--cache-type-k', '-ctk', '--cache-type-v', '-ctv',
+  '--context-shift', '--no-context-shift', '--keep', '--cache-type-k', '-ctk', '--cache-type-v', '-ctv',
   '--n-gpu-layers', '--gpu-layers', '-ngl', '--threads', '-t', '--threads-batch', '-tb',
   '--mmap', '--no-mmap', '--mlock', '--rope-scaling', '--rope-scale', '--rope-freq-base', '--rope-freq-scale',
   '--yarn-orig-ctx', '--yarn-ext-factor', '--yarn-attn-factor', '--yarn-beta-slow', '--yarn-beta-fast',
@@ -442,8 +442,14 @@ export async function preflight(experiment, {
 
   const version = await must('Ollama no está disponible', () => ollama.ollamaVersion({ baseUrl }));
   const shown = await must(`El modelo \`${name}\` no está disponible en Ollama`, () => ollama.showModel(name, { baseUrl }));
+  const alone = (others = []) => {
+    if (others.length) throw fatal(ollamaApi.otherModelsMessage(others));
+  };
+  alone(await must('Ollama no está disponible', () => ollama.otherModels(name, { baseUrl })));
   if (!rehearsal) await checkGpu(run, sleep);
   const warmed = await must(`No se pudo cargar \`${name}\``, () => ollama.warm(name, { baseUrl }));
+  // Again: one loaded meanwhile would have its runner's settings recorded below.
+  alone(warmed.others);
   if (!warmed.digest) throw fatal(`Ollama no informa el digest de \`${name}\``);
   if (shown.digest && shown.digest !== warmed.digest) {
     throw fatal(`El digest de \`${name}\` cambió al cargarlo: algo está modificando el modelo`);

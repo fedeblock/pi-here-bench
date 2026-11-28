@@ -12,6 +12,7 @@ import { gradeSnapshots } from './codegolf/grade.mjs';
 import { driveRun } from './driver.mjs';
 import { BenchBreakdown, Interrupted } from './errors.mjs';
 import { plan } from './matrix.mjs';
+import { otherModelsMessage } from './ollama.mjs';
 import { prepareRun } from './runenv.mjs';
 import { checkLoaded, endState, metrics, readSession } from './session.mjs';
 
@@ -45,7 +46,8 @@ function abortable(promise, signal) {
  * `detenido` (with `reason`).
  *
  * deps: `arms`, `store` (openStore), `conduct(run, {signal, attempt})` →
- * `{result, filesDir, dispose}`, `warm()` → `{digest, contextLength}`,
+ * `{result, filesDir, dispose}`, `warm()` → `{digest, contextLength, others?}`,
+ * `otherModels()` → names of other loaded models (asked after each run),
  * `expected` `{digest, contextWindow, pi?, ollama?}`, `versions()` →
  * `{pi, ollama}` (checked before each run when given), `ready()` → whether
  * Ollama answers, `pauseFile` (honoured if already there: the caller removes
@@ -55,6 +57,7 @@ function abortable(promise, signal) {
 export async function runExperiment(experiment, {
   arms, store, conduct, warm, expected, pauseFile, versions = null, ready = async () => true,
   signals = process, now = Date.now, heartbeat = everySecond, sleep = null, log = console.log,
+  otherModels = async () => [],
 }) {
   const runs = plan(experiment, arms);
   const total = runs.length;
@@ -99,6 +102,9 @@ export async function runExperiment(experiment, {
       waited += wait;
     }
   };
+  const alone = (others = []) => {
+    if (others.length) throw new BenchBreakdown(otherModelsMessage(others), { fatal: true });
+  };
   const interrupted = () => ({ status: 'pausado', done: done(), total, interrupted: true });
   const stopped = (reason) => {
     log(`Experimento detenido: ${reason}`);
@@ -120,6 +126,7 @@ export async function runExperiment(experiment, {
           if (warmed.contextLength !== expected.contextWindow) {
             throw new BenchBreakdown(`El contexto efectivo cambió: ${warmed.contextLength}, el experimento usa ${expected.contextWindow}`, { fatal: true });
           }
+          alone(warmed.others);
           if (versions) {
             const found = await abortable(versions(), hard.signal);
             for (const [what, name] of [['pi', 'pi'], ['ollama', 'Ollama']]) {
@@ -155,6 +162,8 @@ export async function runExperiment(experiment, {
 
           // An abort that came while the run ended: it is still not a result.
           if (hard.signal.aborted) throw new Interrupted('Corrida interrumpida');
+          // One loaded during the run falsified its times: it is not saved.
+          alone(await abortable(otherModels(), hard.signal));
           const { result } = output;
           store.save({
             key: run.key, suite: run.suite, task: run.task, rep: run.rep, arm: run.arm.id,

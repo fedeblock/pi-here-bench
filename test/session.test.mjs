@@ -215,6 +215,29 @@ test('connection errors, the proxy failing to reach Ollama included, are breakdo
   }
 });
 
+// Ollama's own texts when the process that runs the model dies or runs out of memory.
+const CRASHES = [
+  'model runner has unexpectedly stopped, this may be due to resource limitations or an internal error, check ollama server logs for details',
+  'llama-server process has terminated: signal: killed',
+  'llama-server process no longer running: -1 ',
+  'error reading llama-server chat response: unexpected EOF',
+  'error reading llama-server response: read tcp 127.0.0.1:5->127.0.0.1:6: read: connection reset by peer',
+  'Compute error.',
+];
+// As pi writes them: an HTTP 5xx, and an error inside a stream already begun.
+const asPi = (text) => [
+  `500: ${JSON.stringify({ message: text, type: 'api_error', param: null, code: null })}`,
+  `503: ${JSON.stringify({ message: text })}`,
+  text,
+  JSON.stringify(text),
+];
+
+test('a crash of the model runner is a breakdown, not a result of the model', () => {
+  for (const message of CRASHES.flatMap(asPi)) {
+    assert.throws(() => endState(failed(message), settled, WINDOW), breakdown(false), message);
+  }
+});
+
 test('a 429 of the proxy, caused by the model, and other errors are results of the model', () => {
   for (const message of ['429: {"message":"Demasiadas peticiones de chat a la vez"}', 'terminated', undefined, 7]) {
     assert.equal(endState(failed(message), settled, WINDOW), 'error_modelo', String(message));
@@ -228,6 +251,8 @@ test('transport words quoted from what the model wrote are a result of the model
     'getaddrinfo ENOTFOUND localhost',
     'Connection error.',
     '502: {"message":"El banco no pudo conectar con Ollama"}',
+    ...CRASHES,
+    ...CRASHES.flatMap(asPi),
   ]) {
     const message = `500: ${JSON.stringify({ message: `error parsing tool call: raw='${quoted}', err=invalid character` })}`;
     assert.equal(endState(failed(message), settled, WINDOW), 'error_modelo', message);

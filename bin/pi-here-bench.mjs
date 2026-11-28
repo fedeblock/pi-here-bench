@@ -9,7 +9,7 @@ import { importCodegolf } from '../src/codegolf/import.mjs';
 import { parseExperiment } from '../src/experiment.mjs';
 import { plan, safeSegment } from '../src/matrix.mjs';
 import { acquireLock } from '../src/lock.mjs';
-import { DEFAULT_BASE_URL, ollamaVersion, warm } from '../src/ollama.mjs';
+import { DEFAULT_BASE_URL, ollamaVersion, otherModels, warm } from '../src/ollama.mjs';
 import { piVersion, preflight } from '../src/preflight.mjs';
 import { startProxy } from '../src/proxy.mjs';
 import { publishReport, readResults, summaryMarkdown, toCsv } from '../src/report.mjs';
@@ -136,6 +136,7 @@ async function runLocked(experiment, { results, rehearsal, baseUrl }) {
       arms,
       store,
       warm: () => warm(name, { baseUrl }),
+      otherModels: () => otherModels(name, { baseUrl }),
       expected: { digest: manifest.model.digest, contextWindow, pi: manifest.pi.version, ollama: manifest.ollama.version },
       versions: async () => ({ pi: piVersion(), ollama: await ollamaVersion({ baseUrl }) }),
       ready: () => ollamaVersion({ baseUrl }).then(() => true, () => false),

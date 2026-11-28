@@ -245,6 +245,26 @@ test('the model is warmed before each run; another digest or context stops the e
   }
 });
 
+test('another model loaded between runs, or during one, stops the experiment and that run is not saved', async (t) => {
+  const b = box(t);
+  let warms = 0;
+  const between = await runExperiment(EXPERIMENT, b.deps({
+    warm: async () => ({ digest: DIGEST, contextLength: 4096, others: ++warms === 1 ? [] : ['otro:latest'] }),
+  }));
+  assert.equal(between.status, 'detenido');
+  assert.match(between.reason, /`ollama stop otro:latest`/);
+  assert.equal(b.calls.length, 1);
+  assert.equal(between.done, 1);
+
+  // Seen when the run ends: its times are not those of the model alone.
+  const c = box(t);
+  const during = await runExperiment(EXPERIMENT, c.deps({ otherModels: async () => (c.calls.length ? ['otro:latest'] : []) }));
+  assert.equal(during.status, 'detenido');
+  assert.match(during.reason, /`ollama stop otro:latest`/);
+  assert.equal(c.calls.length, 1);
+  assert.equal(during.done, 0);
+});
+
 // ---- the conductor, with the fake pi and the real grader ----
 
 test('the conductor copies what the run left before destroying it, grades the copies and reads the session', async (t) => {

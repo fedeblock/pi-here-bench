@@ -54,6 +54,17 @@ test('a run is never saved twice', (t) => {
   assert.throws(() => b.open().save(record(), b.files), BenchBreakdown);
 });
 
+test('saved runs without their manifest are not adopted by a new one', (t) => {
+  const b = box(t);
+  b.open().save(record(), b.files);
+  const manifest = join(b.dir, 'manifest.json');
+  rmSync(manifest);
+  mkdirSync(join(b.dir, 'runs', 'codegolf-js', '02', 'r2', 'bare.partial'), { recursive: true });
+  assert.throws(() => b.open(), (error) => error instanceof BenchBreakdown && error.fatal && /manifest\.json/.test(error.message));
+  assert.ok(!existsSync(manifest));
+  assert.deepEqual(readdirSync(join(b.dir, 'runs', 'codegolf-js', '02')).sort(), ['r1', 'r2'], 'no se borra nada');
+});
+
 test('a resume with another manifest is refused, naming the fields', (t) => {
   const b = box(t);
   b.open().save(record(), b.files);

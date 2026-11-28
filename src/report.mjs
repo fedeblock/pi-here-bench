@@ -185,7 +185,7 @@ function summaryLines(manifest, records) {
     ['Cortadas por el límite de tiempo', (arm) => byArm[arm].timedOut],
     ['Mediana hasta pasar (s)', (arm) => number(byArm[arm].medianFirstPassSec)],
     ['Mediana de tokens de salida', (arm) => `${number(byArm[arm].medianTokensOut)} (${withTokens(own(arm)).length} de ${byArm[arm].n})`],
-    ['Mediana de bytes', (arm) => number(byArm[arm].medianBestBytes)],
+    ['Mediana de bytes (tareas que pasó cada brazo)', (arm) => number(byArm[arm].medianBestBytes)],
     ['Puntaje medio', (arm) => number(byArm[arm].meanScore, 3)],
     ['Diálogos', (arm) => byArm[arm].dialogs],
     ['Respuestas automáticas', (arm) => byArm[arm].nudges],
@@ -206,7 +206,9 @@ function summaryLines(manifest, records) {
     `- Mediana hasta pasar: las corridas que no pasan cuentan como el límite (${experiment.timeLimitSec} s). `
       + 'Si solo pasa el archivo final, cuenta la duración entera de la corrida.',
     '- Puntaje: (mejor tamaño publicado / bytes)², y 0 para las que no pasan. Es aproximado respecto de la tabla pública: '
-      + 'el envoltorio del juez original no está publicado. Mediana de bytes: solo las que pasan.',
+      + 'el envoltorio del juez original no está publicado.',
+    '- Mediana de bytes: solo las corridas que pasan, así que cada brazo la calcula sobre las tareas que él pasó; '
+      + 'los brazos no se pueden comparar en ella salvo que hayan pasado las mismas.',
     `- Mediana de tokens de salida: sin las corridas \`${TIMED_OUT}\` ni \`error_modelo\` (entre paréntesis, cuántas cuentan), `
       + 'que registran 0 tokens para la respuesta que falló, y no se mezclan.');
   return lines;

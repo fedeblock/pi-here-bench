@@ -58,13 +58,26 @@ export async function loadedModels({ baseUrl } = {}) {
   return models.filter(isObject).map(({ name, digest, context_length }) => ({ name, digest, context_length }));
 }
 
-/** Loads `name` with an empty `/api/generate` and reads its effective context from `/api/ps`. */
+const namesBut = (models, name) => models.map((model) => model.name).filter((other) => other !== name);
+
+/** The names of the loaded models other than `name`. */
+export const otherModels = async (name, { baseUrl } = {}) => namesBut(await loadedModels({ baseUrl }), name);
+
+// Another model takes memory and GPU, and its runner's settings would be read as ours.
+export const otherModelsMessage = (names) => `Ollama tiene cargado otro modelo además del del experimento, y falsearía `
+  + `las medidas: detenlo con ${names.map((name) => `\`ollama stop ${name}\``).join(' y ')}`;
+
+/**
+ * Loads `name` with an empty `/api/generate` and reads from `/api/ps` its
+ * effective context and the `others` loaded with it.
+ */
 export async function warm(name, { baseUrl } = {}) {
   await call('api/generate', { baseUrl, body: { model: name }, timeoutMs: WARM_TIMEOUT_MS });
-  const entry = (await loadedModels({ baseUrl })).find((model) => model.name === name);
+  const models = await loadedModels({ baseUrl });
+  const entry = models.find((model) => model.name === name);
   if (!entry) throw new BenchBreakdown(`Ollama no muestra \`${name}\` cargado tras precargarlo`);
   if (!Number.isInteger(entry.context_length) || entry.context_length <= 0) {
     throw new BenchBreakdown(`Ollama no informa el contexto efectivo de \`${name}\``);
   }
-  return { contextLength: entry.context_length, digest: entry.digest };
+  return { contextLength: entry.context_length, digest: entry.digest, others: namesBut(models, name) };
 }

@@ -339,6 +339,8 @@ test('the published summary defines pasa, calls the score approximate and marks 
   assert.match(text, /«pasa»: alguna copia guardada pasó dentro del límite/);
   assert.match(text, /final_pass/);
   assert.match(text, /aproximado/);
+  assert.match(text, /\| Mediana de bytes \(tareas que pasó cada brazo\) \|/);
+  assert.match(text, /no se pueden comparar en ella salvo que hayan pasado las mismas/);
   assert.match(text, /Calificación lenta \(> 20 s\)/);
   const header = text.split('\n').find((line) => line.includes('Calificación lenta'));
   const cells = header.split('|').map((cellText) => cellText.trim());

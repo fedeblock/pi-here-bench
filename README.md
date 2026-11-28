@@ -71,6 +71,20 @@ El resumen usa solo los bloques (una tarea en una repetición) que ya tienen tod
 node bin/pi-here-bench.mjs report <nombre> --publish <carpeta nueva>
 ```
 
+Antes, revisa a mano dos cosas que el banco no puede decidir (`corridas.csv` es el de `report <nombre>`, sin `--publish`):
+
+1. El último mensaje de error de cada corrida `error_modelo` (columna `end` de `corridas.csv`). Si delata una avería del banco o de Ollama y no un fallo del modelo, borra la carpeta de esa corrida y ejecuta `run` otra vez.
+
+   ```
+   grep -o '"errorMessage":".\{0,200\}' results/<nombre>/runs/<suite>/<tarea>/r<rep>/<brazo>/session.jsonl | tail -n 1
+   ```
+
+2. Que ninguna solución que pasa contenga `System.exit` o `__PHB_`: podría falsificar las marcas del calificador. Esta orden lista las copias que los contienen. Mira en el `grading.json` de esa corrida si alguna de ellas pasó: ese acierto no vale. `--publish` lo incluye igual, así que di qué corrida es junto a lo que publiques, o no publiques todavía.
+
+   ```
+   grep -rlE 'System\.exit|__PHB_' results/<nombre>/runs/*/*/*/*/snapshots
+   ```
+
 La carpeta no debe existir o debe estar vacía. Escribe:
 
 - `resumen.md`: hechas/total, tabla por brazo, tabla por corrida y datos para reproducir.
@@ -84,6 +98,10 @@ Se niega con resultados de un ensayo, y si algún archivo fuera a contener una r
 Desde la primera corrida hasta la última:
 
 - No actualices `pi`, Ollama ni los plugins (extensiones y skills) de los presets.
+- `pi` y la aplicación de Ollama pueden actualizarse, y cualquier actualización detiene el experimento. No ejecutes `pi update` ni `ollama launch pi` (también puede actualizar `pi`) y no aceptes actualizaciones. En los ajustes de la aplicación de Ollama, desactiva «Auto-download updates».
+- No cambies de versión de Node (por ejemplo con `nvm`): forma parte de la huella del experimento.
+- `ollama launch pi` puede reescribir `~/.pi/agent/models.json` entre una sesión de trabajo y otra: no lo ejecutes hasta terminar.
+- En Ollama solo puede estar cargado el modelo del experimento. Si hay otro, el banco se niega a arrancar o se detiene; `ollama ps` los lista y `ollama stop <nombre>` lo descarga.
 - No cambies el modelo, sus parámetros, el contexto, los ajustes de `pi`, el archivo del experimento ni el código del banco (`src/`, `bin/`, dependencias).
 - No actualices macOS ni Java.
 
@@ -114,6 +132,6 @@ Corre contra un Ollama falso (`test/fake-ollama.mjs`). Los resultados van a `res
 - Un proceso desvinculado que borre su entorno y salga de la carpeta de la corrida no se encontraría.
 - Un trabajo en segundo plano que escriba la solución justo después de que el modelo termine podría puntuarse.
 - El calificador local limita cada ejecución a 150 s, no a los 20 s del juez. Su calibración está en [docs/calibracion-rhino.md](docs/calibracion-rhino.md).
-- Que otros no usen la GPU solo se comprueba al arrancar, no entre corridas.
+- Que otros no usen la GPU solo se comprueba al arrancar, no entre corridas. Otro modelo cargado en Ollama sí se busca antes y después de cada corrida, pero no se vería uno cargado y descargado durante ella.
 - Si el banco se cae o se mata con `kill -9`, pueden quedar procesos vivos: búscalos y ciérralos antes de seguir.
 - El orden de los brazos se desplaza según la posición de la tarea más la repetición: con dos brazos, tareas vecinas alternan el orden, y cada tarea lo alterna de una repetición a la siguiente.

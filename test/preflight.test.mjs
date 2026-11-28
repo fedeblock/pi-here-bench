@@ -22,7 +22,7 @@ const HOST = 'equipo-de-zutano.local';
 // The process table as `ps -axo pid=,ppid=,command=` shows it: the server and its model runner.
 const RUNNER_PS = (port) => '  500     1 /Applications/Ollama.app/Contents/Resources/ollama serve\n'
   + `  600   500 /Applications/Ollama.app/Contents/Resources/llama-server --model /Users/${'zutano'}/.ollama/models/blobs/sha256-abc `
-  + `--ctx-size 65536 --batch-size 512 --n-gpu-layers 999 --threads 8 --flash-attn --port ${port} --host 127.0.0.1 --mmproj /x/y.gguf --parallel 1\n`
+  + `--ctx-size 65536 --batch-size 512 --n-gpu-layers 999 --threads 8 --flash-attn --keep 4 --port ${port} --host 127.0.0.1 --mmproj /x/y.gguf --parallel 1\n`
   + '  700     1 /usr/bin/other --port 1\n';
 const SONGE_PAUSED = 'Service 0.1.0 is using a replaced install · fix: songe doctor\n'
   + 'now     Paused · Turn Learning on to continue\nnext    Turn learning on\n';
@@ -109,12 +109,13 @@ function box(t, { presets, experiment = {} } = {}) {
   mkdirSync(join(root, 'data', 'rhino'), { recursive: true });
   for (const version of Object.keys(RHINO)) copyFileSync(join(JARS, jarName(version)), join(root, 'data', 'rhino', jarName(version)));
 
-  const model = { version: '0.40.19', digest: DIGEST, parameters: 'top_p    1\nnum_ctx   65536\ntemperature   0.8', contextLength: 65536 };
+  const model = { others: [], version: '0.40.19', digest: DIGEST, parameters: 'top_p    1\nnum_ctx   65536\ntemperature   0.8', contextLength: 65536 };
   const calls = [];
   const ollama = {
     ollamaVersion: async () => { calls.push(['version']); return model.version; },
     showModel: async (name) => { calls.push(['show', name]); return { parameters: model.parameters, quantization: 'Q8_0' }; },
     warm: async (name) => { calls.push(['warm', name]); return { contextLength: model.contextLength, digest: model.digest }; },
+    otherModels: async () => model.others,
   };
   const parsed = parseExperiment({
     name: 'x', suites: [{ id: 'codegolf-js', tasks: ['02', '25'] }], reps: 1, timeLimitSec: 60,
@@ -282,6 +283,18 @@ test('a model that Ollama shows with another digest than the loaded one is refus
   const b = box(t);
   b.ollama.showModel = async () => ({ digest: 'd'.repeat(64), parameters: '', quantization: 'Q8_0' });
   await refuses(b.run(), /digest/);
+});
+
+test('another model loaded in Ollama is refused and named, before the model is loaded or right after', async (t) => {
+  const b = box(t);
+  b.model.others = ['otro:latest'];
+  await refuses(b.run(), /otro modelo/, /`ollama stop otro:latest`/);
+  assert.ok(!warmed(b));
+
+  // One that appears while ours loads: its runner flags would be merged into the manifest.
+  const late = box(t);
+  late.ollama.warm = async () => ({ contextLength: 65536, digest: DIGEST, others: ['tarde:q4'] });
+  await refuses(late.run(), /`ollama stop tarde:q4`/);
 });
 
 test('another pi session is refused and named', async (t) => {
@@ -467,7 +480,7 @@ test('the suite hash is recomputed: a changed task or test is refused, a publish
 test('the manifest records the model runner settings, without model, port, host or paths, and the Node version', async (t) => {
   const b = box(t);
   const { manifest } = await b.run();
-  assert.deepEqual(manifest.ollama.server, ['--batch-size 512', '--ctx-size 65536', '--flash-attn', '--n-gpu-layers 999', '--parallel 1', '--threads 8']);
+  assert.deepEqual(manifest.ollama.server, ['--batch-size 512', '--ctx-size 65536', '--flash-attn', '--keep 4', '--n-gpu-layers 999', '--parallel 1', '--threads 8']);
   assert.deepEqual(manifest.node, { version: process.version });
   assert.ok(!JSON.stringify(manifest).includes('/.ollama/'));
 });
