@@ -1,5 +1,7 @@
 # Estado de las fases 0–2
 
+**Español** · [English](estado-fases-0-2.en.md)
+
 Fecha: 2026-11-28. Rama: `fases-0-2`. Diseño: [spec](superpowers/specs/2026-11-27-pi-here-bench-design.md). Plan: [plan](superpowers/plans/2026-11-27-pi-here-bench-fases-0-2.md). Uso: [README](../README.md).
 
 ## En una frase

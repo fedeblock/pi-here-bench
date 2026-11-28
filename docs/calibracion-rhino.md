@@ -1,5 +1,7 @@
 # Calibración del calificador Rhino
 
+**Español** · [English](calibracion-rhino.en.md)
+
 Fecha: 2026-11-27. Máquina: M1 Ultra, macOS 26.6.2, Java 1.8.0_471 (el único instalado, sin `javac`).
 
 ## Resultado

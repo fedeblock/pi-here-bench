@@ -1,5 +1,7 @@
 # pi-here-bench
 
+**Español** · [English](README.en.md)
+
 Banco de pruebas que corre las mismas tareas de code golf (JavaScript) con `pi` y un modelo local de Ollama, cambiando una sola cosa entre brazos (el preset de `pi-here` o la respuesta automática). Los informes son descriptivos: no comparan los brazos ni eligen entre ellos.
 
 ## Requisitos
