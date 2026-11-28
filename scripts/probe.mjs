@@ -10,7 +10,6 @@
 // It LOADS THE MODEL (`warm`) in the Ollama at `--upstream` (by default the real
 // one): run it only with the GPU free. Everything it sees goes under
 // results/probe/<timestamp>/. Exit 0: no FAIL; 1: some FAIL; 130: interrupted.
-import { execFileSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -24,6 +23,7 @@ import { DEFAULT_BASE_URL, showModel, warm } from '../src/ollama.mjs';
 import { startProxy } from '../src/proxy.mjs';
 import { startRpc } from '../src/rpc.mjs';
 import { prepareRun } from '../src/runenv.mjs';
+import { runSystem as run, sweep } from '../src/sweep.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const EXPERIMENT = join(ROOT, 'experiments', 'superpowers-contra-bare.json');
@@ -41,8 +41,6 @@ const IDLE_WITHIN_MS = 10 * 1000;
 const DROP_WITHIN_MS = 10 * 1000;
 const BUSY_PERCENT = 20;
 const DIALOGS = ['select', 'confirm', 'input', 'editor'];
-// Commands run outside the sandbox get this environment, never the run's.
-const SYSTEM_ENV = { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'C' };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -100,34 +98,6 @@ function interruptible(promise) {
 const pause = (ms) => interruptible(sleep(ms));
 
 // ---- processes outside the sandbox ----
-
-// A Ctrl-C in the terminal reaches these helpers too: they ignore it (an
-// ignored signal survives exec), and one killed anyway is an error, never an
-// empty answer.
-function run(file, args) {
-  try {
-    return execFileSync('/bin/sh', ['-c', 'trap "" INT TERM; exec "$0" "$@"', file, ...args],
-      { env: SYSTEM_ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
-  } catch (error) {
-    if (error.signal || typeof error.stdout !== 'string') throw new Error(`${basename(file)} no terminó bien (${error.signal ?? error.message})`);
-    return error.stdout; // lsof exits 1 when part of it finds nothing
-  }
-}
-
-// Processes whose working folder is `dir` or inside it. pi's bash children
-// leave its process group, so this is how they are found.
-function processesIn(dir) {
-  const found = [];
-  let pid = null;
-  for (const line of run('/usr/sbin/lsof', ['-n', '-w', '-d', 'cwd', '-Fpn']).split('\n')) {
-    if (line.startsWith('p')) pid = Number(line.slice(1));
-    else if (line.startsWith('n') && pid !== process.pid) {
-      const path = line.slice(1);
-      if (path === dir || path.startsWith(`${dir}/`)) found.push(pid);
-    }
-  }
-  return [...new Set(found)];
-}
 
 function table() {
   const rows = new Map();
@@ -219,30 +189,12 @@ function teardown(pi) {
   pi.torn ??= (async () => {
     pi.rpc?.killGroup();
     if (pi.rpc) await Promise.race([pi.rpc.exited, sleep(5000)]);
-    let left = [];
-    const swept = new Set();
-    for (let attempt = 0; attempt < 10; attempt++) {
-      try {
-        left = processesIn(pi.runEnv.dir);
-      } catch (error) {
-        left = [`desconocido: ${error.message}`]; // never removed on an unknown sweep
-        await sleep(200);
-        continue;
-      }
-      if (!left.length) break;
-      for (const pid of left) {
-        swept.add(pid);
-        try {
-          process.kill(Number(pid), 'SIGKILL');
-        } catch { /* already gone */ }
-      }
-      await sleep(200);
-    }
+    const { killed: swept, left } = await sweep(pi.runEnv.dir);
     if (pi.rpc) {
       writeFileSync(join(pi.dir, 'stderr.txt'), pi.rpc.stderr);
       if (pi.rpc.noise.length) writeFileSync(join(pi.dir, 'stdout-noise.txt'), `${pi.rpc.noise.join('\n')}\n`);
     }
-    if (swept.size) say(`  ${pi.label}: muertos fuera del grupo de pi (trabajaban en la carpeta de la corrida): ${[...swept].join(', ')}`);
+    if (swept.length) say(`  ${pi.label}: muertos fuera del grupo de pi (trabajaban en la carpeta de la corrida): ${swept.join(', ')}`);
     pi.sessionFiles = copySessions(pi.runEnv.sessionDir, join(pi.dir, 'sessions'));
     if (left.length) {
       say(`  procesos que siguen en ${pi.runEnv.dir}: ${left.join(', ')}; la carpeta no se borra`);
