@@ -6,7 +6,7 @@ import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BenchBreakdown } from '../src/errors.mjs';
+import { BenchBreakdown, Interrupted } from '../src/errors.mjs';
 import { fetchJars, rhinoArgv } from '../src/rhino.mjs';
 import { allowedOperations, checkSystemProfiles, graderProfile } from '../src/sandbox.mjs';
 import { grade, gradeSnapshots, score } from '../src/codegolf/grade.mjs';
@@ -310,3 +310,30 @@ test('a failing file only is no_pasa', async () => {
 });
 
 test('no snapshot and no file is sin_archivo', async () => assert.equal((await gradeSnapshots([], null, task, opts)).deliverable, 'sin_archivo'));
+
+// The JVMs of the grader with this solution file among their open arguments.
+const graderJvms = () => spawnSync('/bin/ps', ['-axo', 'pid=,command='], { encoding: 'utf8' }).stdout
+  .split('\n').filter((line) => line.includes('harness.js') && line.includes('rhino')).map((line) => Number(line.trim().split(/\s+/)[0]));
+
+test('an abort stops the grading at once, leaving no JVM', async () => {
+  const before = new Set(graderJvms());
+  const controller = new AbortController();
+  const seen = new Set();
+  const watch = setInterval(() => {
+    for (const pid of graderJvms()) if (!before.has(pid)) seen.add(pid);
+    if (seen.size) controller.abort();
+  }, 100);
+  const started = Date.now();
+  try {
+    await assert.rejects(run('function g(){for(;;);}', { timeLimitMs: 60000, signal: controller.signal }), Interrupted);
+  } finally {
+    clearInterval(watch);
+  }
+  assert.ok(Date.now() - started < 15000, `tardó ${Date.now() - started} ms`);
+  assert.ok(seen.size > 0, 'no se vio la JVM');
+  const alive = [...seen].filter((pid) => { try { process.kill(pid, 0); return true; } catch { return false; } });
+  assert.deepEqual(alive, []);
+  const aborted = new AbortController();
+  aborted.abort();
+  await assert.rejects(run('function g(a,b){return a+b}', { signal: aborted.signal }), Interrupted);
+});

@@ -2,7 +2,7 @@
 // here reaches Ollama, starts pi or Songe, or writes under the real `~/.pi`.
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -370,4 +370,67 @@ test('the GPU samples are spread in time', async (t) => {
   const waits = [];
   await b.run({ sleep: async (ms) => waits.push(ms) });
   assert.deepEqual(waits, [1000, 1000, 1000, 1000]);
+});
+
+// ---- the bench's identity ----
+
+// A copy of the bench's code folders, to change one byte of it.
+function codeCopy(b) {
+  const code = join(b.base, 'code');
+  for (const name of ['src', 'bin']) cpSync(join(PROJECT, name), join(code, name), { recursive: true });
+  copyFileSync(join(PROJECT, 'package-lock.json'), join(code, 'package-lock.json'));
+  return code;
+}
+const gitSays = (commit, dirty) => ({
+  git: (args) => ({ status: 0, stdout: args.includes('rev-parse') ? `${commit}\n` : dirty ? ' M src/x.mjs\n' : '' }),
+});
+
+test('the bench is identified by the content of its code, not by its commit', async (t) => {
+  const b = box(t);
+  const codeRoot = codeCopy(b);
+  const first = await b.run({ codeRoot }, gitSays('c'.repeat(40), false));
+  const otherCommit = await b.run({ codeRoot }, gitSays('d'.repeat(40), true));
+  assert.equal(otherCommit.manifest.bench.commit, 'd'.repeat(40));
+  assert.equal(otherCommit.manifest.bench.dirty, true);
+  assert.equal(otherCommit.fingerprint, first.fingerprint);
+
+  for (const path of [join(codeRoot, 'src', 'driver.mjs'), join(codeRoot, 'bin', 'pi-here-bench.mjs'), join(codeRoot, 'package-lock.json')]) {
+    const before = (await b.run({ codeRoot })).fingerprint;
+    writeFileSync(path, `${readFileSync(path, 'utf8')} `);
+    assert.notEqual((await b.run({ codeRoot })).fingerprint, before, `la huella no cambió con ${basename(path)}`);
+  }
+  const before = (await b.run({ codeRoot })).fingerprint;
+  mkdirSync(join(codeRoot, 'docs'));
+  writeFileSync(join(codeRoot, 'docs', 'notes.md'), 'x');
+  writeFileSync(join(codeRoot, 'package.json'), '{}');
+  assert.equal((await b.run({ codeRoot })).fingerprint, before);
+});
+
+// ---- rehearsal ----
+
+test('a rehearsal skips the checks of other users of the machine and says so in the manifest', async (t) => {
+  const b = box(t);
+  songeInstalled(b);
+  const busy = {
+    pgrep: () => ({ status: 0, stdout: '123\n' }),
+    ioreg: () => assert.fail('no se mide la GPU en un ensayo'),
+    songe: () => assert.fail('no se consulta Songe en un ensayo'),
+  };
+  const real = await box(t).run();
+  const rehearsal = await b.run({ rehearsal: true, baseUrl: 'http://127.0.0.1:5' }, busy);
+  assert.deepEqual(rehearsal.manifest.rehearsal, {
+    upstream: 'Ollama falso en 127.0.0.1', skipped: ['otras sesiones de pi', 'Songe', 'GPU'],
+  });
+  assert.equal(real.manifest.rehearsal, undefined);
+  assert.notEqual(rehearsal.fingerprint, real.fingerprint);
+  // The port is not recorded: a resume runs against a new one.
+  assert.equal((await b.run({ rehearsal: true, baseUrl: 'http://127.0.0.1:6' }, busy)).fingerprint, rehearsal.fingerprint);
+});
+
+test('a rehearsal is refused against port 11434 or another machine', async (t) => {
+  const b = box(t);
+  for (const baseUrl of [undefined, 'http://127.0.0.1:11434', 'http://localhost:11434', 'http://192.168.1.2:5', 'http://example.com:5']) {
+    await refuses(b.run({ rehearsal: true, baseUrl }), /ensayo/);
+  }
+  assert.ok(!warmed(b));
 });

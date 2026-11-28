@@ -44,8 +44,20 @@ const sortKeys = (value) => {
   return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortKeys(value[key])]));
 };
 
-/** SHA-256 of the manifest as JSON with its keys sorted. */
-export const fingerprint = (manifest) => sha256(JSON.stringify(sortKeys(manifest)));
+// Recorded for information only: the bench is identified by the content of
+// its code (`bench.source`), so a commit of the same code, or of docs, does not
+// stop a resume.
+const INFORMATIONAL = ['commit', 'dirty'];
+
+/** The part of the manifest that decides whether results may be mixed. */
+export function identifying(manifest) {
+  if (!isObject(manifest?.bench)) return manifest;
+  const bench = Object.fromEntries(Object.entries(manifest.bench).filter(([key]) => !INFORMATIONAL.includes(key)));
+  return { ...manifest, bench };
+}
+
+/** SHA-256 of the identifying part of the manifest, as JSON with its keys sorted. */
+export const fingerprint = (manifest) => sha256(JSON.stringify(sortKeys(identifying(manifest))));
 
 const runCommand = (command, args) => spawnSync(command, args, { encoding: 'utf8', timeout: 30 * 1000 });
 
@@ -268,15 +280,35 @@ function armEntries(arms, home) {
   }));
 }
 
-function benchVersion(run) {
-  const git = (...args) => output(run, '/usr/bin/git', ['--no-optional-locks', '-C', CODE_ROOT, ...args], 'No se pudo leer el commit del banco').trim();
-  const code = ['src', 'bin', 'package.json', 'package-lock.json'];
+// What runs: the code and the exact dependencies. Not docs, scripts or experiments.
+const CODE = ['src', 'bin', 'package-lock.json'];
+
+function benchVersion(run, codeRoot) {
+  const git = (...args) => output(run, '/usr/bin/git', ['--no-optional-locks', '-C', codeRoot, ...args], 'No se pudo leer el commit del banco').trim();
   return {
+    // Information only (see `identifying`).
     commit: git('rev-parse', 'HEAD'),
-    dirty: git('status', '--porcelain', '--', ...code) !== '',
-    // Tells uncommitted changes apart.
-    source: hashTree(...code.map((name) => join(CODE_ROOT, name))),
+    dirty: git('status', '--porcelain', '--', ...CODE) !== '',
+    // Uncommitted changes included.
+    source: hashTree(...CODE.map((name) => join(codeRoot, name))),
   };
+}
+
+// A rehearsal runs real pi against a fake Ollama on this machine, never the
+// real one: the port of Ollama is refused, and so is any other machine.
+const REHEARSAL = { upstream: 'Ollama falso en 127.0.0.1', skipped: ['otras sesiones de pi', 'Songe', 'GPU'] };
+
+function rehearsalUpstream(baseUrl) {
+  let url;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    throw fatal(`Un ensayo necesita la URL de un Ollama falso, no ${JSON.stringify(baseUrl)}`);
+  }
+  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port || url.port === '11434') {
+    throw fatal(`Un ensayo solo corre contra un Ollama falso en http://127.0.0.1:<puerto>, nunca el 11434: ${url.origin}`);
+  }
+  return url.origin;
 }
 
 // ---- publishing ----
@@ -334,16 +366,19 @@ function publishable(manifest, { home, identity }) {
 export async function preflight(experiment, {
   root, env = process.env, home = homedir(), cwd = process.cwd(), baseUrl, runsRoot,
   run = runCommand, sleep = delay, ollama = ollamaApi, fetchJars = downloadJars,
-  identity = { user: userInfo().username, host: hostname() },
+  identity = { user: userInfo().username, host: hostname() }, codeRoot = CODE_ROOT, rehearsal = false,
 } = {}) {
+  if (rehearsal) rehearsalUpstream(baseUrl);
   const jarDir = join(root, 'data', 'rhino');
   const model = experiment.fixed.model;
   const name = model.replace(/^ollama\//, '');
 
   const { suites, tasks } = loadSuites(experiment, root);
   const arms = await resolveArms(experiment, { env, home, cwd });
-  checkPiSessions(run);
-  checkSonge(run, { home, env });
+  if (!rehearsal) {
+    checkPiSessions(run);
+    checkSonge(run, { home, env });
+  }
   checkSandbox(run);
   const java = await checkJava(run, jarDir, fetchJars);
   const pi = piVersion(home);
@@ -351,14 +386,14 @@ export async function preflight(experiment, {
   const given = rehearse(arms, { task, home, jarDir, runsRoot });
   // Read before the model is loaded: a failure here must not cost the load.
   const described = {
-    bench: benchVersion(run),
+    bench: benchVersion(run, codeRoot),
     machine: machine(run),
     arms: armEntries(arms, home),
   };
 
   const version = await must('Ollama no está disponible', () => ollama.ollamaVersion({ baseUrl }));
   const shown = await must(`El modelo \`${name}\` no está disponible en Ollama`, () => ollama.showModel(name, { baseUrl }));
-  await checkGpu(run, sleep);
+  if (!rehearsal) await checkGpu(run, sleep);
   const warmed = await must(`No se pudo cargar \`${name}\``, () => ollama.warm(name, { baseUrl }));
   if (!warmed.digest) throw fatal(`Ollama no informa el digest de \`${name}\``);
   if (shown.digest && shown.digest !== warmed.digest) {
@@ -404,6 +439,8 @@ export async function preflight(experiment, {
     },
     arms: described.arms,
     machine: described.machine,
+    // Results of a rehearsal can never be taken for, or mixed with, real ones.
+    ...(rehearsal ? { rehearsal: REHEARSAL } : {}),
   }, { home, identity });
 
   return { arms, tasks, contextWindow: warmed.contextLength, manifest, fingerprint: fingerprint(manifest) };

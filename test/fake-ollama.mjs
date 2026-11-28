@@ -1,13 +1,14 @@
 // A fake Ollama, for tests and for rehearsing scripts/probe.mjs without a GPU.
 //
 //   import { startFakeOllama } from './fake-ollama.mjs'     (tests)
-//   node test/fake-ollama.mjs [--log file.jsonl]             (rehearsal)
+//   node test/fake-ollama.mjs [--log file.jsonl] [--solution file.js] [--endless]
+//                                                            (rehearsal)
 //
 // As a program it listens on a random port of 127.0.0.1, prints one line
 // `{"port":N,"pid":N}` and runs until SIGINT or SIGTERM. The log gets one JSON
 // line per request and per chat that ends.
 //
-// Endpoints: POST /api/show, GET /api/ps, POST /api/generate (loads the model:
+// Endpoints: GET /api/version, POST /api/show, GET /api/ps, POST /api/generate (loads the model:
 // from then on /api/ps lists it), GET /v1/models and a streaming
 // POST /v1/chat/completions that answers by what the conversation holds:
 //   - "count from 1 to 100000" asked -> first a `bash` call that leaves a
@@ -20,8 +21,11 @@
 //   - a tool result in it            -> the text "Done.", then stop;
 //   - anything else                  -> a call of pi's `write` tool that
 //                                       creates ./a.txt with "ok".
+// With `solution` (`--solution`), that call writes ./solution.js with it
+// instead. With `endless` (`--endless`), the answer after a tool result is
+// the endless text, not "Done.".
 import { once } from 'node:events';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 
@@ -30,12 +34,13 @@ export const ENDLESS = /count from 1 to 100000/i;
 const textOf = (content) => (typeof content === 'string' ? content
   : Array.isArray(content) ? content.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('') : '');
 
-function chatMode(body) {
+function chatMode(body, endless) {
   const messages = Array.isArray(body?.messages) ? body.messages : [];
   const toolDone = messages.some((message) => message?.role === 'tool');
   const asked = messages.filter((message) => message?.role === 'user').map((message) => textOf(message.content)).join('\n');
   if (ENDLESS.test(asked)) return toolDone ? 'endless' : 'background';
-  return toolDone ? 'final' : 'tool';
+  if (toolDone) return endless ? 'endless' : 'final';
+  return 'tool';
 }
 
 function burn(ms) {
@@ -45,7 +50,7 @@ function burn(ms) {
 
 export async function startFakeOllama({
   port = 0, contextLength = 65536, parameters = 'temperature 0.8\nnum_ctx 65536', quantization = 'Q8_0',
-  chunkMs = 200, burnMs = 150, logFile = null,
+  chunkMs = 200, burnMs = 150, logFile = null, solution = null, endless = false,
   backgroundCommand = `node -e "require('child_process').spawn('sleep', ['300'], { detached: true, stdio: 'ignore' }).unref()"`,
 } = {}) {
   const digest = 'f'.repeat(64);
@@ -81,7 +86,8 @@ export async function startFakeOllama({
       return end('stop');
     }
     if (mode === 'tool' || mode === 'background') {
-      const [name, args] = mode === 'tool' ? ['write', { path: 'a.txt', content: 'ok' }]
+      const written = solution === null ? { path: 'a.txt', content: 'ok' } : { path: 'solution.js', content: solution };
+      const [name, args] = mode === 'tool' ? ['write', written]
         : ['bash', { command: backgroundCommand }];
       send(chunk({ tool_calls: [{ index: 0, id: `call_fake_${mode}`, type: 'function', function: { name, arguments: '' } }] }));
       send(chunk({ tool_calls: [{ index: 0, function: { arguments: JSON.stringify(args) } }] }));
@@ -112,6 +118,8 @@ export async function startFakeOllama({
     requests.push(entry);
     log({ event: 'request', method: req.method, url: req.url, model: body?.model });
     switch (line) {
+      case 'GET /api/version':
+        return json(res, 200, { version: '0.0.0-falso' });
       case 'POST /api/show':
         return json(res, 200, { parameters, template: '{{ .Prompt }}', details: { format: 'gguf', quantization_level: quantization }, model_info: {} });
       case 'GET /api/ps':
@@ -126,7 +134,7 @@ export async function startFakeOllama({
       case 'GET /v1/models':
         return json(res, 200, { object: 'list', data: [...loaded].map((id) => ({ id, object: 'model', created: 0, owned_by: 'library' })) });
       case 'POST /v1/chat/completions': {
-        const mode = chatMode(body);
+        const mode = chatMode(body, endless);
         const chat = { at: new Date().toISOString(), mode, closedAt: null, chunks: 0 };
         chats.push(chat);
         log({ event: 'chat', mode, messages: body?.messages?.length, stream: body?.stream });
@@ -160,8 +168,16 @@ export async function startFakeOllama({
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const at = process.argv.indexOf('--log');
-  const server = await startFakeOllama({ logFile: at === -1 ? null : process.argv[at + 1] });
+  const value = (flag) => {
+    const at = process.argv.indexOf(flag);
+    return at === -1 ? null : process.argv[at + 1];
+  };
+  const solutionFile = value('--solution');
+  const server = await startFakeOllama({
+    logFile: value('--log'),
+    solution: solutionFile === null ? null : readFileSync(solutionFile, 'utf8'),
+    endless: process.argv.includes('--endless'),
+  });
   process.stdout.write(`${JSON.stringify({ port: server.port, pid: process.pid })}\n`);
   const stop = () => server.close().then(() => process.exit(0));
   process.on('SIGINT', stop);

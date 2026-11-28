@@ -28,3 +28,13 @@ export class ArmError extends Error {
     this.name = 'ArmError';
   }
 }
+
+// Results of another manifest: they must not be mixed. `fields` are the paths
+// that differ.
+export class ManifestMismatch extends Error {
+  constructor(message, fields) {
+    super(message);
+    this.name = 'ManifestMismatch';
+    this.fields = fields;
+  }
+}

@@ -1,15 +1,32 @@
 #!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { importCodegolf } from '../src/codegolf/import.mjs';
+import { parseExperiment } from '../src/experiment.mjs';
+import { plan, safeSegment } from '../src/matrix.mjs';
+import { DEFAULT_BASE_URL, warm } from '../src/ollama.mjs';
+import { preflight } from '../src/preflight.mjs';
+import { startProxy } from '../src/proxy.mjs';
+import { makeConductor, runExperiment } from '../src/runner.mjs';
+import { openStore } from '../src/store.mjs';
 
-const USAGE = 'Uso: pi-here-bench import codegolf';
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const USAGE = `Uso: pi-here-bench import codegolf
+     pi-here-bench run <experimento.json> [--results <carpeta>]
+     pi-here-bench pause <nombre> [--results <carpeta>]
 
-async function main(args) {
-  if (args.join(' ') !== 'import codegolf') {
-    console.error(USAGE);
-    return 2;
-  }
-  const dest = fileURLToPath(new URL('../data/suites/codegolf-js', import.meta.url));
+Ensayo con un Ollama falso (nunca el real; omite las comprobaciones de GPU,
+Songe y otras sesiones de pi, y lo deja escrito en el manifiesto):
+  pi-here-bench run <experimento.json> --rehearsal-upstream http://127.0.0.1:<puerto> [--results <carpeta>]`;
+
+const defaultResults = (rehearsal) => join(ROOT, 'results', ...(rehearsal ? ['rehearsals'] : []));
+
+async function importCommand() {
+  const dest = join(ROOT, 'data', 'suites', 'codegolf-js');
   try {
     const { hash, tasks } = await importCodegolf({ dest });
     console.log(`Importadas ${tasks} tareas en ${dest}\nHuella: ${hash}`);
@@ -18,6 +35,106 @@ async function main(args) {
     console.error(`Error al importar: ${error.message}`);
     return 1;
   }
+}
+
+function pauseCommand(name, results) {
+  safeSegment(name, 'El experimento');
+  const dir = join(results ?? defaultResults(false), name);
+  if (!existsSync(join(dir, 'manifest.json'))) {
+    console.error(`No hay resultados de \`${name}\` en ${dir}`);
+    return 1;
+  }
+  writeFileSync(join(dir, 'PAUSE'), `${new Date().toISOString()}\n`);
+  console.log(`Pedida la pausa de \`${name}\`: termina la corrida en curso y sale. Para seguir, vuelve a ejecutar \`run\`.`);
+  return 0;
+}
+
+// Keeps the Mac awake (not the display) while this process lives. In its own
+// group: the Ctrl-C of the terminal must not end it before the last run does.
+function keepAwake() {
+  const child = spawn('/usr/bin/caffeinate', ['-i', '-w', String(process.pid)], { detached: true, stdio: 'ignore' });
+  child.on('error', (error) => console.error(`Aviso: no se pudo arrancar caffeinate: ${error.message}`));
+  child.unref();
+  return () => {
+    try {
+      child.kill();
+    } catch { /* already gone */ }
+  };
+}
+
+async function runCommand(file, { results, rehearsalUpstream }) {
+  const rehearsal = rehearsalUpstream !== undefined;
+  const baseUrl = rehearsal ? rehearsalUpstream : DEFAULT_BASE_URL;
+  const experiment = parseExperiment(JSON.parse(readFileSync(resolve(file), 'utf8')));
+  // Names checked before anything is loaded.
+  plan(experiment, experiment.values.map((value) => ({ id: String(value) })));
+  if (rehearsal) console.log(`ENSAYO contra ${rehearsalUpstream}: sin comprobar GPU, Songe ni otras sesiones de pi. Sus resultados no valen.`);
+
+  // Ctrl-C during the preflight ends the process at once: nothing runs yet.
+  const { arms, tasks, contextWindow, manifest, fingerprint } = await preflight(experiment, { root: ROOT, baseUrl, rehearsal });
+  for (const arm of arms) for (const warning of arm.warnings) console.log(`Aviso (${arm.id}): ${warning}`);
+  const store = openStore(results ?? defaultResults(rehearsal), experiment.name, manifest, fingerprint);
+  const log = (line) => {
+    console.log(line);
+    try {
+      appendFileSync(join(store.dir, 'bench.log'), `${new Date().toISOString()} ${line}\n`);
+    } catch (error) {
+      console.error(`No se pudo escribir bench.log: ${error.message}`);
+    }
+  };
+  log(`${rehearsal ? 'ENSAYO' : 'Experimento'} \`${experiment.name}\` en ${store.dir}: ${store.done.size} corridas ya hechas`);
+
+  const name = experiment.fixed.model.replace(/^ollama\//, '');
+  const proxy = await startProxy({ model: name, upstream: baseUrl });
+  const awake = keepAwake();
+  try {
+    const outcome = await runExperiment(experiment, {
+      arms,
+      store,
+      warm: () => warm(name, { baseUrl }),
+      expected: { digest: manifest.model.digest, contextWindow },
+      pauseFile: join(store.dir, 'PAUSE'),
+      log,
+      conduct: makeConductor({
+        tasks, contextWindow, timeLimitMs: experiment.timeLimitSec * 1000, proxy, home: homedir(),
+        jarDir: join(ROOT, 'data', 'rhino'), log,
+      }),
+    });
+    log(`Estado: ${outcome.status}${outcome.interrupted ? ' (corrida interrumpida)' : ''}, ${outcome.done}/${outcome.total} hechas`);
+    if (outcome.status === 'detenido') return 1;
+    return outcome.interrupted ? 130 : 0;
+  } finally {
+    awake();
+    await proxy.close();
+  }
+}
+
+async function main(argv) {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: argv, allowPositionals: true,
+      options: { results: { type: 'string' }, 'rehearsal-upstream': { type: 'string' } },
+    });
+  } catch (error) {
+    console.error(`${error.message}\n\n${USAGE}`);
+    return 2;
+  }
+  const { positionals: [command, argument, ...rest], values } = parsed;
+  const results = values.results === undefined ? undefined : resolve(values.results);
+  const rehearsalUpstream = values['rehearsal-upstream'];
+  try {
+    if (command === 'import' && argument === 'codegolf' && !rest.length && results === undefined && rehearsalUpstream === undefined) {
+      return await importCommand();
+    }
+    if (command === 'run' && argument && !rest.length) return await runCommand(argument, { results, rehearsalUpstream });
+    if (command === 'pause' && argument && !rest.length && rehearsalUpstream === undefined) return pauseCommand(argument, results);
+  } catch (error) {
+    console.error(`Error: ${error.message}`);
+    return 1;
+  }
+  console.error(USAGE);
+  return 2;
 }
 
 process.exitCode = await main(process.argv.slice(2));

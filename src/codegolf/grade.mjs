@@ -3,7 +3,7 @@ import { createHash, randomInt } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BenchBreakdown } from '../errors.mjs';
+import { BenchBreakdown, Interrupted } from '../errors.mjs';
 import { RHINO, resolveJava, rhinoArgv, verifiedJar } from '../rhino.mjs';
 import { graderProfile } from '../sandbox.mjs';
 
@@ -37,9 +37,11 @@ function killGroup(child) {
   }
 }
 
-// One JVM run under sandbox-exec, in its own process group.
-function execute({ argv, javaPath, workDir, profilePath, timeLimitMs }) {
+// One JVM run under sandbox-exec, in its own process group. Its group is
+// killed on `signal`: nothing else would stop it if the bench leaves.
+function execute({ argv, javaPath, workDir, profilePath, timeLimitMs, signal }) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new Interrupted('Calificación interrumpida'));
     const started = Date.now();
     const child = spawn('sandbox-exec', ['-f', profilePath, javaPath, ...argv.slice(1)],
       { cwd: workDir, env: ENV, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -48,6 +50,8 @@ function execute({ argv, javaPath, workDir, profilePath, timeLimitMs }) {
     let timedOut = false;
     let overflow = false;
     const timer = setTimeout(() => { timedOut = true; killGroup(child); }, timeLimitMs);
+    const onAbort = () => killGroup(child);
+    signal?.addEventListener('abort', onAbort, { once: true });
     for (const name of ['stdout', 'stderr']) {
       child[name].on('data', (chunk) => {
         if (overflow) return;
@@ -62,15 +66,18 @@ function execute({ argv, javaPath, workDir, profilePath, timeLimitMs }) {
     }
     child.on('error', (error) => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
       reject(new BenchBreakdown(`No arranca sandbox-exec: ${error.message}`));
     });
-    child.on('close', (code, signal) => {
+    child.on('close', (code, by) => {
       clearTimeout(timer);
       killGroup(child);
+      signal?.removeEventListener('abort', onAbort);
+      if (signal?.aborted) return reject(new Interrupted('Calificación interrumpida'));
       resolve({
         stdout: Buffer.concat(chunks.stdout).toString('utf8'),
         stderr: Buffer.concat(chunks.stderr).toString('utf8'),
-        code, signal, timedOut, overflow, ms: Date.now() - started,
+        code, signal: by, timedOut, overflow, ms: Date.now() - started,
       });
     });
   });
@@ -131,7 +138,8 @@ function normalizedStderr({ err }, order) {
   return JSON.stringify([err.prelude, cases, err.ended, err.tail]);
 }
 
-export async function grade(solutionPath, task, { jarDir, timeLimitMs = DEFAULT_TIME_LIMIT_MS, javaPath = 'java' } = {}) {
+export async function grade(solutionPath, task, { jarDir, timeLimitMs = DEFAULT_TIME_LIMIT_MS, javaPath = 'java', signal } = {}) {
+  if (signal?.aborted) throw new Interrupted('Calificación interrumpida');
   const version = task.rhino;
   if (!Object.hasOwn(RHINO, version)) throw new BenchBreakdown(`Tarea ${task.id}: versión de Rhino desconocida ${JSON.stringify(version)}`);
   const jar = verifiedJar(jarDir, version);
@@ -155,7 +163,7 @@ export async function grade(solutionPath, task, { jarDir, timeLimitMs = DEFAULT_
     const runOnce = async (order, opt) => {
       writeFileSync(join(workDir, 'inputs.json'), JSON.stringify(order.map((index) => inputs[index])));
       const argv = [...rhinoArgv(version, 'rhino.jar', { opt }), 'harness.js'];
-      const run = await execute({ argv, javaPath: java.bin, workDir, profilePath, timeLimitMs });
+      const run = await execute({ argv, javaPath: java.bin, workDir, profilePath, timeLimitMs, signal });
       if (run.ms > SLOW_MS) slow = true;
       return evaluate(run, order, expected);
     };
