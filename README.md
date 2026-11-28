@@ -6,11 +6,21 @@ Banco de pruebas que corre las mismas tareas de code golf (JavaScript) con `pi` 
 
 - macOS (usa `sandbox-exec`, `caffeinate` e `ioreg`).
 - Node 20.12 o posterior, `pi`, Ollama y Java (probado con 1.8).
-- La carpeta `pi-here` junto a esta (`../pi-here`) y `npm install`.
+- La carpeta [`pi-here`](https://github.com/fedeblock/pi-here) junto a esta (`../pi-here`) y `npm install`.
 - El modelo del experimento descargado en Ollama y declarado en el `models.json` de `pi`.
 - Los presets que nombre el experimento definidos en `pi-here` (`bare` ya viene incluido).
 
+Instalación, con las dos carpetas una al lado de la otra:
+
+```
+git clone https://github.com/fedeblock/pi-here.git
+git clone https://github.com/fedeblock/pi-here-bench.git
+cd pi-here-bench && npm install
+```
+
 Todas las órdenes se ejecutan desde la carpeta del proyecto (`cd pi-here-bench`).
+
+Qué está probado y qué no: [docs/estado-fases-0-2.md](docs/estado-fases-0-2.md).
 
 ## Importar las tareas
 

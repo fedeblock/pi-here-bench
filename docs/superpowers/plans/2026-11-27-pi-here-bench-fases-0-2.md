@@ -15,7 +15,7 @@
 
 ## Global Constraints
 
-- Raíz: `/Users/federico/Desarrollo/pi-here-bench`. `data/` y `results/` van en `.gitignore`.
+- Raíz: `~/Desarrollo/pi-here-bench`. `data/` y `results/` van en `.gitignore`.
 - Identificadores en inglés; mensajes al usuario y nombres de estados en español.
 - Estados de final: `terminó`, `sin_tiempo`, `contexto_agotado`, `salida_cortada`, `error_modelo`. Entregable: `pasa`, `no_pasa`, `sin_archivo`. Corrida cortada por el usuario: `interrumpida` (no es resultado).
 - Una avería del banco es `class BenchBreakdown extends Error`: se excluye y se reintenta como máximo 2 veces.

@@ -1,0 +1,103 @@
+# Estado de las fases 0–2
+
+Fecha: 2026-11-28. Rama: `fases-0-2`. Diseño: [spec](superpowers/specs/2026-11-27-pi-here-bench-design.md). Plan: [plan](superpowers/plans/2026-11-27-pi-here-bench-fases-0-2.md). Uso: [README](../README.md).
+
+## En una frase
+
+Las 14 tareas del plan están construidas y probadas con un modelo falso; **todavía no se ha hecho ninguna corrida completa con el modelo real**, así que no hay resultados.
+
+## Qué hay
+
+`pi-here-bench` ejecuta problemas de code golf (suite `codegolf-js`) con `pi` y un modelo local de Ollama, una corrida a la vez, dentro de `sandbox-exec`, sin internet y con límite de tiempo. Califica con Rhino, permite pausar y reanudar, y genera un informe descriptivo y una carpeta publicable. No declara ganadores ni diferencias (eso es de la fase 3).
+
+Órdenes: `import codegolf`, `run <experimento>`, `pause <nombre>`, `report <nombre> [--publish <carpeta>]`.
+
+Experimentos definidos:
+
+| Archivo | Corridas | Para qué |
+|---|---|---|
+| `experiments/humo.json` | 2 (problema 02, `bare` y `superpowers`, 10 min) | Prueba corta antes de gastar horas |
+| `experiments/superpowers-contra-bare.json` | 60 (10 problemas × 3 repeticiones × 2 brazos, 30 min) | Primer experimento completo |
+
+## Qué está verificado
+
+| Comprobación | Resultado | Con qué |
+|---|---|---|
+| Pruebas automáticas | 427 pasan, 0 fallan, 1 omitida (la calibración) | `npm test`, commit `5ee4cd1` |
+| Calibración del calificador | 704 de 704 soluciones publicadas | Ver [calibracion-rhino.md](calibracion-rhino.md) |
+| Fase 0 con el modelo real (A: `pi` en el sandbox; C: abortar detiene la GPU) | 14 de 14 | `qwen3.8-pi-adapted:q8_0`, `pi` 1.6.1, Ollama 0.40.19, commit `a78a4a1`. Ver [fase0.md](fase0.md) |
+| Ensayos de punta a punta con modelo falso | Pausa, reanudación, límite de tiempo, doble `Ctrl-C`, rechazo de un segundo `run` y de otro modelo cargado | `pi` 1.7.0 real |
+
+## Qué no está verificado ni hecho
+
+- **La prueba corta real** (`experiments/humo.json`). La fase 0 real es anterior al arranque, el bucle de corridas y la actualización a `pi` 1.7.0. Las comprobaciones previas nunca han corrido contra el Ollama real.
+- Después de la prueba corta hay que mirar `manifest.json` (`ollama.server` debe traer los ajustes del `llama-server`) y revisar en las sesiones que no haya lecturas fuera de la carpeta de la corrida.
+- **Comprobación B** (equivalencia con `ollama launch pi`): no construida.
+- **DT-1** (qué hace cada nivel de razonamiento): pendiente, ver [deuda-tecnica.md](deuda-tecnica.md).
+- No se ha visto un mensaje real de caída del motor de Ollama; su reconocimiento sale de los textos que contiene el programa.
+- La publicación (`--publish`) solo está probada con datos sintéticos.
+
+## Siguiente paso
+
+1. Cerrar toda sesión de `pi`, `songe pause`, GPU libre y solo el modelo del experimento cargado.
+2. `node bin/pi-here-bench.mjs run experiments/humo.json`.
+3. Decidir el tamaño de la primera publicación: un piloto de 20 corridas (1 repetición, hasta 10 h) o el experimento completo de 60 (hasta 30 h).
+
+Pendiente de decidir: la hoja de ruta posterior. Propuesta, no aprobada: fase 3 (intervalos pareados, HTML, minutos y tokens por problema resuelto), fase 4 (Aider Polyglot), una suite propia de varias etapas y una muestra de SWE-bench tras estudiar su viabilidad.
+
+## Decisiones tomadas durante la construcción
+
+Se tomaron sin consultar, para no detener el trabajo. Cada una dice qué cuesta si estaba mal.
+
+| # | Decisión | Coste si está mal |
+|---|---|---|
+| R1 | Conservar las líneas de `.gitignore` ya existentes | Ninguno |
+| R2 | `bin/pi-here-bench.mjs` nace en la tarea 2 | Ninguno |
+| R3 | El archivo de la prueba «no se puede leer» vive dentro del proyecto | Ninguno |
+| R4 | Dar lectura a la carpeta de cada extensión y skill (sustituida por R28) | Lectura más amplia |
+| R5 | El `pi` falso admite `get_state`, `extension_error` y registro de órdenes | Ninguno |
+| R6 | `testsPassed` sale de la mejor copia que pasa, si no de la final | La columna difiere de lo esperado |
+| R7 | Construir contra falsos y usar la GPU al final (sustituida por R35) | Rehacer el conductor |
+| R8 | Sin worktree: rama de trabajo en el repositorio nuevo | Ninguno |
+| R9 | Rechazar claves desconocidas e identificadores repetidos en un experimento | Más estricto que el plan |
+| R10 | Entradas y salida como `nombre (tipo): descripción` en el prompt | Cambiarlo exige subir la versión del prompt |
+| R11 | Los diagramas del enunciado van en bloques de código | El prompt difiere algo del enunciado pegado |
+| R12 | El identificador de la suite no incluye las soluciones publicadas | Ninguno para la puntuación |
+| R13 | El calificador no puede crear procesos; reintento interpretado más amplio | No observado |
+| R14 | Límite de 150 s por ejecución al calificar | Una solución correcta muy lenta quedaría como «tiempo» con la máquina cargada |
+| R15, R17, R18, R20, R24 | Sandbox del calificador: denegar por defecto, revisar lo que conceden los perfiles base y fallar si cambian | Tras una actualización de macOS puede dejar de calificar (a propósito) |
+| R16, R22 | Sandbox de la corrida: denegar por defecto, sin señales ni lectura de `/Users` fuera de lo permitido | Alguna herramienta legítima del modelo fallaría |
+| R19 | Una ronda del calificador se comprobó con muestra de 32 y no con la calibración entera | Cubierto después por la calibración completa |
+| R21 | El intermediario responde 413 a cuerpos de más de 16 MiB y solo registra lo reenviado | Conservador |
+| R23, R36 | Se permitió arrancar `pi` real sin modelo real | Ninguno |
+| R25 | Sin `--tools` cuando el preset no fija herramientas | Un brazo puede tener más herramientas que las cuatro básicas |
+| R26 | Claves desconocidas en un preset usado son error | Un preset válido podría rechazarse |
+| R27 | Solo se copian los ajustes de `pi` de una lista corta | Algún ajuste del usuario no se refleja |
+| R28 | Extensiones y skills solo desde las carpetas de `pi` | Un preset que apunte fuera se rechaza |
+| R29, R30, R31 | La corrida no puede bloquear archivos; limpieza hecha en Node; rutas absolutas a los programas | Una herramienta que ponga permisos extendidos fallaría |
+| R32 | Se acepta que una llamada de bajo nivel aún puede dejar una carpeta que no se borra | Una carpeta suelta |
+| R33 | Solo bloquea lo que permite escapar, falsea o pierde resultados, o daña la máquina | Quedan residuos, listados abajo |
+| R34 | Revisión más exigente solo para el conductor | Un defecto llegaría a la revisión final |
+| R35 | Adelantar las comprobaciones con GPU | Esperar a la GPU |
+| R37, R41 | La comprobación B queda sin construir | Lo publicado puede diferir del uso habitual con `ollama launch pi` |
+| R38 | Construir el conductor sin esperar la fase 0 real | No hizo falta rehacer nada |
+| R39 | La corrida no puede borrar ni renombrar sus propias carpetas raíz | Un modelo que lo intente recibe un error |
+| R40 | No exigir las herramientas básicas cuando no se pasa `--tools` | No se notaría si faltara una |
+| R42, R46 | Algunas correcciones se revisaron junto con otra revisión o leyendo el cambio | Un defecto se habría mirado una sola vez |
+| R43 | La huella identifica al banco por `src/`, `bin/` y el lockfile, no por el commit | Un cambio en `scripts/` o `experiments/` no recogido en el manifiesto pasaría |
+| R44 | El informe genera además una carpeta publicable sin datos privados | Algo más de lo que pedía el plan |
+| R45 | El orden de los brazos alterna por tarea y repetición | Se aparta de la redacción del plan |
+
+## Residuos conocidos y aplazados
+
+Los que afectan a cómo se leen los resultados están además en «Límites conocidos» del [README](../README.md).
+
+- **Suite:** datos remotos mal formados dan errores sin traducir; marcado HTML no previsto se importa sin aviso; quedan carpetas `.partial-*` si se mata la importación.
+- **Calificador:** una solución puede falsificar las marcas (hay comprobación manual antes de publicar); sin límite de memoria; la lista de bibliotecas gráficas denegadas es específica de Java 8.
+- **Sandbox:** cada brazo puede leer todos los paquetes de `pi`; son visibles `/etc`, los nombres de otros procesos e identidad de la máquina; el puerto permitido cubre cualquier dirección local; ciertos manifiestos del sistema bajo `Preboot` son legibles.
+- **Intermediario:** `/v1/models` muestra otros nombres de modelo; el resto del cuerpo de la petición se reenvía tal cual.
+- **Conductor:** un proceso que borre su entorno y salga de la carpeta no se encuentra; `sessions/` podría cambiarse por un enlace; un trabajo en segundo plano podría escribir la solución justo después de terminar.
+- **Métricas:** turnos y tiempo de modelo incluyen reintentos; `skills_read` es aproximado; lo cargado se juzga al final de la corrida.
+- **Comprobaciones previas:** una carpeta enlazada dentro de una skill se identifica solo por el enlace; no se incluyen dependencias instaladas fuera del paquete; el manifiesto lista cuatro herramientas para `superpowers` aunque no se limita; los ajustes se releen en cada corrida sin volver a compararlos.
+- **Ejecución:** sin tope total al tiempo de calificación; no se conserva nada de los intentos fallidos; una caída del banco puede dejar procesos; un Ollama colgado queda como `sin_tiempo`; un modelo cargado y descargado dentro de una corrida no se ve; si Ollama no responde justo al terminar, esa corrida se repite; escrituras no del todo a prueba de disco lleno o corte de luz.
+- **Informe:** la mediana de bytes compara conjuntos de problemas distintos (va rotulada); los nombres de herramientas de la sesión llegan al resumen sin filtrar; el CSV local de un ensayo no lleva marca.

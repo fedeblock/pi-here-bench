@@ -135,7 +135,7 @@ Nada de lo anterior dice algo del modelo real. Falta ver:
 **La sonda carga el modelo** (`warm`). Solo se ejecuta con la GPU libre y después de que el usuario lo confirme. Ningún otro programa debe estar usando Ollama ni la GPU:
 
 ```
-cd /Users/federico/Desarrollo/pi-here-bench
+cd pi-here-bench   # la carpeta del proyecto
 node scripts/probe.mjs
 ```
 
