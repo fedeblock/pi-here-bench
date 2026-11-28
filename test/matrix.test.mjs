@@ -8,13 +8,13 @@ const experiment = (overrides = {}) => ({
 });
 const arms = [{ id: 'bare' }, { id: 'superpowers' }];
 
-test('2 arms, 2 tasks, 2 reps: 8 runs, repetition then task then arm, arms rotating per block', () => {
+test('2 arms, 2 tasks, 2 reps: 8 runs, repetition then task then arm, arms shifted by task and repetition', () => {
   const runs = plan(experiment(), arms);
   assert.deepEqual(runs.map((run) => run.key), [
     'codegolf-js/02/r1/bare', 'codegolf-js/02/r1/superpowers',
     'codegolf-js/05/r1/superpowers', 'codegolf-js/05/r1/bare',
-    'codegolf-js/02/r2/bare', 'codegolf-js/02/r2/superpowers',
-    'codegolf-js/05/r2/superpowers', 'codegolf-js/05/r2/bare',
+    'codegolf-js/02/r2/superpowers', 'codegolf-js/02/r2/bare',
+    'codegolf-js/05/r2/bare', 'codegolf-js/05/r2/superpowers',
   ]);
   assert.equal(new Set(runs.map((run) => run.key)).size, 8);
   assert.deepEqual(runs[2], { key: 'codegolf-js/05/r1/superpowers', suite: 'codegolf-js', task: '05', rep: 1, arm: arms[1] });
@@ -44,4 +44,12 @@ test('ids that are not safe path segments are refused', () => {
 
 test('arm ids that the file system would take as one are refused', () => {
   assert.throws(() => plan(experiment(), [{ id: 'Bare' }, { id: 'bare' }]), ExperimentError);
+});
+
+test('with an even number of tasks, each task still alternates its arm order across repetitions', () => {
+  const runs = plan(experiment({ reps: 2, suites: [{ id: 's', tasks: ['01', '02', '03', '04'] }] }), arms);
+  for (const task of ['01', '02', '03', '04']) {
+    const firsts = [1, 2].map((rep) => runs.find((run) => run.task === task && run.rep === rep).arm.id);
+    assert.notEqual(firsts[0], firsts[1], task);
+  }
 });

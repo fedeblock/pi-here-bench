@@ -12,6 +12,8 @@ import { join } from 'node:path';
 import { plan } from './matrix.mjs';
 
 const TIMED_OUT = 'sin_tiempo';
+// Both record zero tokens for the answer that failed.
+const NO_TOKENS = [TIMED_OUT, 'error_modelo'];
 const HIDDEN = '<oculto>';
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 const NONE = '—';
@@ -76,8 +78,8 @@ function median(values) {
 const mean = (values) => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null);
 const sum = (values) => values.reduce((total, value) => total + value, 0);
 const passes = (record) => record.deliverable === 'pasa';
-// A run cut by the time limit has no tokens for the answer it was writing.
-const withTokens = (records) => records.filter((record) => record.end !== TIMED_OUT);
+// A run cut by the time limit, or by a model error, has no tokens for the answer it was writing.
+const withTokens = (records) => records.filter((record) => !NO_TOKENS.includes(record.end));
 
 // A run that passes only with its final file has no first pass time: all of it.
 const firstPassSec = (record, limit) => (passes(record) ? (record.firstPassMs ?? record.wallMs) / 1000 : limit);
@@ -144,8 +146,10 @@ const COLUMNS = [
 // Free text that may hold paths: only in the local CSV.
 const PRIVATE_COLUMNS = [['dialog_titles', (r) => (r.dialogs ?? []).map((dialog) => dialog.title ?? '').join('\n')]];
 
+// A text that a spreadsheet would run as a formula gets a leading quote; numbers never do.
 const field = (value) => {
-  const text = value === null || value === undefined ? '' : String(value);
+  let text = value === null || value === undefined ? '' : String(value);
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
 
@@ -197,11 +201,14 @@ function summaryLines(manifest, records) {
   );
   if (outside) lines.push('', `${plural(outside, 'corrida', 'corridas')} en bloques incompletos: fuera del resumen, dentro del CSV.`);
   lines.push('', '## Por brazo', '', ...table(['', ...arms], figures.map(([label, read]) => [label, ...arms.map(read)])), '',
+    '- «pasa»: alguna copia guardada pasó dentro del límite de tiempo, con todos los tests; si además pasa el '
+      + 'archivo final está en la columna `final_pass` del CSV.',
     `- Mediana hasta pasar: las corridas que no pasan cuentan como el límite (${experiment.timeLimitSec} s). `
       + 'Si solo pasa el archivo final, cuenta la duración entera de la corrida.',
-    '- Puntaje: (mejor tamaño publicado / bytes)², y 0 para las que no pasan. Mediana de bytes: solo las que pasan.',
-    `- Mediana de tokens de salida: solo corridas que acabaron antes del límite (entre paréntesis, cuántas). Las \`${TIMED_OUT}\` `
-      + 'registran 0 tokens para la respuesta interrumpida y no se mezclan.');
+    '- Puntaje: (mejor tamaño publicado / bytes)², y 0 para las que no pasan. Es aproximado respecto de la tabla pública: '
+      + 'el envoltorio del juez original no está publicado. Mediana de bytes: solo las que pasan.',
+    `- Mediana de tokens de salida: sin las corridas \`${TIMED_OUT}\` ni \`error_modelo\` (entre paréntesis, cuántas cuentan), `
+      + 'que registran 0 tokens para la respuesta que falló, y no se mezclan.');
   return lines;
 }
 
@@ -212,9 +219,9 @@ function runLines(manifest, records) {
   const counted = new Set(completeBlocks(records, armIds(manifest.experiment)));
   return ['## Por corrida', '', ...table(
     ['Tarea', 'Rep', 'Brazo', 'En el resumen', 'Fin', 'Entrega', 'Hasta pasar (s)', 'Bytes', 'Puntaje', 'Duración (s)',
-      'Tokens de salida', 'Diálogos', 'Respuestas automáticas', 'Errores de extensión', 'Intento'],
+      'Calificación lenta (> 20 s)', 'Tokens de salida', 'Diálogos', 'Respuestas automáticas', 'Errores de extensión', 'Intento'],
     records.map((r) => [r.task, r.rep, r.arm, counted.has(r) ? 'sí' : 'no', r.end, r.deliverable,
-      number(seconds(r.firstPassMs)), r.bestBytes, number(r.score, 3), number(seconds(r.wallMs)), r.metrics?.tokensOut,
+      number(seconds(r.firstPassMs)), r.bestBytes, number(r.score, 3), number(seconds(r.wallMs)), r.slowGrading ? 'sí' : 'no', r.metrics?.tokensOut,
       r.dialogs?.length ?? 0, r.nudges, r.extensionErrors?.length ?? 0, r.attempt]),
   )];
 }

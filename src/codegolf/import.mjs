@@ -172,6 +172,21 @@ function hashFiles(files) {
   return hash.digest('hex');
 }
 
+/** The hash of an imported suite as the importer made it: every file but `suite.json` and `published/`. */
+export function hashSuite(dir) {
+  const files = [];
+  const visit = (folder, prefix) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (!prefix && (entry.name === 'suite.json' || entry.name === 'published')) continue;
+      if (entry.isDirectory()) visit(join(folder, entry.name), path);
+      else files.push([path, readFileSync(join(folder, entry.name))]);
+    }
+  };
+  visit(dir, '');
+  return hashFiles(files);
+}
+
 // The new suite is written aside and swapped in only when complete.
 function writeSuite(dest, files) {
   mkdirSync(dirname(dest), { recursive: true });

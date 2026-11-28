@@ -18,7 +18,10 @@ import { checkLoaded, endState, metrics, readSession } from './session.mjs';
 export const MAX_ATTEMPTS = 3; // the first and 2 retries
 export const SLEEP_GAP_MS = 30 * 1000;
 const BEAT_MS = 1000;
-const IDLE_BEFORE_MS = 30 * 1000;
+// Before a retry, Ollama must answer: waits from 1 s doubling up to 1 min, about 10 min in all.
+export const OLLAMA_WAIT_MS = 10 * 60 * 1000;
+const FIRST_WAIT_MS = 1000;
+const LONGEST_WAIT_MS = 60 * 1000;
 const HARD_SIGNALS = ['SIGTERM', 'SIGHUP'];
 
 const everySecond = (beat) => {
@@ -43,18 +46,20 @@ function abortable(promise, signal) {
  *
  * deps: `arms`, `store` (openStore), `conduct(run, {signal, attempt})` →
  * `{result, filesDir, dispose}`, `warm()` → `{digest, contextLength}`,
- * `expected` `{digest, contextWindow}`, `pauseFile`, and for the tests
- * `signals` (process), `now` (wall clock), `heartbeat(beat)` → stop, `log`.
+ * `expected` `{digest, contextWindow, pi?, ollama?}`, `versions()` →
+ * `{pi, ollama}` (checked before each run when given), `ready()` → whether
+ * Ollama answers, `pauseFile` (honoured if already there: the caller removes
+ * an old one before its preflight), and for the tests `signals` (process),
+ * `now` (wall clock), `heartbeat(beat)` → stop, `sleep(ms)`, `log`.
  */
 export async function runExperiment(experiment, {
-  arms, store, conduct, warm, expected, pauseFile,
-  signals = process, now = Date.now, heartbeat = everySecond, log = console.log,
+  arms, store, conduct, warm, expected, pauseFile, versions = null, ready = async () => true,
+  signals = process, now = Date.now, heartbeat = everySecond, sleep = null, log = console.log,
 }) {
   const runs = plan(experiment, arms);
   const total = runs.length;
   const done = () => runs.filter((run) => store.done.has(run.key)).length;
   const pending = runs.filter((run) => !store.done.has(run.key));
-  rmSync(pauseFile, { force: true });
 
   let pauseAsked = false;
   const hard = new AbortController();
@@ -76,6 +81,24 @@ export async function runExperiment(experiment, {
   for (const [name, handler] of hardHandlers) signals.on(name, handler);
 
   const pauseWanted = () => pauseAsked || existsSync(pauseFile);
+  // In slices of a second, so that a pause or an abort is heard at once.
+  const pause = sleep ?? (async (ms) => {
+    for (let left = ms; left > 0 && !pauseWanted() && !hard.signal.aborted; left -= BEAT_MS) {
+      await new Promise((resolve) => setTimeout(resolve, Math.min(BEAT_MS, left)));
+    }
+  });
+  // 'ok', 'paused', 'interrupted' or 'gone'.
+  const waitForOllama = async () => {
+    let waited = 0;
+    for (let wait = FIRST_WAIT_MS; ; wait = Math.min(wait * 2, LONGEST_WAIT_MS)) {
+      if (hard.signal.aborted) return 'interrupted';
+      if (pauseWanted()) return 'paused';
+      if (await abortable(ready(), hard.signal).catch(() => false)) return 'ok';
+      if (waited >= OLLAMA_WAIT_MS) return 'gone';
+      await pause(wait);
+      waited += wait;
+    }
+  };
   const interrupted = () => ({ status: 'pausado', done: done(), total, interrupted: true });
   const stopped = (reason) => {
     log(`Experimento detenido: ${reason}`);
@@ -96,6 +119,15 @@ export async function runExperiment(experiment, {
           }
           if (warmed.contextLength !== expected.contextWindow) {
             throw new BenchBreakdown(`El contexto efectivo cambió: ${warmed.contextLength}, el experimento usa ${expected.contextWindow}`, { fatal: true });
+          }
+          if (versions) {
+            const found = await abortable(versions(), hard.signal);
+            for (const [what, name] of [['pi', 'pi'], ['ollama', 'Ollama']]) {
+              if (found[what] !== expected[what]) {
+                throw new BenchBreakdown(`La versión de ${name} cambió: ${found[what]}, el experimento usa ${expected[what]}. `
+                  + 'Devuélvela a la anterior para reanudar', { fatal: true });
+              }
+            }
           }
           // A pause asked while the model loaded: the run has not started.
           if (pauseWanted()) return { status: 'pausado', done: done(), total };
@@ -121,6 +153,8 @@ export async function runExperiment(experiment, {
           }
           if (slept) throw new BenchBreakdown('El equipo durmió durante la corrida: sus tiempos no valen');
 
+          // An abort that came while the run ended: it is still not a result.
+          if (hard.signal.aborted) throw new Interrupted('Corrida interrumpida');
           const { result } = output;
           store.save({
             key: run.key, suite: run.suite, task: run.task, rep: run.rep, arm: run.arm.id,
@@ -132,7 +166,7 @@ export async function runExperiment(experiment, {
         } catch (caught) {
           let error = caught;
           if (hard.signal.aborted) {
-            log(`${label}: interrumpida, no se guarda`);
+            log(`${label}: interrumpida, no se guarda${error instanceof Interrupted ? '' : ` (${error.message})`}`);
             return interrupted();
           }
           if (slept && error instanceof Interrupted) error = new BenchBreakdown('El equipo durmió durante la corrida: sus tiempos no valen');
@@ -140,6 +174,10 @@ export async function runExperiment(experiment, {
           if (error.fatal) return stopped(`${run.key}: ${error.message}`);
           log(`${label}: avería del banco (intento ${attempt} de ${MAX_ATTEMPTS}): ${error.message}`);
           if (attempt >= MAX_ATTEMPTS) return stopped(`${run.key}: ${MAX_ATTEMPTS} averías seguidas; la última: ${error.message}`);
+          const state = await waitForOllama();
+          if (state === 'interrupted') return interrupted();
+          if (state === 'paused') return { status: 'pausado', done: done(), total };
+          if (state === 'gone') return stopped(`${run.key}: Ollama no responde desde hace ${OLLAMA_WAIT_MS / 60000} minutos`);
         } finally {
           output?.dispose();
         }
@@ -182,16 +220,19 @@ function copyOut(outDir, drive, to) {
  * `prepare`, `drive`, `gradeFn` and `stagingRoot` exist for the tests.
  */
 export function makeConductor({
-  tasks, contextWindow, timeLimitMs, proxy, home, jarDir, log,
+  tasks, contextWindow, timeLimitMs, openProxy, home, jarDir, log,
   prepare = prepareRun, drive = driveRun, gradeFn, stagingRoot = tmpdir(),
 }) {
   return async (run, { signal }) => {
     const task = tasks[run.suite]?.[run.task];
     if (!task) throw new BenchBreakdown(`No está cargada la tarea ${run.suite}/${run.task}`, { fatal: true });
-    if (!(await proxy.waitIdle(IDLE_BEFORE_MS))) throw new BenchBreakdown('Ollama sigue ocupado antes de empezar la corrida');
     const staging = mkdtempSync(join(stagingRoot, 'phb-files-'));
     let kept = false;
+    // A proxy of its own: a process of an earlier run that outlived it finds
+    // its port closed.
+    let proxy = null;
     try {
+      proxy = await openProxy();
       const runEnv = prepare({ arm: run.arm, task, contextWindow, proxyPort: proxy.port, home, jarDir });
       let driven;
       let copies;
@@ -208,6 +249,7 @@ export function makeConductor({
       } catch (error) {
         log(`Aviso del banco (no afecta a la corrida): ${error.message}`);
       }
+      await proxy.close();
       if (failure) throw failure;
 
       if (!copies.sessionFile) throw new BenchBreakdown('pi no dejó una sesión que leer');
@@ -243,6 +285,7 @@ export function makeConductor({
         dispose: () => rmSync(staging, { recursive: true, force: true }),
       };
     } finally {
+      await proxy?.close();
       if (!kept) rmSync(staging, { recursive: true, force: true });
     }
   };

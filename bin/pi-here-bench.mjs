@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,10 +8,12 @@ import { parseArgs } from 'node:util';
 import { importCodegolf } from '../src/codegolf/import.mjs';
 import { parseExperiment } from '../src/experiment.mjs';
 import { plan, safeSegment } from '../src/matrix.mjs';
-import { DEFAULT_BASE_URL, warm } from '../src/ollama.mjs';
-import { preflight } from '../src/preflight.mjs';
+import { acquireLock } from '../src/lock.mjs';
+import { DEFAULT_BASE_URL, ollamaVersion, warm } from '../src/ollama.mjs';
+import { piVersion, preflight } from '../src/preflight.mjs';
 import { startProxy } from '../src/proxy.mjs';
 import { publishReport, readResults, summaryMarkdown, toCsv } from '../src/report.mjs';
+import { DEFAULT_ROOT } from '../src/runenv.mjs';
 import { makeConductor, runExperiment } from '../src/runner.mjs';
 import { openStore } from '../src/store.mjs';
 
@@ -100,10 +102,23 @@ async function runCommand(file, { results, rehearsalUpstream }) {
   plan(experiment, experiment.values.map((value) => ({ id: String(value) })));
   if (rehearsal) console.log(`ENSAYO contra ${rehearsalUpstream}: sin comprobar GPU, Songe ni otras sesiones de pi. Sus resultados no valen.`);
 
+  // One bench on the machine, before anything is loaded or removed.
+  const release = acquireLock(join(DEFAULT_ROOT, 'bench.lock'), { experiment: experiment.name });
+  try {
+    return await runLocked(experiment, { results, rehearsal, baseUrl });
+  } finally {
+    release();
+  }
+}
+
+async function runLocked(experiment, { results, rehearsal, baseUrl }) {
+  const resultsDir = results ?? defaultResults(rehearsal);
+  // An old PAUSE goes now; one asked while the preflight loads the model is kept.
+  rmSync(join(resultsDir, experiment.name, 'PAUSE'), { force: true });
   // Ctrl-C during the preflight ends the process at once: nothing runs yet.
   const { arms, tasks, contextWindow, manifest, fingerprint } = await preflight(experiment, { root: ROOT, baseUrl, rehearsal });
   for (const arm of arms) for (const warning of arm.warnings) console.log(`Aviso (${arm.id}): ${warning}`);
-  const store = openStore(results ?? defaultResults(rehearsal), experiment.name, manifest, fingerprint);
+  const store = openStore(resultsDir, experiment.name, manifest, fingerprint);
   const log = (line) => {
     console.log(line);
     try {
@@ -115,18 +130,21 @@ async function runCommand(file, { results, rehearsalUpstream }) {
   log(`${rehearsal ? 'ENSAYO' : 'Experimento'} \`${experiment.name}\` en ${store.dir}: ${store.done.size} corridas ya hechas`);
 
   const name = experiment.fixed.model.replace(/^ollama\//, '');
-  const proxy = await startProxy({ model: name, upstream: baseUrl });
   const awake = keepAwake();
   try {
     const outcome = await runExperiment(experiment, {
       arms,
       store,
       warm: () => warm(name, { baseUrl }),
-      expected: { digest: manifest.model.digest, contextWindow },
+      expected: { digest: manifest.model.digest, contextWindow, pi: manifest.pi.version, ollama: manifest.ollama.version },
+      versions: async () => ({ pi: piVersion(), ollama: await ollamaVersion({ baseUrl }) }),
+      ready: () => ollamaVersion({ baseUrl }).then(() => true, () => false),
       pauseFile: join(store.dir, 'PAUSE'),
       log,
       conduct: makeConductor({
-        tasks, contextWindow, timeLimitMs: experiment.timeLimitSec * 1000, proxy, home: homedir(),
+        tasks, contextWindow, timeLimitMs: experiment.timeLimitSec * 1000, home: homedir(),
+        // A new one (a new port) for each attempt.
+        openProxy: () => startProxy({ model: name, upstream: baseUrl }),
         jarDir: join(ROOT, 'data', 'rhino'), log,
       }),
     });
@@ -135,7 +153,6 @@ async function runCommand(file, { results, rehearsalUpstream }) {
     return outcome.interrupted ? 130 : 0;
   } finally {
     awake();
-    await proxy.close();
   }
 }
 

@@ -8,11 +8,11 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { homedir, hostname, userInfo } from 'node:os';
-import { delimiter, dirname, join, relative, sep } from 'node:path';
+import { basename, delimiter, dirname, join, relative, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { resolveArms } from './arm.mjs';
-import { loadTask } from './codegolf/import.mjs';
+import { hashSuite, loadTask } from './codegolf/import.mjs';
 import { PROMPT_VERSION } from './codegolf/prompt.mjs';
 import { BenchBreakdown } from './errors.mjs';
 import * as ollamaApi from './ollama.mjs';
@@ -96,6 +96,12 @@ function loadSuites(experiment, root) {
     if (typeof hash !== 'string' || !hash) {
       throw fatal(`La suite \`${id}\` no está importada: ejecuta \`node bin/pi-here-bench.mjs import codegolf\``);
     }
+    // Recomputed: suite.json is only what the importer saw then.
+    const now = hashSuite(dir);
+    if (now !== hash) {
+      throw fatal(`La suite \`${id}\` cambió desde que se importó (huella ${now}, suite.json dice ${hash}): `
+        + 'vuelve a importarla con `node bin/pi-here-bench.mjs import codegolf`');
+    }
     tasks[id] = {};
     for (const task of ids) {
       try {
@@ -173,7 +179,8 @@ async function checkJava(run, jarDir, fetchJars) {
   return version.trim();
 }
 
-function piVersion(home) {
+/** The pi version installed under `home`. */
+export function piVersion(home = homedir()) {
   const path = join(home, '.pi', 'agent', 'install', 'current-version');
   let version;
   try {
@@ -183,6 +190,37 @@ function piVersion(home) {
   }
   if (!version) throw fatal(`${path} no dice la versión de pi`);
   return version;
+}
+
+// The settings of the process that runs the model, a child of the server
+// listening on `baseUrl`'s port: its flags, without the model, the port, the
+// host or any path (those change between loads or name the user). Sorted, so
+// that two loads of the same model give the same list. Null if none was found.
+const DROPPED_FLAGS = new Set(['--model', '-m', '--port', '--host']);
+
+function modelServer(run, baseUrl) {
+  const port = new URL(baseUrl).port || '80';
+  const listening = output(run, '/usr/sbin/lsof', ['-n', '-P', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fp'], 'No se pudo ver quién sirve Ollama')
+    .split('\n').filter((line) => /^p\d+$/.test(line)).map((line) => Number(line.slice(1)));
+  const rows = output(run, '/bin/ps', ['-axo', 'pid=,ppid=,command='], 'No se pudo leer la lista de procesos').split('\n')
+    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)).filter(Boolean)
+    .map(([, pid, ppid, command]) => ({ pid: Number(pid), ppid: Number(ppid), words: command.trim().split(/\s+/) }));
+  const runners = rows.filter((row) => listening.includes(row.ppid)
+    && (basename(row.words[0]) === 'llama-server' || (basename(row.words[0]) === 'ollama' && row.words[1] === 'runner')));
+  if (!runners.length) return null;
+  const flags = new Set();
+  for (const { words } of runners) {
+    for (let k = 1; k < words.length; k++) {
+      const word = words[k];
+      if (!/^--?[A-Za-z]/.test(word)) continue;
+      const next = words[k + 1];
+      const value = next !== undefined && !/^--?[A-Za-z]/.test(next) ? next : null;
+      if (value !== null) k++;
+      if (DROPPED_FLAGS.has(word) || word.includes('/') || value?.includes('/')) continue;
+      flags.add(value === null ? word : `${word} ${value}`);
+    }
+  }
+  return [...flags].sort();
 }
 
 function machine(run) {
@@ -399,6 +437,10 @@ export async function preflight(experiment, {
   if (shown.digest && shown.digest !== warmed.digest) {
     throw fatal(`El digest de \`${name}\` cambió al cargarlo: algo está modificando el modelo`);
   }
+  const server = modelServer(run, baseUrl ?? ollamaApi.DEFAULT_BASE_URL);
+  if (server === null && !rehearsal) {
+    throw fatal(`No se encontró el proceso del modelo (llama-server) bajo el servidor de Ollama: no se pueden anotar sus ajustes`);
+  }
 
   const manifest = publishable({
     experiment: {
@@ -413,7 +455,8 @@ export async function preflight(experiment, {
     },
     bench: described.bench,
     pi: { version: pi },
-    ollama: { version },
+    ollama: { version, server },
+    node: { version: process.version },
     model: {
       name: model,
       digest: warmed.digest,

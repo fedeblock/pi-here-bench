@@ -19,7 +19,7 @@ import { jarName, writeRhinoShim } from './rhino.mjs';
 import { defaultReadAllow, isWithin, runProfile } from './sandbox.mjs';
 import { RUN_TOKEN_VAR } from './sweep.mjs';
 
-const DEFAULT_ROOT = '/private/tmp/pi-here-bench';
+export const DEFAULT_ROOT = '/private/tmp/pi-here-bench';
 
 // What is copied from models.json is listed, never what is left out: keys,
 // headers (pi can run a command to fill them) and other addresses stay behind.

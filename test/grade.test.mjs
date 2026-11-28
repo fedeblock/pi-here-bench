@@ -311,9 +311,11 @@ test('a failing file only is no_pasa', async () => {
 
 test('no snapshot and no file is sin_archivo', async () => assert.equal((await gradeSnapshots([], null, task, opts)).deliverable, 'sin_archivo'));
 
-// The JVMs of the grader with this solution file among their open arguments.
-const graderJvms = () => spawnSync('/bin/ps', ['-axo', 'pid=,command='], { encoding: 'utf8' }).stdout
-  .split('\n').filter((line) => line.includes('harness.js') && line.includes('rhino')).map((line) => Number(line.trim().split(/\s+/)[0]));
+// The grader JVMs started by this test process (not by other benches or test runs).
+const graderJvms = () => spawnSync('/bin/ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8' }).stdout
+  .split('\n').map((line) => line.trim().split(/\s+/))
+  .filter(([, ppid, ...command]) => Number(ppid) === process.pid && command.join(' ').includes('harness.js'))
+  .map(([pid]) => Number(pid));
 
 test('an abort stops the grading at once, leaving no JVM', async () => {
   const before = new Set(graderJvms());

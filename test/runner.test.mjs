@@ -96,15 +96,21 @@ test('runs every run in order and saves a full record for each', async (t) => {
   assert.equal(b.beats.size, 0);
 });
 
-test('a resume skips what is done, and removes a PAUSE left from before', async (t) => {
+test('a resume skips what is done', async (t) => {
   const b = box(t);
   b.store().save({ key: 's/01/r1/a', finishedAt: 'x' }, mkdtempSync(join(b.base, 'f-')));
-  const deps = b.deps();
-  writeFileSync(deps.pauseFile, '');
-  const outcome = await runExperiment(EXPERIMENT, deps);
+  const outcome = await runExperiment(EXPERIMENT, b.deps());
   assert.equal(outcome.status, 'completo');
   assert.deepEqual(b.calls.map((call) => call.key), ['s/01/r1/b', 's/02/r1/b', 's/02/r1/a']);
-  assert.ok(!existsSync(deps.pauseFile));
+});
+
+test('a PAUSE already there (asked while the preflight loaded) is honoured, not erased', async (t) => {
+  const b = box(t);
+  const deps = b.deps();
+  writeFileSync(deps.pauseFile, '');
+  assert.deepEqual(await runExperiment(EXPERIMENT, deps), { status: 'pausado', done: 0, total: 4 });
+  assert.equal(b.calls.length, 0);
+  assert.ok(existsSync(deps.pauseFile));
 });
 
 test('PAUSE stops after the run in progress, which is saved', async (t) => {
@@ -276,9 +282,15 @@ test('the conductor copies what the run left before destroying it, grades the co
     };
   };
   const notes = [];
+  const proxies = [];
+  const openProxy = async () => {
+    const proxy = { port: 1000 + proxies.length, closed: false, waitIdle: async () => true, close: async () => { proxy.closed = true; } };
+    proxies.push(proxy);
+    return proxy;
+  };
   const conduct = makeConductor({
     tasks: { s: { '01': task } }, contextWindow: 65536, timeLimitMs: 20000, jarDir: JARS,
-    proxy: { port: 1, waitIdle: async () => true }, prepare, log: (line) => notes.push(line),
+    openProxy, prepare, log: (line) => notes.push(line),
   });
   const { result, filesDir, dispose } = await conduct({ key: 's/01/r1/bare', suite: 's', task: '01', rep: 1, arm }, { signal: new AbortController().signal });
   t.after(dispose);
@@ -296,6 +308,9 @@ test('the conductor copies what the run left before destroying it, grades the co
   const grading = JSON.parse(readFileSync(join(filesDir, 'grading.json'), 'utf8'));
   assert.ok(grading.every((entry) => entry.path.startsWith('snapshots/')), JSON.stringify(grading));
   assert.equal(readFileSync(join(filesDir, 'session.jsonl'), 'utf8'), session);
+  assert.deepEqual(proxies.map((proxy) => proxy.closed), [true], 'un intermediario propio, cerrado al terminar');
+  await conduct({ key: 's/01/r1/bare', suite: 's', task: '01', rep: 1, arm }, { signal: new AbortController().signal }).then((next) => next.dispose());
+  assert.deepEqual(proxies.map((proxy) => [proxy.port, proxy.closed]), [[1000, true], [1001, true]], 'otro puerto por intento');
 });
 
 test('the conductor stops the experiment when pi did not load what the arm declares, before grading', async (t) => {
@@ -319,10 +334,84 @@ test('the conductor stops the experiment when pi did not load what the arm decla
   };
   const conduct = makeConductor({
     tasks: { s: { '01': { id: '01', rhino: '1.7R4', bestSize: 1, tests: [] } } }, contextWindow: 65536, timeLimitMs: 20000, jarDir: JARS,
-    proxy: { port: 1, waitIdle: async () => true }, prepare, log: () => {}, gradeFn: async () => { graded = true; return {}; },
+    openProxy: async () => ({ port: 1, waitIdle: async () => true, close: async () => {} }), prepare, log: () => {}, gradeFn: async () => { graded = true; return {}; },
   });
   await assert.rejects(conduct({ key: 's/01/r1/bare', suite: 's', task: '01', rep: 1, arm }, { signal: new AbortController().signal }),
     (error) => error instanceof BenchBreakdown && error.fatal && /otra/.test(error.message));
   assert.equal(graded, false);
   assert.deepEqual(readdirSync(b.base).filter((name) => name.startsWith('run-')), []);
+});
+
+// ---- fix round ----
+
+test('before a retry, the runner waits for Ollama with a growing pause, and only then tries again', async (t) => {
+  const b = box(t);
+  b.behaviours.push(async () => { throw new BenchBreakdown('Ollama no responde'); });
+  const answers = [false, false, false, true];
+  const sleeps = [];
+  const outcome = await runExperiment({ ...EXPERIMENT, suites: [{ id: 's', tasks: ['01'] }] }, b.deps({
+    ready: async () => answers.shift() ?? true, sleep: async (ms) => { sleeps.push(ms); },
+  }));
+  assert.equal(outcome.status, 'completo');
+  assert.deepEqual(sleeps, [1000, 2000, 4000]);
+  assert.equal(b.store().records().find((r) => r.key === 's/01/r1/a').attempt, 2);
+});
+
+test('an Ollama that stays away for about 10 minutes stops the experiment; that wait counts no attempt', async (t) => {
+  const b = box(t);
+  b.behaviours.push(async () => { throw new BenchBreakdown('Ollama no responde'); });
+  const sleeps = [];
+  const outcome = await runExperiment(EXPERIMENT, b.deps({ ready: async () => false, sleep: async (ms) => { sleeps.push(ms); } }));
+  assert.equal(outcome.status, 'detenido');
+  assert.match(outcome.reason, /Ollama/);
+  assert.equal(b.calls.length, 1);
+  const waited = sleeps.reduce((sum, ms) => sum + ms, 0);
+  assert.ok(waited >= 600_000 && waited <= 660_000, `esperó ${waited} ms`);
+  assert.ok(Math.max(...sleeps) <= 60_000);
+});
+
+test('the wait for Ollama yields to a pause and to an abort', async (t) => {
+  for (const signal of [['SIGINT'], ['SIGINT', 'SIGINT']]) {
+    const b = box(t);
+    b.behaviours.push(async () => { throw new BenchBreakdown('Ollama no responde'); });
+    let waits = 0;
+    const outcome = await runExperiment(EXPERIMENT, b.deps({
+      ready: async () => false,
+      sleep: async () => { if (++waits === 2) for (const name of signal) b.signals.emit(name); },
+    }));
+    assert.equal(outcome.status, 'pausado');
+    assert.equal(outcome.interrupted, signal.length === 2 ? true : undefined);
+    assert.equal(b.calls.length, 1);
+    assert.ok(waits <= 3, `siguió esperando: ${waits}`);
+  }
+});
+
+test('a pi or Ollama version that changed between runs stops the experiment', async (t) => {
+  for (const changed of [{ pi: '1.7.1', ollama: '0.40.19' }, { pi: '1.7.0', ollama: '0.40.20' }]) {
+    const b = box(t);
+    let call = 0;
+    const outcome = await runExperiment(EXPERIMENT, b.deps({
+      expected: { digest: DIGEST, contextWindow: 4096, pi: '1.7.0', ollama: '0.40.19' },
+      versions: async () => (call++ === 0 ? { pi: '1.7.0', ollama: '0.40.19' } : changed),
+    }));
+    assert.equal(outcome.status, 'detenido');
+    assert.match(outcome.reason, /cambió/);
+    assert.equal(b.calls.length, 1);
+  }
+});
+
+test('after a hard abort nothing is saved, even a run that came back whole, and survivors are logged', async (t) => {
+  const b = box(t);
+  b.behaviours.push(async () => { b.signals.emit('SIGTERM'); });
+  const outcome = await runExperiment(EXPERIMENT, b.deps());
+  assert.equal(outcome.interrupted, true);
+  assert.equal(b.store().records().length, 0);
+
+  const c = box(t);
+  c.behaviours.push(async () => {
+    c.signals.emit('SIGTERM');
+    throw new BenchBreakdown('Siguen procesos de la corrida, o sin su token en /x (no se matan): 4242 (sleep)');
+  });
+  await runExperiment(EXPERIMENT, c.deps());
+  assert.ok(c.lines.some((line) => /4242 \(sleep\)/.test(line)), c.lines.join('\n'));
 });

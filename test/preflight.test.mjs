@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { BenchBreakdown } from '../src/errors.mjs';
 import { parseExperiment } from '../src/experiment.mjs';
 import { fingerprint, preflight } from '../src/preflight.mjs';
+import { hashSuite } from '../src/codegolf/import.mjs';
 import { fetchJars, jarName, RHINO } from '../src/rhino.mjs';
 
 const PROJECT = fileURLToPath(new URL('..', import.meta.url));
@@ -18,6 +19,11 @@ const MODEL = `ollama/${NAME}`;
 const DIGEST = 'a'.repeat(64);
 const USER = 'zutano';
 const HOST = 'equipo-de-zutano.local';
+// The process table as `ps -axo pid=,ppid=,command=` shows it: the server and its model runner.
+const RUNNER_PS = (port) => '  500     1 /Applications/Ollama.app/Contents/Resources/ollama serve\n'
+  + `  600   500 /Applications/Ollama.app/Contents/Resources/llama-server --model /Users/${'zutano'}/.ollama/models/blobs/sha256-abc `
+  + `--ctx-size 65536 --batch-size 512 --n-gpu-layers 999 --threads 8 --flash-attn --port ${port} --host 127.0.0.1 --mmproj /x/y.gguf --parallel 1\n`
+  + '  700     1 /usr/bin/other --port 1\n';
 const SONGE_PAUSED = 'Service 0.1.0 is using a replaced install · fix: songe doctor\n'
   + 'now     Paused · Turn Learning on to continue\nnext    Turn learning on\n';
 
@@ -37,6 +43,8 @@ function fakeRun(overrides = {}, calls = []) {
     sw_vers: () => ({ status: 0, stdout: 'ProductName:\t\tmacOS\nProductVersion:\t\t26.6\nBuildVersion:\t\t25G1\n' }),
     java: () => ({ status: 0, stderr: 'Picked up JAVA_TOOL_OPTIONS: -Dx=/somewhere\njava version "1.8.0_1"\n' }),
     git: (args) => ({ status: 0, stdout: args.includes('rev-parse') ? `${'c'.repeat(40)}\n` : '' }),
+    lsof: () => ({ status: 0, stdout: 'p500\n' }),
+    ps: () => ({ status: 0, stdout: RUNNER_PS(51234) }),
     ...overrides,
   };
   return (command, args) => {
@@ -88,7 +96,6 @@ function box(t, { presets, experiment = {} } = {}) {
   }));
 
   const suite = join(root, 'data', 'suites', 'codegolf-js');
-  write(join(suite, 'suite.json'), JSON.stringify({ id: 'codegolf-js', hash: 'f'.repeat(64), importedAt: '2026-01-01T00:00:00.000Z' }));
   for (const [id, rhino] of [['02', '1.7R4'], ['25', '1.7.7']]) {
     write(join(suite, 'tasks', id, 'task.json'), JSON.stringify({
       id, name: `T${id}`, statement: 's', inputs: [{ name: 'n', type: 'number', description: 'd' }],
@@ -96,6 +103,9 @@ function box(t, { presets, experiment = {} } = {}) {
     }));
     write(join(suite, 'tasks', id, 'tests.jsonl'), '{"input":[1],"output":1}\n');
   }
+  write(join(suite, 'published', '02__x.js'), 'function g(){}');
+  const suiteHash = hashSuite(suite);
+  write(join(suite, 'suite.json'), JSON.stringify({ id: 'codegolf-js', hash: suiteHash, importedAt: '2026-01-01T00:00:00.000Z' }));
   mkdirSync(join(root, 'data', 'rhino'), { recursive: true });
   for (const version of Object.keys(RHINO)) copyFileSync(join(JARS, jarName(version)), join(root, 'data', 'rhino', jarName(version)));
 
@@ -116,7 +126,7 @@ function box(t, { presets, experiment = {} } = {}) {
     run: fakeRun(commands, calls), sleep: async () => {}, ollama, fetchJars: async () => {},
     identity: { user: USER, host: HOST }, ...overrides,
   });
-  return { base, home, root, runsRoot, agent, write, run, model, calls, ollama, paths: { extension, helper, loose, skill } };
+  return { base, home, root, runsRoot, agent, write, run, model, calls, ollama, suite, suiteHash, paths: { extension, helper, loose, skill } };
 }
 
 const refuses = (promise, ...patterns) => assert.rejects(promise, (error) => {
@@ -154,7 +164,7 @@ test('returns the arms, the tasks, the effective context and a manifest', async 
   assert.equal(manifest.bench.commit, 'c'.repeat(40));
   assert.equal(manifest.bench.dirty, false);
   assert.match(manifest.bench.source, /^[0-9a-f]{64}$/);
-  assert.deepEqual(manifest.suites, [{ id: 'codegolf-js', hash: 'f'.repeat(64) }]);
+  assert.deepEqual(manifest.suites, [{ id: 'codegolf-js', hash: b.suiteHash }]);
   assert.equal(manifest.prompt.version, 1);
   assert.match(manifest.grader.harness, /^[0-9a-f]{64}$/);
   assert.equal(manifest.grader.java, 'java version "1.8.0_1"');
@@ -200,8 +210,9 @@ test('two preflights of an unchanged machine give the same fingerprint, whatever
   b.model.parameters = 'temperature   0.8\ntop_p    1\nnum_ctx   65536';
   b.write(join(b.agent, 'skills', 'tdd', '.DS_Store'), 'finder');
   b.write(join(b.root, 'data', 'suites', 'codegolf-js', 'suite.json'),
-    JSON.stringify({ id: 'codegolf-js', hash: 'f'.repeat(64), importedAt: '2027-01-01T00:00:00.000Z' }));
-  const second = await b.run({ runsRoot: join(b.base, 'other-runs') });
+    JSON.stringify({ id: 'codegolf-js', hash: b.suiteHash, importedAt: '2027-01-01T00:00:00.000Z' }));
+  b.write(join(b.suite, 'published', '02__y.js'), 'otra solución publicada');
+  const second = await b.run({ runsRoot: join(b.base, 'other-runs') }, { ps: () => ({ stdout: RUNNER_PS(60001) }) });
   assert.deepEqual(second.manifest, first.manifest);
   assert.equal(second.fingerprint, first.fingerprint);
 });
@@ -433,4 +444,36 @@ test('a rehearsal is refused against port 11434 or another machine', async (t) =
     await refuses(b.run({ rehearsal: true, baseUrl }), /ensayo/);
   }
   assert.ok(!warmed(b));
+});
+
+// ---- fix round ----
+
+test('the suite hash is recomputed: a changed task or test is refused, a published solution is not counted', async (t) => {
+  const b = box(t);
+  writeFileSync(join(b.suite, 'published', '02__x.js'), 'cambiada');
+  await b.run();
+  for (const file of [join(b.suite, 'tasks', '02', 'tests.jsonl'), join(b.suite, 'tasks', '25', 'task.json')]) {
+    const original = readFileSync(file, 'utf8');
+    writeFileSync(file, `${original} `);
+    await refuses(b.run(), /huella/, /codegolf-js/);
+    writeFileSync(file, original);
+  }
+  b.write(join(b.suite, 'tasks', '02', 'extra.txt'), 'x');
+  await refuses(b.run(), /huella/);
+});
+
+test('the manifest records the model runner settings, without model, port, host or paths, and the Node version', async (t) => {
+  const b = box(t);
+  const { manifest } = await b.run();
+  assert.deepEqual(manifest.ollama.server, ['--batch-size 512', '--ctx-size 65536', '--flash-attn', '--n-gpu-layers 999', '--parallel 1', '--threads 8']);
+  assert.deepEqual(manifest.node, { version: process.version });
+  assert.ok(!JSON.stringify(manifest).includes('/.ollama/'));
+});
+
+test('without a model runner under the Ollama server the preflight refuses; a rehearsal records none', async (t) => {
+  const b = box(t);
+  const alone = { ps: () => ({ stdout: '  500     1 /Applications/Ollama.app/Contents/Resources/ollama serve\n' }) };
+  await refuses(b.run({}, alone), /proceso del modelo/);
+  const rehearsal = await b.run({ rehearsal: true, baseUrl: 'http://127.0.0.1:5' }, alone);
+  assert.equal(rehearsal.manifest.ollama.server, null);
 });

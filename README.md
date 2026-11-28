@@ -42,15 +42,18 @@ El experimento largo puede tardar hasta unas 30 horas (60 corridas de hasta 30 m
 
 ## Pausar
 
-- `Ctrl-C` una vez: termina la corrida en curso (con su calificación), la guarda y sale.
+- `Ctrl-C` una vez: deja terminar la corrida en curso (con su calificación), la guarda y sale. Si se pulsa justo cuando la corrida está acabando, puede perderse esa corrida (se repite al reanudar).
 - `Ctrl-C` otra vez: aborta la corrida en curso, que no se guarda.
-- Desde otra terminal: `node bin/pi-here-bench.mjs pause <nombre>`.
+- Desde otra terminal: `node bin/pi-here-bench.mjs pause <nombre>`. Vale también mientras el banco arranca y carga el modelo.
+- Cerrar la terminal (o `kill`) aborta la corrida en curso, que no se guarda.
+
+Solo corre un banco a la vez en el equipo, sea del experimento que sea: un segundo `run` se niega y dice cuál corre.
 
 ## Reanudar
 
 Ejecuta otra vez la misma orden `run`. Las corridas guardadas no se repiten. Si cambió algo que decide los resultados, se niega y dice qué campo es distinto: o lo devuelves a como estaba, o cambias `name` en el experimento para empezar otro.
 
-El banco se detiene solo tras 3 averías seguidas en una corrida, o ante un fallo que no se arregla reintentando. El motivo queda en la salida y en `results/<nombre>/bench.log`; después se puede reanudar.
+Tras una avería, antes de reintentar, el banco espera a que Ollama responda (hasta unos 10 minutos). Se detiene solo tras 3 averías seguidas en una corrida, si Ollama no vuelve, si cambia la versión de `pi` o de Ollama entre corridas, o ante un fallo que no se arregla reintentando. El motivo queda en la salida y en `results/<nombre>/bench.log`; después se puede reanudar.
 
 ## Ver el avance
 
@@ -96,17 +99,21 @@ Corre contra un Ollama falso (`test/fake-ollama.mjs`). Los resultados van a `res
 
 - Hasta pasar: segundos hasta la primera solución que pasa; las que no pasan cuentan como el límite. Si solo pasa el archivo final, cuenta la duración entera de la corrida.
 - Puntaje: (mejor tamaño publicado / bytes)²; 0 si no pasa.
-- Tokens de salida: la mediana deja fuera las corridas cortadas por el límite de tiempo (`sin_tiempo`), que registran 0 tokens para la respuesta interrumpida. En el CSV, sus tokens están infravalorados.
+- Pasa: alguna copia guardada de la solución pasó todos los tests dentro del límite. Si el archivo final también pasa está en `final_pass`.
+- Tokens de salida: la mediana deja fuera las corridas `sin_tiempo` y `error_modelo`, que registran 0 tokens para la respuesta que falló. En el CSV, sus tokens están infravalorados.
+- Turnos y tiempo de modelo incluyen los reintentos que hizo `pi` dentro de la corrida; `skills_read` sale de leer las órdenes y puede fallar en ambos sentidos.
 
 ## Límites conocidos
 
 - El banco llama a `pi` directamente; no se ha comprobado que equivalga a `ollama launch pi`.
 - `sandbox-exec` está marcado como obsoleto en macOS.
 - El modelo puede volver a consultarse a sí mismo a través del intermediario.
-- Ollama parece no respetar el máximo de tokens de salida pedido (sin confirmar).
+- `pi` pide como máximo 16384 tokens de salida por respuesta; Ollama parece no respetarlo (sin confirmar).
+- Todos los brazos, `bare` incluido, pueden leer todos los paquetes y extensiones de `pi` instalados (los necesita el sandbox). Antes de fiarte de «bare», mira `skills_read` en el CSV.
+- Un Ollama colgado (que no responde pero no corta) queda como `sin_tiempo`, no como avería.
 - Un proceso desvinculado que borre su entorno y salga de la carpeta de la corrida no se encontraría.
 - Un trabajo en segundo plano que escriba la solución justo después de que el modelo termine podría puntuarse.
 - El calificador local limita cada ejecución a 150 s, no a los 20 s del juez. Su calibración está en [docs/calibracion-rhino.md](docs/calibracion-rhino.md).
 - Que otros no usen la GPU solo se comprueba al arrancar, no entre corridas.
 - Si el banco se cae o se mata con `kill -9`, pueden quedar procesos vivos: búscalos y ciérralos antes de seguir.
-- El orden de los brazos rota por bloque en todo el plan: con dos brazos y un número par de tareas, cada tarea tiene el mismo orden en todas las repeticiones.
+- El orden de los brazos se desplaza según la posición de la tarea más la repetición: con dos brazos, tareas vecinas alternan el orden, y cada tarea lo alterna de una repetición a la siguiente.

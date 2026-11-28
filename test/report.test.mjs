@@ -302,3 +302,47 @@ test('the README holds no home path nor user name', () => {
   assert.doesNotMatch(text, /\/Users\/|\/home\//);
   assert.ok(!text.toLowerCase().includes(userInfo().username.toLowerCase()));
 });
+
+// ---- fix round ----
+
+test('CSV cells that a spreadsheet would run as a formula start with a quote; numbers never do', () => {
+  const records = [rec('02', 1, 'bare', { end: '=cmd|x', deliverable: '+1', finishedAt: '@now', metrics: { skillsRead: [] } }),
+    rec('05', 1, 'bare', { score: -1, bestBytes: -5, end: '-x', deliverable: '\tt', attempt: 1 })];
+  records[1].task = '\rr';
+  const csv = toCsv(records);
+  assert.match(csv, /,'=cmd\|x,'\+1,/);
+  assert.match(csv, /,'@now/);
+  assert.match(csv, /,'-x,'\tt,/);
+  assert.match(csv, /"'\rr"/);
+  assert.match(csv, /,-5,-1,/);
+});
+
+test('token medians leave out error_modelo as well as sin_tiempo', () => {
+  const records = [
+    rec('02', 1, 'bare', { metrics: { tokensOut: 100 } }), rec('02', 1, 'sp', { metrics: { tokensOut: 100 } }),
+    rec('05', 1, 'bare', { end: 'error_modelo', metrics: { tokensOut: 0 } }), rec('05', 1, 'sp', { end: 'sin_tiempo', metrics: { tokensOut: 0 } }),
+  ];
+  const { byArm } = summarize(records, { ...EXPERIMENT, reps: 1 });
+  assert.equal(byArm.bare.medianTokensOut, 100);
+  assert.equal(byArm.sp.medianTokensOut, 100);
+  assert.match(summaryMarkdown({ ...MANIFEST, experiment: { ...EXPERIMENT, reps: 1 } }, records), /error_modelo/);
+});
+
+test('the published summary defines pasa, calls the score approximate and marks slow grading', (t) => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'report-fix-')));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const records = fourRecords();
+  records[0].slowGrading = true;
+  publishReport(join(base, 'out'), { manifest: MANIFEST, fingerprint: 'f', records },
+    { home: '/nonexistent-home', identity: { user: 'nadie-aqui', host: 'ningun-equipo.local' } });
+  const text = readFileSync(join(base, 'out', 'resumen.md'), 'utf8');
+  assert.match(text, /«pasa»: alguna copia guardada pasó dentro del límite/);
+  assert.match(text, /final_pass/);
+  assert.match(text, /aproximado/);
+  assert.match(text, /Calificación lenta \(> 20 s\)/);
+  const header = text.split('\n').find((line) => line.includes('Calificación lenta'));
+  const cells = header.split('|').map((cellText) => cellText.trim());
+  const column = cells.indexOf('Calificación lenta (> 20 s)');
+  const rows = text.split('\n').filter((line) => /^\| 0[25] \|/.test(line)).map((line) => line.split('|').map((c) => c.trim())[column]);
+  assert.deepEqual(rows.sort(), ['no', 'no', 'no', 'sí']);
+});
