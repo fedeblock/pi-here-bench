@@ -217,6 +217,7 @@ test('connection errors, the proxy failing to reach Ollama included, are breakdo
 
 // Ollama's own texts when the process that runs the model dies or runs out of memory.
 const CRASHES = [
+  'an error was encountered while running the model: unexpected EOF',
   'model runner has unexpectedly stopped, this may be due to resource limitations or an internal error, check ollama server logs for details',
   'llama-server process has terminated: signal: killed',
   'llama-server process no longer running: -1 ',

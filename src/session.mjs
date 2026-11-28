@@ -16,7 +16,7 @@ const CONNECTION_ERROR = /^(?:fetch failed|Connection error\.(?::|$))|^502: \{"m
 // Ollama's own words when the process that runs the model dies or runs out of
 // memory, anchored for the same reason: bare inside a stream already begun
 // (quoted if Ollama sends a string), after the status in an HTTP 5xx.
-const RUNNER_CRASH = /^(?:5\d\d: \{"message":"|"?)(?:model runner has unexpectedly stopped|llama-server process (?:has terminated|no longer running)|error reading llama-server (?:chat )?response: (?:unexpected EOF|read tcp )|Compute error\.)/;
+const RUNNER_CRASH = /^(?:5\d\d: \{"message":"|"?)(?:model runner has unexpectedly stopped|an error was encountered while running the model:|llama-server process (?:has terminated|no longer running)|error reading llama-server (?:chat )?response: (?:unexpected EOF|read tcp )|Compute error\.)/;
 // Commands that show a file's content.
 const READERS = ['cat', 'head', 'tail', 'sed', 'less', 'more', 'awk', 'nl', 'bat'];
 // Quoted text, redirections, command separators and words. Not a shell.
