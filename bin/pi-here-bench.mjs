@@ -11,6 +11,7 @@ import { plan, safeSegment } from '../src/matrix.mjs';
 import { DEFAULT_BASE_URL, warm } from '../src/ollama.mjs';
 import { preflight } from '../src/preflight.mjs';
 import { startProxy } from '../src/proxy.mjs';
+import { publishReport, readResults, summaryMarkdown, toCsv } from '../src/report.mjs';
 import { makeConductor, runExperiment } from '../src/runner.mjs';
 import { openStore } from '../src/store.mjs';
 
@@ -18,6 +19,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const USAGE = `Uso: pi-here-bench import codegolf
      pi-here-bench run <experimento.json> [--results <carpeta>]
      pi-here-bench pause <nombre> [--results <carpeta>]
+     pi-here-bench report <nombre> [--results <carpeta>] [--publish <carpeta nueva>]
 
 Ensayo con un Ollama falso (nunca el real; omite las comprobaciones de GPU,
 Songe y otras sesiones de pi, y lo deja escrito en el manifiesto):
@@ -46,6 +48,34 @@ function pauseCommand(name, results) {
   }
   writeFileSync(join(dir, 'PAUSE'), `${new Date().toISOString()}\n`);
   console.log(`Pedida la pausa de \`${name}\`: termina la corrida en curso y sale. Para seguir, vuelve a ejecutar \`run\`.`);
+  return 0;
+}
+
+// Reads only, so it is safe while the experiment runs. Never runs the preflight.
+function reportCommand(name, { results, publish }) {
+  safeSegment(name, 'El experimento');
+  const dir = join(results ?? defaultResults(false), name);
+  let found = readResults(dir);
+  if (!found) {
+    // Nothing run yet: the experiment file still says how many runs there are.
+    const file = join(ROOT, 'experiments', `${name}.json`);
+    if (publish !== undefined || !existsSync(file)) {
+      console.error(`No hay resultados de \`${name}\` en ${dir}`);
+      return 1;
+    }
+    console.log(`Todavía no hay resultados en ${dir}\n`);
+    console.log(summaryMarkdown({ experiment: parseExperiment(JSON.parse(readFileSync(file, 'utf8'))) }, []));
+    return 0;
+  }
+  console.log(summaryMarkdown(found.manifest, found.records));
+  if (publish === undefined) {
+    const csv = join(dir, 'corridas.csv');
+    writeFileSync(csv, toCsv(found.records));
+    console.log(`CSV local, con los títulos de los diálogos (no lo publiques): ${csv}`);
+  } else {
+    publishReport(publish, found);
+    console.log(`Carpeta para publicar: ${publish}`);
+  }
   return 0;
 }
 
@@ -114,7 +144,7 @@ async function main(argv) {
   try {
     parsed = parseArgs({
       args: argv, allowPositionals: true,
-      options: { results: { type: 'string' }, 'rehearsal-upstream': { type: 'string' } },
+      options: { results: { type: 'string' }, 'rehearsal-upstream': { type: 'string' }, publish: { type: 'string' } },
     });
   } catch (error) {
     console.error(`${error.message}\n\n${USAGE}`);
@@ -123,12 +153,20 @@ async function main(argv) {
   const { positionals: [command, argument, ...rest], values } = parsed;
   const results = values.results === undefined ? undefined : resolve(values.results);
   const rehearsalUpstream = values['rehearsal-upstream'];
+  const publish = values.publish === undefined ? undefined : resolve(values.publish);
+  if (publish !== undefined && command !== 'report') {
+    console.error(USAGE);
+    return 2;
+  }
   try {
     if (command === 'import' && argument === 'codegolf' && !rest.length && results === undefined && rehearsalUpstream === undefined) {
       return await importCommand();
     }
     if (command === 'run' && argument && !rest.length) return await runCommand(argument, { results, rehearsalUpstream });
     if (command === 'pause' && argument && !rest.length && rehearsalUpstream === undefined) return pauseCommand(argument, results);
+    if (command === 'report' && argument && !rest.length && rehearsalUpstream === undefined) {
+      return reportCommand(argument, { results, publish });
+    }
   } catch (error) {
     console.error(`Error: ${error.message}`);
     return 1;
