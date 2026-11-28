@@ -1,5 +1,5 @@
 // Ollama's own API, for what the bench asks of it outside the runs: the model's
-// parameters, what is loaded and with what context, and loading a model ahead.
+// parameters, the server's version, what is loaded and with what context, and loading a model ahead.
 // Whether Ollama is still generating is asked of the proxy (`waitIdle`), which
 // sees every request of a run.
 import { BenchBreakdown } from './errors.mjs';
@@ -42,6 +42,13 @@ export async function showModel(name, { baseUrl } = {}) {
     parameters: typeof info.parameters === 'string' ? info.parameters : '',
     quantization: info.details?.quantization_level ?? null,
   };
+}
+
+/** `/api/version`: the version of the server that is running, which may not be the installed app's. */
+export async function ollamaVersion({ baseUrl } = {}) {
+  const { version } = await call('api/version', { baseUrl });
+  if (typeof version !== 'string' || !version) throw new BenchBreakdown('Ollama no informa su versión en /api/version');
+  return version;
 }
 
 /** `/api/ps`: the models loaded now, `[{name, digest, context_length}]`. */

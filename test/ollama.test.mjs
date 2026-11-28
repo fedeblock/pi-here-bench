@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { BenchBreakdown } from '../src/errors.mjs';
-import { loadedModels, showModel, warm } from '../src/ollama.mjs';
+import { loadedModels, ollamaVersion, showModel, warm } from '../src/ollama.mjs';
 import { startFakeOllama } from './fake-ollama.mjs';
 
 const MODEL = 'qwen-test:q8_0';
@@ -45,6 +45,14 @@ test('showModel reads the parameters and the quantization of /api/show', async (
 test('showModel keeps the digest when Ollama gives one', async () => {
   const { baseUrl } = await fixed(200, JSON.stringify({ parameters: '', details: { quantization_level: 'Q4_K_M' }, digest: 'abc' }));
   assert.deepEqual(await showModel(MODEL, { baseUrl }), { digest: 'abc', parameters: '', quantization: 'Q4_K_M' });
+});
+
+test('ollamaVersion reads the version of the running server', async () => {
+  const server = await fixed(200, JSON.stringify({ version: '0.40.19' }));
+  assert.equal(await ollamaVersion({ baseUrl: server.baseUrl }), '0.40.19');
+  assert.deepEqual(server.seen, ['GET /api/version']);
+  const { baseUrl } = await fixed(200, '{}');
+  await assert.rejects(ollamaVersion({ baseUrl }), BenchBreakdown);
 });
 
 test('loadedModels lists name, digest and effective context of /api/ps', async () => {
