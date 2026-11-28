@@ -116,6 +116,8 @@ Resultado: 14 PASS, 0 FAIL, 0 INCONCLUSIVE.
 
 ## Qué queda por comprobar con el modelo real
 
+Esta lista se escribió antes de la sonda real. Sus resultados están en «Resultados con el modelo real», al final. La comprobación B sigue pendiente.
+
 Nada de lo anterior dice algo del modelo real. Falta ver:
 
 - si el modelo real escribe `a.txt` y si termina en menos de 10 min con `medium`;
@@ -138,3 +140,46 @@ node scripts/probe.mjs
 ```
 
 La comprobación A con el modelo real puede tardar varios minutos por brazo, y C unos 40 s. Si A falla por el sandbox, mira las denegaciones de ese momento con `log show --last 5m --style compact --predicate 'sender == "Sandbox"'`. Amplía `defaultReadAllow` con la ruta mínima de lectura y anótala aquí. Una escritura fuera de la corrida nunca se concede.
+
+## Resultados con el modelo real (2026-11-28)
+
+Sonda sobre una copia del commit `a78a4a1`, con `pi` 1.6.1 y Ollama 0.40.19 (la versión de Ollama es la que estaba instalada; los registros de la sonda no la guardan). Registros en `results/probe/real-2026-11-28T13-11-43Z/`, fuera del repositorio. Las comprobaciones fueron A y C. **La comprobación B, la equivalencia con `ollama launch pi`, no se hizo.**
+
+**Resultado: 14 PASS, 0 FAIL, 0 INCONCLUSIVE**, sin interrupción.
+
+**Modelo**, `ollama/qwen3.8-pi-adapted:q8_0`:
+
+- cuantización `Q8_0`;
+- parámetros de `/api/show`: `num_ctx 65536`, `temperature 0.8`, `top_p 1`;
+- contexto efectivo en `/api/ps`: 65536, informado con el nombre exacto del modelo;
+- digest `947288dddd3bdd547a16c77c47164fb3b3801adbb607ccbf35204685f4e2e197`.
+
+**A, `pi` en el sandbox.** Pasaron las seis comprobaciones de cada brazo.
+
+| | `bare` | `superpowers` |
+|---|---|---|
+| `get_state` | `ollama`, el modelo pedido, razonamiento `medium` | igual |
+| `agent_settled` | 13,6 s | 21,4 s |
+| `./a.txt` | contiene `ok` | contiene `ok` |
+| Skills, en la sesión y en la primera petición | ninguna | las siete declaradas |
+| Peticiones al modelo | 2 | 3 |
+
+Las siete skills: using-superpowers, brainstorming, writing-plans, executing-plans, test-driven-development, systematic-debugging y verification-before-completion.
+
+**C, `abort` corta la generación.**
+
+- Los procesos del modelo fueron `ollama serve` y su hijo `llama-server`.
+- Antes de `abort` (a los 20 s): CPU 9,8 %, GPU 99 %, 1 petición en curso. Con este modelo la actividad se ve en la GPU, no en la CPU.
+- `clear_queue` y `abort` respondieron al instante.
+- El intermediario quedó sin peticiones en 0,0 s.
+- A 1,2 s: CPU 0 %, GPU 98 %. A 2,4 s: CPU 0 %, GPU 0 %. La GPU se mide en toda la máquina.
+
+**Petición de `pi`**, igual en las seis que pasaron por el intermediario (A y C):
+
+- `reasoning_effort: "medium"`;
+- `max_completion_tokens: 16384`;
+- `stream: true`, `stream_options.include_usage` y `store: false`;
+- sin `temperature` ni `top_p`: se aplican los del Modelfile;
+- herramientas `read`, `bash`, `edit` y `write`, también en el brazo `superpowers`.
+
+Ollama aceptó las peticiones tal como llegaron por el intermediario. La salida de error de `pi` quedó vacía en las tres corridas.
