@@ -10,3 +10,22 @@
 - **Cómo probarlo:** mismo prompt corto en cada nivel, varias veces; comparar lo que `pi` envía, el texto de razonamiento y los tokens de salida. En la sesión 22 `usage.reasoning` aparece en 0 pese a haber razonado, así que ese campo no sirve solo.
 - **Necesita:** la GPU libre.
 - **Bloquea:** experimentos con `variable: thinking` y cualquier uso de `xhigh`. No afecta a comparar presets con esfuerzo fijo `medium`. Verificar también el modelo `qwen3.8:27b-q4_k_m`.
+
+## DT-2: el sandbox niega `/tmp`
+
+- **Apuntado:** 2026-11-30. **Estado:** pendiente.
+- **Qué pasa:** el modelo escribe en `/tmp` o abrevia `/private/tmp/…` como `/tmp/…` y recibe «Operation not permitted». En `superpowers-contra-bare` hubo algún permiso denegado en 20 de 30 corridas de cada brazo (no todos por `/tmp`).
+- **Por qué importa:** gasta turnos y tokens que en el uso normal no se gastarían.
+- **Cuidado:** cambiar el sandbox cambia la huella; hacerlo entre experimentos.
+
+## DT-3: el tope de salida no se respeta
+
+- **Apuntado:** 2026-11-30. **Estado:** pendiente.
+- **Qué pasa:** `pi` pide 16384 tokens como máximo y hubo respuestas de hasta 28976.
+- **Qué falta:** corregir el texto «sin confirmar» del informe (`src/report.mjs`) y del README, y decidir si el intermediario debe imponer el tope.
+
+## DT-4: no hay límite de tiempo por comando
+
+- **Apuntado:** 2026-11-30. **Estado:** por decidir.
+- **Qué pasa:** una prueba escrita por el modelo puede consumir casi todo el tiempo de la corrida (4 corridas por brazo con más de 10 minutos en herramientas).
+- **Duda:** es conducta real de `pi`; limitarla cambiaría lo que se mide.

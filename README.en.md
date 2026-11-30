@@ -24,6 +24,8 @@ cd pi-here-bench && npm install
 
 All commands run from the project folder (`cd pi-here-bench`).
 
+Results: [`superpowers` against `bare`](docs/resultados/superpowers-contra-bare/README.en.md) (60 runs, November 2026).
+
 What is tested and what is not: [docs/estado-fases-0-2.en.md](docs/estado-fases-0-2.en.md).
 
 ## Import the tasks
@@ -142,7 +144,7 @@ The names in quotes are the Spanish labels the report prints.
 - The benchmark calls `pi` directly; equivalence with `ollama launch pi` has not been checked.
 - `sandbox-exec` is marked as deprecated in macOS.
 - The model can query itself again through the proxy.
-- `pi` requests at most 16384 output tokens per answer; Ollama appears to ignore it (unconfirmed).
+- `pi` requests at most 16384 output tokens per answer; Ollama does not honour it: answers of up to 28976 tokens have been seen.
 - Every arm, `bare` included, can read every installed `pi` package and extension (the sandbox needs them). Before trusting "bare", look at `skills_read` in the CSV.
 - A hung Ollama (that does not answer but does not drop the connection) is recorded as `sin_tiempo`, not as a breakdown.
 - A detached process that wipes its environment and leaves the run folder would not be found.
@@ -151,3 +153,7 @@ The names in quotes are the Spanish labels the report prints.
 - That nothing else is using the GPU is checked only at startup, not between runs. Another model loaded in Ollama is looked for before and after each run, but one loaded and unloaded during a run would go unseen.
 - If the benchmark crashes or is killed with `kill -9`, processes may stay alive: find and close them before continuing.
 - Arm order shifts with the task's position plus the repetition: with two arms, neighbouring tasks alternate the order, and each task alternates it from one repetition to the next.
+
+## Licence
+
+[MIT](LICENSE). The tasks and the Rhino jars are downloaded from their origins and are not redistributed here.

@@ -22,6 +22,8 @@ cd pi-here-bench && npm install
 
 Todas las órdenes se ejecutan desde la carpeta del proyecto (`cd pi-here-bench`).
 
+Resultados: [`superpowers` contra `bare`](docs/resultados/superpowers-contra-bare/README.md) (60 corridas, noviembre de 2026).
+
 Qué está probado y qué no: [docs/estado-fases-0-2.md](docs/estado-fases-0-2.md).
 
 ## Importar las tareas
@@ -138,7 +140,7 @@ Corre contra un Ollama falso (`test/fake-ollama.mjs`). Los resultados van a `res
 - El banco llama a `pi` directamente; no se ha comprobado que equivalga a `ollama launch pi`.
 - `sandbox-exec` está marcado como obsoleto en macOS.
 - El modelo puede volver a consultarse a sí mismo a través del intermediario.
-- `pi` pide como máximo 16384 tokens de salida por respuesta; Ollama parece no respetarlo (sin confirmar).
+- `pi` pide como máximo 16384 tokens de salida por respuesta; Ollama no lo respeta: se han visto respuestas de hasta 28976 tokens.
 - Todos los brazos, `bare` incluido, pueden leer todos los paquetes y extensiones de `pi` instalados (los necesita el sandbox). Antes de fiarte de «bare», mira `skills_read` en el CSV.
 - Un Ollama colgado (que no responde pero no corta) queda como `sin_tiempo`, no como avería.
 - Un proceso desvinculado que borre su entorno y salga de la carpeta de la corrida no se encontraría.
@@ -147,3 +149,7 @@ Corre contra un Ollama falso (`test/fake-ollama.mjs`). Los resultados van a `res
 - Que otros no usen la GPU solo se comprueba al arrancar, no entre corridas. Otro modelo cargado en Ollama sí se busca antes y después de cada corrida, pero no se vería uno cargado y descargado durante ella.
 - Si el banco se cae o se mata con `kill -9`, pueden quedar procesos vivos: búscalos y ciérralos antes de seguir.
 - El orden de los brazos se desplaza según la posición de la tarea más la repetición: con dos brazos, tareas vecinas alternan el orden, y cada tarea lo alterna de una repetición a la siguiente.
+
+## Licencia
+
+[MIT](LICENSE). Las tareas y los jar de Rhino se descargan de sus orígenes y no se redistribuyen aquí.

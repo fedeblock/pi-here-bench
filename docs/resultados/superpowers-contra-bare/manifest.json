@@ -1,0 +1,264 @@
+{
+  "fingerprint": "54e304ee7d442175f1d8609b46ae8d4b80b6b675c03222ccdcfa64bf2d58a3e7",
+  "manifest": {
+    "experiment": {
+      "name": "superpowers-contra-bare",
+      "suites": [
+        {
+          "id": "codegolf-js",
+          "tasks": [
+            "02",
+            "05",
+            "10",
+            "20",
+            "22",
+            "25",
+            "27",
+            "28",
+            "29",
+            "31"
+          ]
+        }
+      ],
+      "reps": 3,
+      "timeLimitSec": 1800,
+      "fixed": {
+        "model": "ollama/qwen3.8-pi-adapted:q8_0",
+        "thinking": "medium",
+        "autoReply": false
+      },
+      "variable": "preset",
+      "values": [
+        "bare",
+        "superpowers"
+      ],
+      "reference": "bare"
+    },
+    "bench": {
+      "commit": "83844686e9dfe4e03485d111d2d140a74a81d851",
+      "dirty": false,
+      "source": "c312dfb963ea3578c70d2479b43f08fb4721145a55660da7853f99e4122125bd"
+    },
+    "pi": {
+      "version": "1.7.0"
+    },
+    "ollama": {
+      "version": "0.40.19",
+      "server": [
+        "--chat-template chatml",
+        "--context-shift",
+        "--flash-attn auto",
+        "--keep 4",
+        "--no-jinja",
+        "-b 512",
+        "-c 65536",
+        "-np 1",
+        "-ub 512"
+      ]
+    },
+    "node": {
+      "version": "v24.18.0"
+    },
+    "model": {
+      "name": "ollama/qwen3.8-pi-adapted:q8_0",
+      "digest": "947288dddd3bdd547a16c77c47164fb3b3801adbb607ccbf35204685f4e2e197",
+      "quantization": "Q8_0",
+      "parameters": [
+        "num_ctx 65536",
+        "temperature 0.8",
+        "top_p 1"
+      ],
+      "contextLength": 65536,
+      "maxOutputTokens": {
+        "value": 16384,
+        "source": "valor por defecto de pi"
+      },
+      "piEntry": {
+        "id": "qwen3.8-pi-adapted:q8_0",
+        "reasoning": true,
+        "input": [
+          "text"
+        ]
+      },
+      "piProvider": {
+        "api": "openai-completions"
+      }
+    },
+    "piSettings": {
+      "compaction": {
+        "enabled": true,
+        "keepRecentTokens": 20000,
+        "reserveTokens": 16000
+      },
+      "httpIdleTimeoutMs": 0,
+      "enableInstallTelemetry": false
+    },
+    "suites": [
+      {
+        "id": "codegolf-js",
+        "hash": "8c9a80b413d26e91698610af1cc78a517260a64c464fb8c18f141a5f9a9e86dc"
+      }
+    ],
+    "prompt": {
+      "version": 1
+    },
+    "grader": {
+      "harness": "6047b25be3e797434bc030c61b2eceebc2b92ecbfd2f44a78f151f1a13aa3041",
+      "java": "java version \"1.8.0_471\"",
+      "rhino": {
+        "1.7R4": {
+          "sha256": "eb4cbd05a48ee4448825da229e94115e68adc6c5638d29022914e1178c60a6c4",
+          "argv": [
+            "java",
+            "-Xss64m",
+            "-XX:-UsePerfData",
+            "-Djava.util.Arrays.useLegacyMergeSort=true",
+            "-Djava.awt.headless=true",
+            "-cp",
+            "rhino.jar",
+            "org.mozilla.javascript.tools.shell.Main",
+            "-opt",
+            "-1",
+            "-version",
+            "170"
+          ]
+        },
+        "1.7.7": {
+          "sha256": "73b8d6bbbd1a6a3a87ea0eea301996deac83f8d40b404518a10afd4d320b5b31",
+          "argv": [
+            "java",
+            "-Xss64m",
+            "-XX:-UsePerfData",
+            "-Djava.util.Arrays.useLegacyMergeSort=true",
+            "-Djava.awt.headless=true",
+            "-cp",
+            "rhino.jar",
+            "org.mozilla.javascript.tools.shell.Main",
+            "-opt",
+            "9",
+            "-version",
+            "200"
+          ]
+        }
+      }
+    },
+    "arms": [
+      {
+        "id": "bare",
+        "preset": "bare",
+        "thinking": "medium",
+        "autoReply": false,
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "piArgs": [
+          "--model",
+          "ollama/qwen3.8-pi-adapted:q8_0",
+          "--thinking",
+          "medium",
+          "--tools",
+          "read,bash,edit,write",
+          "--no-extensions",
+          "--no-skills",
+          "--no-context-files",
+          "--no-prompt-templates",
+          "--no-mcp"
+        ],
+        "extensions": [],
+        "skills": []
+      },
+      {
+        "id": "superpowers",
+        "preset": "superpowers",
+        "thinking": "medium",
+        "autoReply": false,
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "piArgs": [
+          "--model",
+          "ollama/qwen3.8-pi-adapted:q8_0",
+          "--thinking",
+          "medium",
+          "--no-extensions",
+          "--extension",
+          "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/.pi/extensions/superpowers.ts",
+          "--no-skills",
+          "--skill",
+          "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/using-superpowers",
+          "--skill",
+          "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/brainstorming",
+          "--skill",
+          "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/writing-plans",
+          "--skill",
+          "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/executing-plans",
+          "--skill",
+          "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/test-driven-development",
+          "--skill",
+          "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/systematic-debugging",
+          "--skill",
+          "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/verification-before-completion",
+          "--no-context-files",
+          "--no-prompt-templates",
+          "--no-mcp"
+        ],
+        "extensions": [
+          {
+            "path": "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/.pi/extensions/superpowers.ts",
+            "package": "@tsubus/pi-superpowers",
+            "version": "7.0.2",
+            "hash": "95b10cb4ece7754410831c32bac9b469c5fbdf9eb71ff6ab62d7467434309f7c"
+          }
+        ],
+        "skills": [
+          {
+            "name": "using-superpowers",
+            "path": "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/using-superpowers",
+            "hash": "eae0596ecf8f72c67658ebb4e64085ee0513efe674d815f1ebc53a6d70b10382"
+          },
+          {
+            "name": "brainstorming",
+            "path": "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/brainstorming",
+            "hash": "7cf1b3deb35d971a4aa46edb8bbdbe673e48947953fb300de7689906fcf08ac2"
+          },
+          {
+            "name": "writing-plans",
+            "path": "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/writing-plans",
+            "hash": "d54176f36f9a3d9e7a6d24a4f139a935f49b3f3e9a8bb02be173df74995ac1c9"
+          },
+          {
+            "name": "executing-plans",
+            "path": "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/executing-plans",
+            "hash": "904eb5697f92b4e1e27d4daa13dbf83003468f5323de954101b3a9e71b254503"
+          },
+          {
+            "name": "test-driven-development",
+            "path": "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/test-driven-development",
+            "hash": "22bbb45c34851a5f57765691d94c548219415a0362a4683dfaa8f02a97c8120f"
+          },
+          {
+            "name": "systematic-debugging",
+            "path": "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/systematic-debugging",
+            "hash": "7d8fb09ddbee1eda9c5a94afc9a8ea3db4b6522045df3fc9af4fd50b5662ed1a"
+          },
+          {
+            "name": "verification-before-completion",
+            "path": "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/verification-before-completion",
+            "hash": "172c739db92c5f1811444bbc56db340f4adf4c6aecb9a23e4ce587ce62f499af"
+          }
+        ]
+      }
+    ],
+    "machine": {
+      "chip": "Apple M1 Ultra",
+      "memoryBytes": 68719476736,
+      "macOS": "26.6.2 (25G83)"
+    }
+  }
+}

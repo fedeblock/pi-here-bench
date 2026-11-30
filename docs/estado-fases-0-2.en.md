@@ -2,11 +2,11 @@
 
 [Español](estado-fases-0-2.md) · **English**
 
-Date: 2026-11-28. Branch: `fases-0-2`. Design: [spec](superpowers/specs/2026-11-27-pi-here-bench-design.md). Plan: [plan](superpowers/plans/2026-11-27-pi-here-bench-fases-0-2.md) (both in Spanish). Usage: [README](../README.en.md).
+Date: 2026-11-30. Branch: `fases-0-2`. Design: [spec](superpowers/specs/2026-11-27-pi-here-bench-design.md). Plan: [plan](superpowers/plans/2026-11-27-pi-here-bench-fases-0-2.md) (both in Spanish). Usage: [README](../README.en.md).
 
 ## In one sentence
 
-The plan's 14 tasks are built and the smoke test with the real model ran cleanly; **the full experiment has not been run**, so there are no results to publish yet.
+The plan's 14 tasks are built and **the first full experiment has been run** (60 runs): [results](resultados/superpowers-contra-bare/README.en.md).
 
 ## What there is
 
@@ -29,22 +29,22 @@ Defined experiments:
 | Grader calibration | 704 of 704 published solutions | See [calibracion-rhino.en.md](calibracion-rhino.en.md) |
 | Phase 0 with the real model (A: `pi` in the sandbox; C: abort stops the GPU) | 14 of 14 | `qwen3.8-pi-adapted:q8_0`, `pi` 1.6.1, Ollama 0.40.19, commit `a78a4a1`. See [fase0.md](fase0.md) (Spanish) |
 | Real smoke test (`humo`), 2026-11-28 | 2 of 2 runs in 3 min 22 s; both `terminó` (finished), `no_pasa` (did not pass) because of errors in the solutions | `pi` 1.7.0, Ollama 0.40.19, commit `58cd57f` |
+| Full experiment `superpowers-contra-bare`, 28–29 November | 60 of 60, no breakdowns or repeats; includes a pause and a resume, and cut-offs at the time limit | `pi` 1.7.0, Ollama 0.40.19, tag `superpowers-contra-bare-v1` |
 | Publishing (`--publish`) that smoke test | Produces the three files, with no paths, user, machine name or code | Real data |
 | End-to-end rehearsals with a fake model | Pause, resume, time limit, double `Ctrl-C`, refusal of a second `run` and of another loaded model | Real `pi` 1.7.0 |
 
 ## What is not verified or not done
 
-- **The full experiment.** The smoke test does not cover the time limit, pause or resume with the real model; only with the fake one.
 - **Check B** (equivalence with `ollama launch pi`): not built.
 - **DT-1** (what each reasoning level actually does): pending, see [deuda-tecnica.md](deuda-tecnica.md) (Spanish).
 - No real crash message from the Ollama engine has been seen; recognising one relies on the texts contained in the program.
 
 ## Next step
 
-1. Close every `pi` session, `songe pause`, free GPU and only the experiment's model loaded.
-2. `node bin/pi-here-bench.mjs run experiments/superpowers-contra-bare.json`. Runs go repetition by repetition, so pausing after the first 20 leaves a complete pilot (all 10 problems with both arms) that can be published as partial and resumed later without repeating anything.
+1. Before the next experiment, resolve [DT-2 to DT-4](deuda-tecnica.md) (Spanish).
+2. Choose the next variable.
 
-Still to decide: the later roadmap. Proposed, not approved: phase 3 (paired intervals, HTML, minutes and tokens per solved problem), phase 4 (Aider Polyglot), an own multi-stage suite and a SWE-bench sample after a feasibility study.
+Still to decide: the later roadmap. Proposed, not approved: phase 3 (paired intervals, HTML, minutes and tokens per solved problem), phase 4 (Aider Polyglot), an own multi-stage suite and a SWE-bench sample after a feasibility study. Raised and not designed: evaluating writing and comparing other local models (Mistral, Gemma).
 
 ## Decisions taken while building
 

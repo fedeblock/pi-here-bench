@@ -2,11 +2,11 @@
 
 **Español** · [English](estado-fases-0-2.en.md)
 
-Fecha: 2026-11-28. Rama: `fases-0-2`. Diseño: [spec](superpowers/specs/2026-11-27-pi-here-bench-design.md). Plan: [plan](superpowers/plans/2026-11-27-pi-here-bench-fases-0-2.md). Uso: [README](../README.md).
+Fecha: 2026-11-30. Rama: `fases-0-2`. Diseño: [spec](superpowers/specs/2026-11-27-pi-here-bench-design.md). Plan: [plan](superpowers/plans/2026-11-27-pi-here-bench-fases-0-2.md). Uso: [README](../README.md).
 
 ## En una frase
 
-Las 14 tareas del plan están construidas y la prueba corta con el modelo real terminó bien; **el experimento completo no se ha corrido**, así que todavía no hay resultados que publicar.
+Las 14 tareas del plan están construidas y **el primer experimento completo está corrido** (60 corridas): [resultados](resultados/superpowers-contra-bare/README.md).
 
 ## Qué hay
 
@@ -29,22 +29,22 @@ Experimentos definidos:
 | Calibración del calificador | 704 de 704 soluciones publicadas | Ver [calibracion-rhino.md](calibracion-rhino.md) |
 | Fase 0 con el modelo real (A: `pi` en el sandbox; C: abortar detiene la GPU) | 14 de 14 | `qwen3.8-pi-adapted:q8_0`, `pi` 1.6.1, Ollama 0.40.19, commit `a78a4a1`. Ver [fase0.md](fase0.md) |
 | Prueba corta real (`humo`), 2026-11-28 | 2 de 2 corridas en 3 min 22 s; ambas `terminó`, `no_pasa` por errores de la solución | `pi` 1.7.0, Ollama 0.40.19, commit `58cd57f` |
+| Experimento completo `superpowers-contra-bare`, 28–29 de noviembre | 60 de 60, sin averías ni repeticiones; incluye una pausa y una reanudación, y cortes por límite de tiempo | `pi` 1.7.0, Ollama 0.40.19, etiqueta `superpowers-contra-bare-v1` |
 | Publicación (`--publish`) con esa prueba | Genera los tres archivos, sin rutas, usuario, equipo ni código | Datos reales |
 | Ensayos de punta a punta con modelo falso | Pausa, reanudación, límite de tiempo, doble `Ctrl-C`, rechazo de un segundo `run` y de otro modelo cargado | `pi` 1.7.0 real |
 
 ## Qué no está verificado ni hecho
 
-- **El experimento completo.** La prueba corta no cubre el límite de tiempo, la pausa ni la reanudación con el modelo real; solo con el falso.
 - **Comprobación B** (equivalencia con `ollama launch pi`): no construida.
 - **DT-1** (qué hace cada nivel de razonamiento): pendiente, ver [deuda-tecnica.md](deuda-tecnica.md).
 - No se ha visto un mensaje real de caída del motor de Ollama; su reconocimiento sale de los textos que contiene el programa.
 
 ## Siguiente paso
 
-1. Cerrar toda sesión de `pi`, `songe pause`, GPU libre y solo el modelo del experimento cargado.
-2. `node bin/pi-here-bench.mjs run experiments/superpowers-contra-bare.json`. Las corridas van por repetición, así que pausar tras las primeras 20 deja un piloto completo (los 10 problemas con los 2 brazos) que se puede publicar como parcial y reanudar después sin repetir nada.
+1. Antes del próximo experimento, resolver [DT-2 a DT-4](deuda-tecnica.md).
+2. Elegir la variable siguiente.
 
-Pendiente de decidir: la hoja de ruta posterior. Propuesta, no aprobada: fase 3 (intervalos pareados, HTML, minutos y tokens por problema resuelto), fase 4 (Aider Polyglot), una suite propia de varias etapas y una muestra de SWE-bench tras estudiar su viabilidad.
+Pendiente de decidir: la hoja de ruta posterior. Propuesta, no aprobada: fase 3 (intervalos pareados, HTML, minutos y tokens por problema resuelto), fase 4 (Aider Polyglot), una suite propia de varias etapas y una muestra de SWE-bench tras estudiar su viabilidad. Planteado y sin diseñar: evaluar redacción y comparar otros modelos locales (Mistral, Gemma).
 
 ## Decisiones tomadas durante la construcción
 
