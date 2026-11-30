@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { BenchBreakdown } from './errors.mjs';
@@ -50,7 +50,8 @@ export async function fetchJars(dir, { fetchFn = fetch } = {}) {
       throw new BenchBreakdown(`No se pudo descargar ${url}: ${error.message}`);
     }
     if (sha256(body) !== expected) throw new BenchBreakdown(`${url} no coincide con su SHA-256`);
-    const partial = `${path}.partial`;
+    // Several processes may download at once: each writes its own temporary file.
+    const partial = `${path}.${process.pid}.${randomUUID()}.partial`;
     try {
       writeFileSync(partial, body);
       renameSync(partial, path);

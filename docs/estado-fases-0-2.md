@@ -25,7 +25,7 @@ Experimentos definidos:
 
 | Comprobación | Resultado | Con qué |
 |---|---|---|
-| Pruebas automáticas | 427 pasan, 0 fallan, 1 omitida (la calibración) | `npm test`, commit `9fca01d` |
+| Pruebas automáticas | 428 pasan, 0 fallan, 1 omitida (la calibración) | `npm test` en un clon limpio desde GitHub, con `pi-here` al lado (2026-11-30) |
 | Calibración del calificador | 704 de 704 soluciones publicadas | Ver [calibracion-rhino.md](calibracion-rhino.md) |
 | Fase 0 con el modelo real (A: `pi` en el sandbox; C: abortar detiene la GPU) | 14 de 14 | `qwen3.8-pi-adapted:q8_0`, `pi` 1.6.1, Ollama 0.40.19, commit `a78a4a1`. Ver [fase0.md](fase0.md) |
 | Prueba corta real (`humo`), 2026-11-28 | 2 de 2 corridas en 3 min 22 s; ambas `terminó`, `no_pasa` por errores de la solución | `pi` 1.7.0, Ollama 0.40.19, commit `58cd57f` |

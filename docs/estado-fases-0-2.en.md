@@ -25,7 +25,7 @@ Defined experiments:
 
 | Check | Result | With |
 |---|---|---|
-| Automated tests | 427 pass, 0 fail, 1 skipped (the calibration) | `npm test`, commit `9fca01d` |
+| Automated tests | 428 pass, 0 fail, 1 skipped (the calibration) | `npm test` in a fresh clone from GitHub, with `pi-here` alongside (2026-11-30) |
 | Grader calibration | 704 of 704 published solutions | See [calibracion-rhino.en.md](calibracion-rhino.en.md) |
 | Phase 0 with the real model (A: `pi` in the sandbox; C: abort stops the GPU) | 14 of 14 | `qwen3.8-pi-adapted:q8_0`, `pi` 1.6.1, Ollama 0.40.19, commit `a78a4a1`. See [fase0.md](fase0.md) (Spanish) |
 | Real smoke test (`humo`), 2026-11-28 | 2 of 2 runs in 3 min 22 s; both `terminó` (finished), `no_pasa` (did not pass) because of errors in the solutions | `pi` 1.7.0, Ollama 0.40.19, commit `58cd57f` |
