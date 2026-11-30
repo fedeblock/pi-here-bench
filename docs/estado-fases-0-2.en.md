@@ -2,7 +2,7 @@
 
 [Español](estado-fases-0-2.md) · **English**
 
-Date: 2026-11-30. Branch: `fases-0-2`. Design: [spec](superpowers/specs/2026-11-27-pi-here-bench-design.md). Plan: [plan](superpowers/plans/2026-11-27-pi-here-bench-fases-0-2.md) (both in Spanish). Usage: [README](../README.en.md).
+Date: 2026-11-30. Branch: `main`. Design: [spec](superpowers/specs/2026-11-27-pi-here-bench-design.md). Plan: [plan](superpowers/plans/2026-11-27-pi-here-bench-fases-0-2.md) (both in Spanish). Usage: [README](../README.en.md).
 
 ## In one sentence
 
@@ -39,12 +39,16 @@ Defined experiments:
 - **DT-1** (what each reasoning level actually does): pending, see [deuda-tecnica.md](deuda-tecnica.md) (Spanish).
 - No real crash message from the Ollama engine has been seen; recognising one relies on the texts contained in the program.
 
-## Next step
+## Next steps
 
-1. Before the next experiment, resolve [DT-2 to DT-4](deuda-tecnica.md) (Spanish).
-2. Choose the next variable.
+1. **Before the next experiment:** resolve [DT-2](deuda-tecnica.md) (the sandbox denies `/tmp`).
+2. **Hand tests with other models** (Gemma 4, Ministral 3 and Qwen on MLX), then the smoke test (`humo`) with the ones that work. The benchmark has not been run with any of them yet.
+3. **Decide** on which task language matters and how a piece of writing is graded.
+4. **Phase 3:** paired intervals, HTML report, minutes and tokens per solved problem.
+5. **Phase 4:** Aider Polyglot (the [design](superpowers/specs/2026-11-27-pi-here-bench-design.md) describes it, in Spanish; its plan is missing).
+6. **Check B:** equivalence with `ollama launch pi`.
 
-Still to decide: the later roadmap. Proposed, not approved: phase 3 (paired intervals, HTML, minutes and tokens per solved problem), phase 4 (Aider Polyglot), an own multi-stage suite and a SWE-bench sample after a feasibility study. Raised and not designed: evaluating writing and comparing other local models (Mistral, Gemma).
+Proposed and not approved: an own multi-stage suite and a SWE-bench sample after a feasibility study.
 
 ## Decisions taken while building
 

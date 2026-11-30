@@ -2,7 +2,7 @@
 
 **Español** · [English](estado-fases-0-2.en.md)
 
-Fecha: 2026-11-30. Rama: `fases-0-2`. Diseño: [spec](superpowers/specs/2026-11-27-pi-here-bench-design.md). Plan: [plan](superpowers/plans/2026-11-27-pi-here-bench-fases-0-2.md). Uso: [README](../README.md).
+Fecha: 2026-11-30. Rama: `main`. Diseño: [spec](superpowers/specs/2026-11-27-pi-here-bench-design.md). Plan: [plan](superpowers/plans/2026-11-27-pi-here-bench-fases-0-2.md). Uso: [README](../README.md).
 
 ## En una frase
 
@@ -39,12 +39,16 @@ Experimentos definidos:
 - **DT-1** (qué hace cada nivel de razonamiento): pendiente, ver [deuda-tecnica.md](deuda-tecnica.md).
 - No se ha visto un mensaje real de caída del motor de Ollama; su reconocimiento sale de los textos que contiene el programa.
 
-## Siguiente paso
+## Próximos pasos
 
-1. Antes del próximo experimento, resolver [DT-2 a DT-4](deuda-tecnica.md).
-2. Elegir la variable siguiente.
+1. **Antes del próximo experimento:** resolver [DT-2](deuda-tecnica.md) (el sandbox niega `/tmp`).
+2. **Pruebas a mano con otros modelos** (Gemma 4, Ministral 3 y el Qwen en MLX), y después la prueba corta (`humo`) con los que sirvan. Aún no se ha corrido el banco con ninguno de ellos.
+3. **Decidir** en qué tarea importa el idioma y cómo se califica un texto.
+4. **Fase 3:** intervalos pareados, informe HTML, minutos y tokens por problema resuelto.
+5. **Fase 4:** Aider Polyglot (el [diseño](superpowers/specs/2026-11-27-pi-here-bench-design.md) lo describe; falta su plan).
+6. **Comprobación B:** equivalencia con `ollama launch pi`.
 
-Pendiente de decidir: la hoja de ruta posterior. Propuesta, no aprobada: fase 3 (intervalos pareados, HTML, minutos y tokens por problema resuelto), fase 4 (Aider Polyglot), una suite propia de varias etapas y una muestra de SWE-bench tras estudiar su viabilidad. Planteado y sin diseñar: evaluar redacción y comparar otros modelos locales (Mistral, Gemma).
+Propuesto y sin aprobar: una suite propia de varias etapas y una muestra de SWE-bench tras estudiar su viabilidad.
 
 ## Decisiones tomadas durante la construcción
 

@@ -8,6 +8,7 @@
 - **Decisión del usuario:** si `xhigh` existe, debe incluirse en el benchmark.
 - **Por qué importa:** si dos niveles son en realidad el mismo, un experimento con el esfuerzo como variable compararía algo consigo mismo.
 - **Cómo probarlo:** mismo prompt corto en cada nivel, varias veces; comparar lo que `pi` envía, el texto de razonamiento y los tokens de salida. En la sesión 22 `usage.reasoning` aparece en 0 pese a haber razonado, así que ese campo no sirve solo.
+- **Visto el 2026-11-30:** los modelos no declaran los mismos niveles (`ollama show`): el Qwen en MLX declara `false`, `low`, `medium` y `xhigh`; Gemma 4 solo `false` y `true`, así que con ella `low` y `medium` podrían ser lo mismo; Ministral 3 no razona.
 - **Necesita:** la GPU libre.
 - **Bloquea:** experimentos con `variable: thinking` y cualquier uso de `xhigh`. No afecta a comparar presets con esfuerzo fijo `medium`. Verificar también el modelo `qwen3.8:27b-q4_k_m`.
 
@@ -17,6 +18,7 @@
 - **Qué pasa:** el modelo escribe en `/tmp` o abrevia `/private/tmp/…` como `/tmp/…` y recibe «Operation not permitted». En `superpowers-contra-bare` hubo algún permiso denegado en 20 de 30 corridas de cada brazo (no todos por `/tmp`).
 - **Por qué importa:** gasta turnos y tokens que en el uso normal no se gastarían.
 - **Cuidado:** cambiar el sandbox cambia la huella; hacerlo entre experimentos.
+- **Prioridad:** antes del próximo experimento.
 
 ## DT-3: el tope de salida no se respeta
 

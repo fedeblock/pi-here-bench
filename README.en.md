@@ -2,6 +2,8 @@
 
 [Español](README.md) · **English**
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Status: experimental](https://img.shields.io/badge/status-experimental-orange)](docs/estado-fases-0-2.en.md) [![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey)](#requirements) [![Node 20.12 or later](https://img.shields.io/badge/node-%E2%89%A520.12-brightgreen)](#requirements)
+
 Does the thing I add to my coding agent really help? `pi-here-bench` runs the same tasks with [`pi`](https://pi.dev) and a local [Ollama](https://ollama.com) model, changing a single thing between arms (the [`pi-here`](https://github.com/fedeblock/pi-here) preset or the automatic reply), and measures how many pass, how long they take and how big the solution is.
 
 Today it has one suite: [JavaScript code golf](https://bjin.github.io/go-codegolf-benchmark/) problems. Reports are descriptive: they do not compare the arms or choose between them.
@@ -72,7 +74,7 @@ and create it:
 ollama create qwen3.8-pi-adapted:q8_0 -f Modelfile
 ```
 
-This `Modelfile` is the definition of the model the results were run with, as `ollama show` prints it; recreating it from scratch has not been tested.
+Checked on 30 November 2026 with Ollama 0.40.19: with this `Modelfile` and a file with that hash, `ollama list` shows ID `947288dddd3b`, the same model the results were run with.
 
 ### 3. The model in `pi`
 

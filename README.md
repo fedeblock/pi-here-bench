@@ -2,6 +2,8 @@
 
 **Español** · [English](README.en.md)
 
+[![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE) [![Estado: experimental](https://img.shields.io/badge/estado-experimental-orange)](docs/estado-fases-0-2.md) [![Plataforma: macOS](https://img.shields.io/badge/plataforma-macOS-lightgrey)](#requisitos) [![Node 20.12 o posterior](https://img.shields.io/badge/node-%E2%89%A520.12-brightgreen)](#requisitos)
+
 ¿Esto que le añado a mi agente de código me ayuda de verdad? `pi-here-bench` corre las mismas tareas con [`pi`](https://pi.dev) y un modelo local de [Ollama](https://ollama.com), cambiando una sola cosa entre brazos (el preset de [`pi-here`](https://github.com/fedeblock/pi-here) o la respuesta automática), y mide cuántas pasan, cuánto tardan y qué tamaño tiene la solución.
 
 Hoy trae una suite: problemas de [code golf en JavaScript](https://bjin.github.io/go-codegolf-benchmark/). Los informes son descriptivos: no comparan los brazos ni eligen entre ellos.
@@ -72,7 +74,7 @@ y créalo:
 ollama create qwen3.8-pi-adapted:q8_0 -f Modelfile
 ```
 
-Este `Modelfile` es la definición del modelo con el que se corrieron los resultados, tal como la muestra `ollama show`; no se ha probado a recrearlo desde cero.
+Comprobado el 30 de noviembre de 2026 con Ollama 0.40.19: con este `Modelfile` y un archivo con esa huella, `ollama list` muestra el ID `947288dddd3b`, el mismo modelo con el que se corrieron los resultados.
 
 ### 3. El modelo en `pi`
 
