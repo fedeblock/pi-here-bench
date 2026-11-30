@@ -2,17 +2,36 @@
 
 **Español** · [English](README.en.md)
 
-Banco de pruebas que corre las mismas tareas de code golf (JavaScript) con `pi` y un modelo local de Ollama, cambiando una sola cosa entre brazos (el preset de `pi-here` o la respuesta automática). Los informes son descriptivos: no comparan los brazos ni eligen entre ellos.
+¿Esto que le añado a mi agente de código me ayuda de verdad? `pi-here-bench` corre las mismas tareas con [`pi`](https://pi.dev) y un modelo local de [Ollama](https://ollama.com), cambiando una sola cosa entre brazos (el preset de [`pi-here`](https://github.com/fedeblock/pi-here) o la respuesta automática), y mide cuántas pasan, cuánto tardan y qué tamaño tiene la solución.
+
+Hoy trae una suite: problemas de [code golf en JavaScript](https://bjin.github.io/go-codegolf-benchmark/). Los informes son descriptivos: no comparan los brazos ni eligen entre ellos.
+
+> **Aviso: ejecuta código escrito por un modelo en tu equipo.** El modelo escribe y lanza comandos dentro de `sandbox-exec`, sin internet. `sandbox-exec` está marcado como obsoleto en macOS y el aislamiento tiene límites conocidos: puede leer los paquetes de `pi` instalados, `/etc`, los nombres de otros procesos y datos de la máquina, y un proceso que se desvincule podría no detectarse. La lista completa está en [Residuos conocidos](docs/estado-fases-0-2.md#residuos-conocidos-y-aplazados). Úsalo bajo tu responsabilidad; no tiene garantía ([MIT](LICENSE)).
+
+**Estado: experimental.** Probado en un solo equipo: Apple M1 Ultra con 64 GB, macOS 26.6.2, Node 24.18.0, `pi` 1.7.0, Ollama 0.40.19 y Java 1.8. Los mensajes del programa están en español.
+
+## Primer resultado
+
+`superpowers` contra `pi` sin añadidos, con un Qwen 3.8 27B local, en 60 corridas: pasaron 19 y 20 de 30, y con `superpowers` tardó un 38 % más. Ninguna corrida llegó a leer una skill.
+
+- La nota: [en español](https://fedeblock.github.io/prueba-superpowers/informe.html) · [en inglés](https://fedeblock.github.io/prueba-superpowers/en/informe.html).
+- Datos, condiciones y salvedades: [docs/resultados/superpowers-contra-bare](docs/resultados/superpowers-contra-bare/README.md).
+
+Qué está probado y qué no: [docs/estado-fases-0-2.md](docs/estado-fases-0-2.md).
 
 ## Requisitos
 
 - macOS (usa `sandbox-exec`, `caffeinate` e `ioreg`).
 - Node 20.12 o posterior, `pi`, Ollama y Java (probado con 1.8).
-- La carpeta [`pi-here`](https://github.com/fedeblock/pi-here) junto a esta (`../pi-here`) y `npm install`.
-- El modelo del experimento descargado en Ollama y declarado en el `models.json` de `pi`.
-- Los presets que nombre el experimento definidos en `pi-here` (`bare` ya viene incluido).
+- Memoria para el modelo: el del experimento ocupó unos 32 GB.
 
-Instalación, con las dos carpetas una al lado de la otra:
+## Preparar
+
+Cuatro pasos, una sola vez. Los dos experimentos incluidos (`humo` y `superpowers-contra-bare`) necesitan los cuatro.
+
+### 1. El banco y `pi-here`
+
+Las dos carpetas van una al lado de la otra:
 
 ```
 git clone https://github.com/fedeblock/pi-here.git
@@ -20,11 +39,96 @@ git clone https://github.com/fedeblock/pi-here-bench.git
 cd pi-here-bench && npm install
 ```
 
-Todas las órdenes se ejecutan desde la carpeta del proyecto (`cd pi-here-bench`).
+Todas las órdenes se ejecutan desde `pi-here-bench`.
 
-Resultados: [`superpowers` contra `bare`](docs/resultados/superpowers-contra-bare/README.md) (60 corridas, noviembre de 2026).
+### 2. El modelo
 
-Qué está probado y qué no: [docs/estado-fases-0-2.md](docs/estado-fases-0-2.md).
+No está en el registro de Ollama con este nombre: se crea a partir del archivo `Qwen3.8-27B-pi-Q8_0.gguf` (28,6 GB) de [harness-hub/Qwen3.8-27B-pi-adapted-GGUF](https://huggingface.co/harness-hub/Qwen3.8-27B-pi-adapted-GGUF). SHA-256 del archivo usado:
+
+`bcb2b967901e772e76842bee0c67bc92f27c819c0ce7f14642e17d64aadd4d21`
+
+Con el archivo descargado, guarda esto como `Modelfile` en la misma carpeta:
+
+```
+FROM ./Qwen3.8-27B-pi-Q8_0.gguf
+TEMPLATE {{ .Prompt }}
+RENDERER qwen3.8
+PARSER qwen3.5
+PARAMETER num_ctx 65536
+PARAMETER temperature 0.8
+PARAMETER top_p 1
+```
+
+y créalo:
+
+```
+ollama create qwen3.8-pi-adapted:q8_0 -f Modelfile
+```
+
+Este `Modelfile` es la definición del modelo con el que se corrieron los resultados, tal como la muestra `ollama show`; no se ha probado a recrearlo desde cero.
+
+### 3. El modelo en `pi`
+
+En `~/.pi/agent/models.json`. Si ya tienes ese archivo, añade solo la entrada del modelo; no lo sustituyas.
+
+```json
+{
+  "providers": {
+    "ollama": {
+      "baseUrl": "http://127.0.0.1:11434/v1",
+      "api": "openai-completions",
+      "apiKey": "ollama",
+      "models": [
+        { "id": "qwen3.8-pi-adapted:q8_0", "reasoning": true, "input": ["text"], "contextWindow": 65536 }
+      ]
+    }
+  }
+}
+```
+
+`contextWindow` debe coincidir con el `num_ctx` del modelo.
+
+### 4. El preset `superpowers`
+
+Instala la versión usada:
+
+```
+pi install npm:@tsubus/pi-superpowers@7.0.2
+```
+
+y define el preset en `~/.config/pi-here/config.json` (si ya tienes presets, añade este a `presets`):
+
+```json
+{
+  "presets": {
+    "superpowers": {
+      "thinking": "medium",
+      "extensions": {
+        "mode": "only",
+        "load": ["~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/.pi/extensions/superpowers.ts"]
+      },
+      "skills": {
+        "mode": "only",
+        "load": [
+          "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/using-superpowers",
+          "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/brainstorming",
+          "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/writing-plans",
+          "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/executing-plans",
+          "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/test-driven-development",
+          "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/systematic-debugging",
+          "~/.pi/agent/npm/node_modules/@tsubus/pi-superpowers/vendor/superpowers/skills/verification-before-completion"
+        ]
+      }
+    }
+  }
+}
+```
+
+El preset `bare` viene incluido en el banco.
+
+### Con otro modelo
+
+Declara el modelo en `models.json` y copia un experimento cambiando `name` y `fixed.model`. Si el modelo no razona, pon `fixed.thinking` en `"off"`. Solo se ha corrido un experimento completo, con el modelo de arriba.
 
 ## Importar las tareas
 
