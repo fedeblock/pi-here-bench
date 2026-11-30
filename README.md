@@ -6,7 +6,14 @@
 
 Hoy trae una suite: problemas de [code golf en JavaScript](https://bjin.github.io/go-codegolf-benchmark/). Los informes son descriptivos: no comparan los brazos ni eligen entre ellos.
 
-> **Aviso: ejecuta código escrito por un modelo en tu equipo.** El modelo escribe y lanza comandos dentro de `sandbox-exec`, sin internet. `sandbox-exec` está marcado como obsoleto en macOS y el aislamiento tiene límites conocidos: puede leer los paquetes de `pi` instalados, `/etc`, los nombres de otros procesos y datos de la máquina, y un proceso que se desvincule podría no detectarse. La lista completa está en [Residuos conocidos](docs/estado-fases-0-2.md#residuos-conocidos-y-aplazados). Úsalo bajo tu responsabilidad; no tiene garantía ([MIT](LICENSE)).
+> **Aviso: ejecuta código escrito por un modelo en tu equipo.** El modelo escribe y lanza comandos dentro de `sandbox-exec`, sin internet y con el aislamiento pensado para que solo escriba en la carpeta de la corrida. No es una máquina virtual ni un contenedor:
+>
+> - puede leer los paquetes de `pi` instalados, `/etc`, los nombres de otros procesos y datos de la máquina;
+> - no hay límite de memoria, CPU ni disco;
+> - un proceso que se desvincule podría seguir vivo sin que el banco lo detecte;
+> - `sandbox-exec` está marcado como obsoleto en macOS.
+>
+> El aislamiento no ha tenido una auditoría de seguridad independiente. No lo uses en un equipo con datos o servicios que no puedas arriesgar. La lista completa de límites está en [Residuos conocidos](docs/estado-fases-0-2.md#residuos-conocidos-y-aplazados). Úsalo bajo tu responsabilidad; no tiene garantía ([MIT](LICENSE)).
 
 **Estado: experimental.** Probado en un solo equipo: Apple M1 Ultra con 64 GB, macOS 26.6.2, Node 24.18.0, `pi` 1.7.0, Ollama 0.40.19 y Java 1.8. Los mensajes del programa están en español.
 

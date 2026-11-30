@@ -6,7 +6,14 @@ Does the thing I add to my coding agent really help? `pi-here-bench` runs the sa
 
 Today it has one suite: [JavaScript code golf](https://bjin.github.io/go-codegolf-benchmark/) problems. Reports are descriptive: they do not compare the arms or choose between them.
 
-> **Warning: it runs model-written code on your machine.** The model writes and launches commands inside `sandbox-exec`, without internet. `sandbox-exec` is marked as deprecated on macOS and the isolation has known limits: it can read the installed `pi` packages, `/etc`, the names of other processes and machine details, and a process that detaches itself might go unnoticed. The full list is in [Known and deferred residuals](docs/estado-fases-0-2.en.md#known-and-deferred-residuals). Use it at your own risk; there is no warranty ([MIT](LICENSE)).
+> **Warning: it runs model-written code on your machine.** The model writes and launches commands inside `sandbox-exec`, without internet and with the isolation designed so that it only writes in the run's folder. It is not a virtual machine or a container:
+>
+> - it can read the installed `pi` packages, `/etc`, the names of other processes and machine details;
+> - there is no limit on memory, CPU or disk;
+> - a process that detaches itself might stay alive without the benchmark noticing;
+> - `sandbox-exec` is marked as deprecated on macOS.
+>
+> The isolation has had no independent security audit. Do not use it on a machine with data or services you cannot afford to put at risk. The full list of limits is in [Known and deferred residuals](docs/estado-fases-0-2.en.md#known-and-deferred-residuals). Use it at your own risk; there is no warranty ([MIT](LICENSE)).
 
 **Status: experimental.** Tested on a single machine: Apple M1 Ultra with 64 GB, macOS 26.6.2, Node 24.18.0, `pi` 1.7.0, Ollama 0.40.19 and Java 1.8. **The program's messages are in Spanish.**
 
