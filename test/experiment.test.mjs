@@ -46,8 +46,13 @@ test('the varied key stays absent from fixed', () => {
   assert.equal(Object.hasOwn(exp.fixed, 'autoReply'), false);
   assert.equal(exp.reference, false);
 });
+test('accepts a single preset, but not an empty list nor a single autoReply value', () => {
+  assert.deepEqual(parseExperiment({ ...ok(), values: ['bare'] }).values, ['bare']);
+  assert.throws(() => parseExperiment({ ...ok(), values: [] }), ExperimentError);
+  assert.throws(() => parseExperiment({ ...varyAutoReply(), values: [false] }), ExperimentError);
+});
 test('rejects invalid fields', () => {
-  for (const bad of [{ reps: 0 }, { reps: 1.5 }, { reps: '3' }, { timeLimitSec: -1 }, { values: ['bare'] },
+  for (const bad of [{ reps: 0 }, { reps: 1.5 }, { reps: '3' }, { timeLimitSec: -1 },
     { values: 'bare' }, { values: ['bare', 1] }, { suites: [] }, { suites: [{ tasks: 'default' }] },
     { suites: [{ id: 'codegolf-js', tasks: [] }] }, { suites: [{ id: 'codegolf-js', tasks: 'all' }] },
     { fixed: undefined }, { fixed: { ...ok().fixed, autoReply: 'no' } }, { fixed: { model: ok().fixed.model } },

@@ -348,3 +348,10 @@ test('the published summary defines pasa, calls the score approximate and marks 
   const rows = text.split('\n').filter((line) => /^\| 0[25] \|/.test(line)).map((line) => line.split('|').map((c) => c.trim())[column]);
   assert.deepEqual(rows.sort(), ['no', 'no', 'no', 'sí']);
 });
+
+test('a single arm: every run is a complete block and the summary has one column', () => {
+  const experiment = { ...EXPERIMENT, values: ['bare'], reference: 'bare' };
+  const records = [rec('02', 1, 'bare'), rec('02', 2, 'bare')];
+  assert.equal(summarize(records, experiment).byArm.bare.n, 2);
+  assert.match(summaryMarkdown({ ...MANIFEST, experiment }, records), /\| {1,2}\| bare \|\n/);
+});

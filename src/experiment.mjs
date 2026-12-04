@@ -70,7 +70,9 @@ function parseFixed(fixed, variable) {
 }
 
 function parseValues(values, variable) {
-  check(Array.isArray(values) && values.length >= 2, '`values` debe tener al menos 2 valores');
+  // One preset alone is a plain measurement; `autoReply` only means something compared.
+  const min = variable === 'preset' ? 1 : 2;
+  check(Array.isArray(values) && values.length >= min, `\`values\` debe tener al menos ${min} valor${min > 1 ? 'es' : ''}`);
   if (variable === 'preset') check(values.every(isText), 'los valores de `preset` deben ser nombres de presets');
   else check(values.every((value) => typeof value === 'boolean'), 'los valores de `autoReply` deben ser true o false');
   check(new Set(values).size === values.length, '`values` tiene valores repetidos');
