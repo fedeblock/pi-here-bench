@@ -9,7 +9,7 @@
   "reps": 3,
   "timeLimitSec": 1800,
   "fixed": {
-    "model": "ollama/qwen3.8-pi-adapted:q8_0",
+    "model": "ollama/qwen38-adaptado-bench:q8_0",
     "thinking": "medium",
     "autoReply": false,
     "prompt": "solve",

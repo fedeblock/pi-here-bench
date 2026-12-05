@@ -25,7 +25,7 @@ Límite por comando: `pi` no tiene un valor por defecto configurable. Elegida (c
   - primera línea: `Solve this programming task in JavaScript.`
   - en lugar de la frase sobre los bytes: `Correctness is what matters: a solution that fails any test scores zero. Code length does not matter.`
 - **Límite:** 600 s. La extensión se carga solo cuando el experimento lo pide y queda anotada, con su huella, en el manifiesto.
-- **Modelos y experimentos:** `resuelve-qwen4` (`qwen4-bench:35b-a3b-nvfp4`), `resuelve-qwen38-adaptado` (`qwen3.8-pi-adapted:q8_0`) y `resuelve-qwen38-mlx` (variante nueva `qwen38-bench:27b-mlx` con `num_ctx` 65536, con su entrada en `models.json`). Los tres: mismos 10 problemas, 3 repeticiones, `medium`, 1800 s, `bare`.
+- **Modelos y experimentos:** `resuelve-qwen4` (`qwen4-bench:35b-a3b-nvfp4`), `resuelve-qwen38-adaptado` (`qwen38-adaptado-bench:q8_0`: variante a 65536 del adaptado, porque el instalado pasó a tener `num_ctx` 262144) y `resuelve-qwen38-mlx` (variante nueva `qwen38-bench:27b-mlx` con `num_ctx` 65536, con su entrada en `models.json`). Los tres: mismos 10 problemas, 3 repeticiones, `medium`, 1800 s, `bare`.
 - **Orden:** qwen4, adaptado, MLX. Cada uno se puede correr en una noche distinta.
 - **Antes de las series:** humo de cada experimento; en uno, comprobar con un comando que no termina que se corta al límite (con un límite corto).
 - **Informe:** el actual. Bytes y puntaje se siguen anotando, pero no se interpretan.
