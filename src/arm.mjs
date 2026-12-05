@@ -279,7 +279,7 @@ function findProfile(name, { inline, presets }) {
 }
 
 function resolveArm(value, settings, sources) {
-  const { preset: presetName, model, thinking, autoReply } = settings;
+  const { preset: presetName, model, thinking, autoReply, prompt, commandTimeoutSec } = settings;
   const { config, home, cwd } = sources;
   const { profile, warnings } = findProfile(presetName, sources);
   const fail = (message) => {
@@ -337,6 +337,8 @@ function resolveArm(value, settings, sources) {
     model,
     thinking,
     autoReply,
+    ...(prompt === undefined ? {} : { prompt }),
+    ...(commandTimeoutSec === undefined ? {} : { commandTimeoutSec }),
     extensions,
     skills: skillPaths,
     skillNames: skills.map((skill) => skill.name),

@@ -14,6 +14,7 @@ import {
 } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { buildPrompt } from './codegolf/prompt.mjs';
+import { commandLimitSource } from './command-limit.mjs';
 import { BenchBreakdown } from './errors.mjs';
 import { jarName, writeRhinoShim } from './rhino.mjs';
 import { defaultReadAllow, isWithin, runProfile } from './sandbox.mjs';
@@ -199,7 +200,7 @@ export function prepareRun({ arm, task, contextWindow, proxyPort, home, jarDir, 
   } catch (error) {
     throw fatal(`No está pi en ${join(original, 'bin')}: ${error.code}`);
   }
-  const prompt = buildPrompt(task);
+  const prompt = buildPrompt(task, arm.prompt);
   checkResourceFolders(original);
   const allowed = armReads(arm, original);
 
@@ -214,6 +215,12 @@ export function prepareRun({ arm, task, contextWindow, proxyPort, home, jarDir, 
 
     writeFileSync(join(agentDir, 'models.json'), `${JSON.stringify(models, null, 2)}\n`);
     writeFileSync(join(agentDir, 'settings.json'), `${JSON.stringify(settings, null, 2)}\n`);
+    const limit = [];
+    if (arm.commandTimeoutSec) {
+      const file = join(agentDir, 'command-limit.mjs');
+      writeFileSync(file, commandLimitSource(arm.commandTimeoutSec));
+      limit.push('-e', file);
+    }
     // So pi finds rg and fd there instead of trying to download them.
     symlinkSync(tools, join(agentDir, 'bin'));
     writeRhinoShim(binDir, task.rhino, join(jarDir, jarName(task.rhino)));
@@ -233,7 +240,7 @@ export function prepareRun({ arm, task, contextWindow, proxyPort, home, jarDir, 
       profilePath,
       prompt,
       // `--no-approve`: nothing found in the work folder is trusted.
-      argv: ['/usr/bin/sandbox-exec', '-f', profilePath, pi, ...arm.piArgs, '--mode', 'rpc', '--session-dir', sessionDir, '--no-approve'],
+      argv: ['/usr/bin/sandbox-exec', '-f', profilePath, pi, ...arm.piArgs, ...limit, '--mode', 'rpc', '--session-dir', sessionDir, '--no-approve'],
       env: {
         // For the programs inside: `rhino` first, then rg, fd and Node.
         PATH: [binDir, tools, dirname(realpathSync(process.execPath)), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':'),

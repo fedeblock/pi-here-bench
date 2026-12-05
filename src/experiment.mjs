@@ -7,7 +7,8 @@ export const DEFAULT_TASKS = ['02', '05', '10', '20', '22', '25', '27', '28', '2
 const VARIABLES = ['preset', 'thinking', 'autoReply'];
 const THINKING_LEVELS = ['off', 'low', 'medium'];
 const EXPERIMENT_KEYS = ['name', 'suites', 'reps', 'timeLimitSec', 'fixed', 'variable', 'values', 'reference', 'presets'];
-const FIXED_KEYS = ['model', 'thinking', 'autoReply', 'preset'];
+const FIXED_KEYS = ['model', 'thinking', 'autoReply', 'preset', 'prompt', 'commandTimeoutSec'];
+const PROMPTS = ['golf', 'solve'];
 const SUITE_KEYS = ['id', 'tasks'];
 
 function check(condition, message) {
@@ -57,6 +58,15 @@ function parseFixed(fixed, variable) {
   check(thinking !== 'xhigh', 'el razonamiento `xhigh` está bloqueado hasta resolver la deuda técnica DT-1');
   check(THINKING_LEVELS.includes(thinking), `\`fixed.thinking\` debe ser uno de: ${THINKING_LEVELS.join(', ')}`);
   const parsed = { model, thinking };
+  const { prompt, commandTimeoutSec } = fixed;
+  if (prompt !== undefined) {
+    check(PROMPTS.includes(prompt), `\`fixed.prompt\` debe ser uno de: ${PROMPTS.join(', ')}`);
+    parsed.prompt = prompt;
+  }
+  if (commandTimeoutSec !== undefined) {
+    check(isPositiveInteger(commandTimeoutSec), '`fixed.commandTimeoutSec` debe ser un entero positivo de segundos');
+    parsed.commandTimeoutSec = commandTimeoutSec;
+  }
 
   if (variable !== 'autoReply') {
     check(typeof autoReply === 'boolean', '`fixed.autoReply` debe ser true o false');

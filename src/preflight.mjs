@@ -490,7 +490,7 @@ export async function preflight(experiment, {
     },
     piSettings: given.piSettings,
     suites,
-    prompt: { version: PROMPT_VERSION },
+    prompt: { version: PROMPT_VERSION, ...(experiment.fixed.prompt ? { variant: experiment.fixed.prompt } : {}) },
     grader: {
       harness: sha256(readFileSync(join(CODE_ROOT, 'src', 'codegolf', 'harness.js'))),
       java,

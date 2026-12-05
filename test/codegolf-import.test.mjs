@@ -252,3 +252,12 @@ test('cli rejects unknown commands without downloading', () => {
     assert.match(run.stderr, /Uso: pi-here-bench import codegolf/);
   }
 });
+
+test('the solve prompt asks for correctness, not for size', () => {
+  const task = { name: 'n', statement: 's', inputs: [], output: { type: 't', description: 'd' }, rhino: '1.7.7' };
+  const solve = buildPrompt(task, 'solve');
+  assert.ok(solve.startsWith('Solve this programming task in JavaScript.\n'));
+  assert.ok(solve.includes('Correctness is what matters: a solution that fails\nany test scores zero. Code length does not matter.'));
+  assert.doesNotMatch(solve, /bytes|byte of the file|short/i);
+  assert.equal(buildPrompt(task, 'golf'), buildPrompt(task));
+});

@@ -1,0 +1,25 @@
+{
+  "name": "humo-resuelve-qwen4",
+  "suites": [
+    {
+      "id": "codegolf-js",
+      "tasks": [
+        "02"
+      ]
+    }
+  ],
+  "reps": 1,
+  "timeLimitSec": 600,
+  "fixed": {
+    "model": "ollama/qwen4-bench:35b-a3b-nvfp4",
+    "thinking": "medium",
+    "autoReply": false,
+    "prompt": "solve",
+    "commandTimeoutSec": 600
+  },
+  "variable": "preset",
+  "values": [
+    "bare"
+  ],
+  "reference": "bare"
+}

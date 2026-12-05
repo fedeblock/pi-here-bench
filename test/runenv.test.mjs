@@ -754,3 +754,15 @@ test('pi starts from a prepared run with the model and thinking of each arm', { 
   }
   assert.ok(upstreamCalls.every((call) => call === 'GET /v1/models'), upstreamCalls.join());
 });
+
+test('an arm with prompt and command limit gets them; without, nothing is added', (t) => {
+  const box = world(t);
+  const plain = box.prepare();
+  assert.ok(!plain.argv.includes('-e'));
+  const run = box.prepare({ arm: box.arm({ prompt: 'solve', commandTimeoutSec: 600 }) });
+  assert.equal(run.prompt, buildPrompt(TASK, 'solve'));
+  const file = run.argv[run.argv.indexOf('-e') + 1];
+  assert.equal(file, join(run.agentDir, 'command-limit.mjs'));
+  assert.match(readFileSync(file, 'utf8'), /600/);
+  assert.ok(run.argv.indexOf('-e') < run.argv.indexOf('--mode'));
+});

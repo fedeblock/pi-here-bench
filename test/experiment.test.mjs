@@ -94,3 +94,10 @@ test('BenchBreakdown is not fatal unless asked', () => {
   assert.ok(new BenchBreakdown('x') instanceof Error);
   assert.ok(new Interrupted() instanceof Error);
 });
+
+test('accepts an optional prompt variant and command limit, and rejects bad ones', () => {
+  const fixed = { ...ok().fixed, prompt: 'solve', commandTimeoutSec: 600 };
+  assert.deepEqual(parseExperiment({ ...ok(), fixed }).fixed, fixed);
+  for (const bad of [{ prompt: 'x' }, { commandTimeoutSec: 0 }, { commandTimeoutSec: '600' }])
+    assert.throws(() => parseExperiment({ ...ok(), fixed: { ...ok().fixed, ...bad } }), ExperimentError);
+});
