@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { importCodegolf } from '../src/codegolf/import.mjs';
+import { importPolyglot } from '../src/polyglot/import.mjs';
 import { parseExperiment } from '../src/experiment.mjs';
 import { plan, safeSegment } from '../src/matrix.mjs';
 import { acquireLock } from '../src/lock.mjs';
@@ -18,7 +19,7 @@ import { makeConductor, runExperiment } from '../src/runner.mjs';
 import { openStore } from '../src/store.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const USAGE = `Uso: pi-here-bench import codegolf
+const USAGE = `Uso: pi-here-bench import codegolf|polyglot
      pi-here-bench run <experimento.json> [--results <carpeta>]
      pi-here-bench pause <nombre> [--results <carpeta>]
      pi-here-bench report <nombre> [--results <carpeta>] [--publish <carpeta nueva>]
@@ -29,10 +30,13 @@ Songe y otras sesiones de pi, y lo deja escrito en el manifiesto):
 
 const defaultResults = (rehearsal) => join(ROOT, 'results', ...(rehearsal ? ['rehearsals'] : []));
 
-async function importCommand() {
-  const dest = join(ROOT, 'data', 'suites', 'codegolf-js');
+const IMPORTERS = { codegolf: ['codegolf-js', importCodegolf], polyglot: ['polyglot-js', importPolyglot] };
+
+async function importCommand(which) {
+  const [id, importer] = IMPORTERS[which];
+  const dest = join(ROOT, 'data', 'suites', id);
   try {
-    const { hash, tasks } = await importCodegolf({ dest });
+    const { hash, tasks } = await importer({ dest });
     console.log(`Importadas ${tasks} tareas en ${dest}\nHuella: ${hash}`);
     return 0;
   } catch (error) {
@@ -178,8 +182,8 @@ async function main(argv) {
     return 2;
   }
   try {
-    if (command === 'import' && argument === 'codegolf' && !rest.length && results === undefined && rehearsalUpstream === undefined) {
-      return await importCommand();
+    if (command === 'import' && Object.hasOwn(IMPORTERS, argument) && !rest.length && results === undefined && rehearsalUpstream === undefined) {
+      return await importCommand(argument);
     }
     if (command === 'run' && argument && !rest.length) return await runCommand(argument, { results, rehearsalUpstream });
     if (command === 'pause' && argument && !rest.length && rehearsalUpstream === undefined) return pauseCommand(argument, results);

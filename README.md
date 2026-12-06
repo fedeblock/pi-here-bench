@@ -145,6 +145,8 @@ Declara el modelo en `models.json` y copia un experimento cambiando `name` y `fi
 node bin/pi-here-bench.mjs import codegolf
 ```
 
+La suite de Aider Polyglot (JavaScript) se importa con `node bin/pi-here-bench.mjs import polyglot`: descarga un commit fijo y ejecuta `npm install` una vez; después no hace falta internet.
+
 Una sola vez. Descarga de internet las tareas y las deja en `data/`. La primera corrida descarga además los dos jar de Rhino.
 
 ## Antes de correr

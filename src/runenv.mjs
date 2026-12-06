@@ -242,7 +242,7 @@ export function prepareRun({
       tmpDir,
       profilePath,
       prompt,
-      solutionFile: suite.solutionFile,
+      solutionFile: suite.solutionFile(task),
       // `--no-approve`: nothing found in the work folder is trusted.
       argv: ['/usr/bin/sandbox-exec', '-f', profilePath, pi, ...arm.piArgs, ...limit, '--mode', 'rpc', '--session-dir', sessionDir, '--no-approve'],
       env: {

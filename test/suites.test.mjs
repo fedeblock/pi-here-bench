@@ -7,7 +7,7 @@ import { getSuite } from '../src/suites.mjs';
 test('codegolf-js is registered with what the bench used to assume', () => {
   const suite = getSuite('codegolf-js');
   assert.deepEqual(suite.defaultTasks, DEFAULT_TASKS);
-  assert.equal(suite.solutionFile, 'solution.js');
+  assert.equal(suite.solutionFile({}), 'solution.js');
   assert.equal(suite.usesRhino, true);
   assert.deepEqual(suite.prompts, ['golf', 'solve']);
   assert.deepEqual(suite.readAllow('/x'), []);

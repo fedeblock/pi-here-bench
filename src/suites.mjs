@@ -7,7 +7,7 @@
 //   loadTask(dir, id) the task, from the imported suite
 //   buildPrompt       the text the model receives
 //   gradeFn           grades one copy of the model's file (needs `opts.suiteDir`)
-//   solutionFile      the file the model leaves its answer in
+//   solutionFile(task) the file the model leaves its answer in
 //   usesRhino         whether runs and grading need Rhino and Java
 //   prepareWork       puts in the work folder what the model starts with
 //   readAllow         extra folders a run may read
@@ -17,6 +17,8 @@ import { grade } from './codegolf/grade.mjs';
 import { hashSuite, loadTask } from './codegolf/import.mjs';
 import { buildPrompt } from './codegolf/prompt.mjs';
 import { DEFAULT_TASKS } from './codegolf/tasks.mjs';
+import { hashPolyglot, loadPolyglotTask } from './polyglot/import.mjs';
+import { TASKS as POLYGLOT_TASKS } from './polyglot/tasks.mjs';
 
 export const SUITES = {
   'codegolf-js': {
@@ -26,12 +28,29 @@ export const SUITES = {
     loadTask,
     buildPrompt,
     gradeFn: grade,
-    solutionFile: 'solution.js',
+    solutionFile: () => 'solution.js',
     usesRhino: true,
     prepareWork: () => {},
     readAllow: () => [],
     prompts: ['golf', 'solve'],
   },
+};
+
+// Each field below is filled in by its own piece of the suite; until it exists, using it fails loudly.
+const notYet = (what) => () => { throw new BenchBreakdown(`polyglot-js: falta ${what}`); };
+
+SUITES['polyglot-js'] = {
+  defaultTasks: POLYGLOT_TASKS,
+  importName: 'polyglot',
+  hashSuite: hashPolyglot,
+  loadTask: (dir, id) => loadPolyglotTask(dir, id),
+  buildPrompt: notYet('el enunciado'),
+  gradeFn: notYet('el calificador'),
+  solutionFile: (task) => task.solutionFile,
+  usesRhino: false,
+  prepareWork: () => {},
+  readAllow: () => [],
+  prompts: ['solve'],
 };
 
 export function getSuite(id) {
