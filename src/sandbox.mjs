@@ -198,16 +198,17 @@ export function graderProfile(workDir, java = resolveJava()) {
 
 // For the Polyglot grader: on top of the base, only `node` may be executed;
 // only Node's own folder, the exercise's folder and the installed packages may
-// be read; only the exercise's folder may be written. No network. Child processes
-// are allowed, but the only program they can run is `node` (grep's spec starts one).
+// be read; only the exercise's folder may be written. No network. No child
+// processes, unless `children` (only for a spec that starts one, like grep's):
+// a child could leave the process group and outlive the grading, and the only
+// program it could run is `node`.
 // Paths must be real (`/var` links to `/private/var`).
-export function polyglotGraderProfile(workDir, modulesDir, nodeBin) {
+export function polyglotGraderProfile(workDir, modulesDir, nodeBin, { children = false } = {}) {
   const nodeHome = dirname(dirname(nodeBin));
   return [
     ...baseProfile(),
     '(allow process-info-pidinfo (target self))',
-    '(allow process-fork)',
-    '(allow signal (target same-sandbox))',
+    ...(children ? ['(allow process-fork)', '(allow signal (target same-sandbox))'] : []),
     '(allow file-test-existence (literal "/etc/localtime") (subpath "/var/db/timezone"))',
     '(allow file-write-data (literal "/dev/null"))',
     `(allow process-exec (literal ${literal(nodeBin)}))`,

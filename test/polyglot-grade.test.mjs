@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
+import { gradeSnapshots } from '../src/codegolf/grade.mjs';
 import { BenchBreakdown } from '../src/errors.mjs';
 import { grade, unskip } from '../src/polyglot/grade.mjs';
 import { polyglotGraderProfile } from '../src/sandbox.mjs';
@@ -51,7 +52,8 @@ function suite(t) {
   writeFileSync(join(task, 'files', 'bob.js'), '// stub\n');
   writeFileSync(join(task, 'files', 'package.json'), '{}');
   writeFileSync(join(task, 'files', 'babel.config.js'), 'module.exports = {};\n');
-  writeFileSync(join(task, 'hidden', 'bob.spec.js'), "xtest('a', () => {});\nxit('b', () => {});\n");
+  // The comment stands for a spec that starts programs itself: only then may a solution.
+  writeFileSync(join(task, 'hidden', 'bob.spec.js'), "// child_process\nxtest('a', () => {});\nxit('b', () => {});\n");
   mkdirSync(join(dir, 'deps', 'node_modules', 'jest', 'bin'), { recursive: true });
   writeFileSync(join(dir, 'deps', 'node_modules', 'jest', 'bin', 'jest.js'), FAKE_JEST);
   const solution = (text) => {
@@ -121,6 +123,29 @@ test('processes of the grading that could not be removed make it a bench fault, 
     (error) => error instanceof BenchBreakdown && /123 \(node\)/.test(error.message));
 });
 
+test('a polyglot run with no file at all is "sin_archivo", and a pass has no golf score', async (t) => {
+  const { dir, solution, task } = suite(t);
+  const none = await gradeSnapshots([], null, task, { suiteDir: dir, gradeFn: grade });
+  assert.deepEqual([none.deliverable, none.score, none.testsPassed, none.testsTotal], ['sin_archivo', 0, 0, 0]);
+  const path = solution('// PASS');
+  const passed = await gradeSnapshots([{ path, atMs: 5 }], path, task, { suiteDir: dir, gradeFn: grade });
+  assert.deepEqual([passed.deliverable, passed.score, passed.testsPassed, passed.testsTotal], ['pasa', 0, 5, 5]);
+});
+
+test('by default the grading profile gives no child processes at all, so none can outlive the group kill', (t) => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'phb-pprof3-')));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  mkdirSync(join(base, 'work'));
+  mkdirSync(join(base, 'modules'));
+  const node = realpathSync(process.execPath);
+  const profile = join(base, 'p.sb');
+  writeFileSync(profile, polyglotGraderProfile(join(base, 'work'), join(base, 'modules'), node));
+  const detached = spawnSync('/usr/bin/sandbox-exec', ['-f', profile, node, '-e',
+    "const c = require('child_process').spawn(process.execPath, ['-e', '1'], { detached: true, stdio: 'ignore' }); c.on('error', () => process.exit(7)); c.on('exit', (code) => process.exit(code === 0 ? 0 : 8));"],
+  { cwd: join(base, 'work'), encoding: 'utf8', env: { PATH: `${dirname(node)}:/usr/bin:/bin` } });
+  assert.notEqual(detached.status, 0, 'a detached child does not start');
+});
+
 test('an interrupted grading throws instead of reporting a result', async (t) => {
   const { dir, solution, task } = suite(t);
   const controller = new AbortController();
@@ -150,7 +175,7 @@ test('the grader profile lets node read only its folders and gives it no network
   writeFileSync(join(base, 'outside.txt'), 'secret');
   const node = realpathSync(process.execPath);
   const profile = join(base, 'profile.sb');
-  writeFileSync(profile, polyglotGraderProfile(work, modules, node));
+  writeFileSync(profile, polyglotGraderProfile(work, modules, node, { children: true }));
   const run = (code) => spawnSync('/usr/bin/sandbox-exec', ['-f', profile, node, '-e', code], { cwd: work, encoding: 'utf8' });
   assert.equal(run("require('fs').readFileSync('inside.txt')").status, 0, 'reads its folder');
   assert.equal(run(`require('fs').readFileSync(${JSON.stringify(join(modules, 'pkg.txt'))})`).status, 0, 'reads the packages');

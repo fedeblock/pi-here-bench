@@ -13,6 +13,7 @@ test('the prompt names the exercise, its file and its instructions, and says the
   assert.match(prompt, /A hidden Jest test suite grades your solution; a solution that fails any test scores zero\./);
   assert.match(prompt, /node node_modules\/jest\/bin\/jest\.js/);
   assert.match(prompt, /export/);
+  assert.match(prompt, /Only \.\/bob\.js is graded: put all your code in that one file/);
 });
 
 test('it never mentions the spec, the reference, size, or Rhino', () => {

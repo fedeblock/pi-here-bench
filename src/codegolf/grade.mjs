@@ -245,9 +245,10 @@ export async function gradeSnapshots(snapshots, finalPath, task, opts = {}) {
     firstPassMs,
     bestBytes,
     finalPass: Boolean(final?.pass),
-    score: best ? score(best.bytes, task.bestSize, true) : 0,
+    // A suite without a best known size has no golf score.
+    score: best && task.bestSize ? score(best.bytes, task.bestSize, true) : 0,
     testsPassed: counted ? counted.testsPassed : 0,
-    testsTotal: counted ? counted.testsTotal : task.tests.length,
+    testsTotal: counted ? counted.testsTotal : (task.tests?.length ?? 0),
     slow: results.some((r) => r.slow),
     gradingMs: Date.now() - started,
     results,

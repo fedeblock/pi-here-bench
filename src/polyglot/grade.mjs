@@ -115,10 +115,12 @@ export async function grade(solutionPath, task, { suiteDir, timeLimitMs = DEFAUL
     mkdirSync(workDir);
     const profilePath = join(base, 'profile.sb'); // outside the folder jest can read
     const modulesReal = realpathSync(modules);
-    writeFileSync(profilePath, polyglotGraderProfile(workDir, modulesReal, node));
+    const spec = unskip(readFileSync(join(exercise, 'hidden', task.specFile), 'utf8'));
+    // Only a spec that starts programs itself (grep's) may have a solution that can; none else.
+    writeFileSync(profilePath, polyglotGraderProfile(workDir, modulesReal, node, { children: /child_process/.test(spec) }));
     cpSync(join(exercise, 'files'), workDir, { recursive: true });
     writeFileSync(join(workDir, task.solutionFile), solution);
-    writeFileSync(join(workDir, task.specFile), unskip(readFileSync(join(exercise, 'hidden', task.specFile), 'utf8')));
+    writeFileSync(join(workDir, task.specFile), spec);
     symlinkSync(modulesReal, join(workDir, 'node_modules'));
 
     // Whatever the run started and left behind dies with the grading.

@@ -9,6 +9,7 @@ export function buildPrompt({ name, instructions, solutionFile }, variant = 'sol
 
 The work folder holds a stub, ./${solutionFile}, and the package setup (package.json, babel.config.js).
 Complete the stub in ./${solutionFile}. Keep the names it exports: the tests import them.
+Only ./${solutionFile} is graded: put all your code in that one file. Changes to any other file are ignored.
 Modules use ES \`export\`; Jest translates them with Babel.
 
 A hidden Jest test suite grades your solution; a solution that fails any test scores zero.
