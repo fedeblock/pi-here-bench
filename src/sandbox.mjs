@@ -215,6 +215,9 @@ export function polyglotGraderProfile(workDir, modulesDir, nodeBin) {
     `(allow file-read-metadata file-test-existence (path-ancestors ${literal(nodeHome)}) (path-ancestors ${literal(workDir)}) (path-ancestors ${literal(modulesDir)}))`,
     `(allow file-map-executable (subpath ${literal(nodeHome)}))`,
     `(allow file-write* file-write-create file-write-data file-write-unlink (subpath ${literal(workDir)}))`,
+    // Flags and access lists would leave files that cannot be removed; the same denies as the run's.
+    `(deny file-write-acl file-write-flags (subpath ${literal(workDir)}))`,
+    '(deny syscall-unix (syscall-number SYS_open_extended SYS_mkdir_extended SYS_mkfifo_extended SYS_umask_extended))',
     '',
   ].join('\n');
 }

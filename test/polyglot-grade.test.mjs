@@ -15,10 +15,25 @@ const FAKE_JEST = `
 const fs = require('node:fs');
 const solution = fs.readFileSync('bob.js', 'utf8');
 const spec = fs.readFileSync('bob.spec.js', 'utf8');
-const out = (o) => process.stdout.write(JSON.stringify({ numFailedTests: 0, numPassedTests: 0, numTotalTests: 0, numRuntimeErrorTestSuites: 0, ...o }));
+const out = (o) => {
+  const report = { numFailedTests: 0, numPassedTests: 0, numTotalTests: 0, numRuntimeErrorTestSuites: 0, ...o };
+  report.success ??= report.numFailedTests === 0 && report.numTotalTests > 0;
+  report.testResults ??= [{ name: process.cwd() + '/bob.spec.js' }];
+  process.stdout.write(JSON.stringify(report));
+  process.exitCode ??= report.numFailedTests ? 1 : 0;
+};
 if (/HANG/.test(solution)) setInterval(() => {}, 1000);
 else if (/FLOOD/.test(solution)) { const b = 'x'.repeat(1 << 20); for (let i = 0; i < 40; i++) process.stdout.write(b); }
 else if (/CRASH/.test(solution)) process.exit(1);
+else if (/FORGED-EXIT/.test(solution)) { out({ numPassedTests: 5, numTotalTests: 5 }); process.exitCode = 1; }
+else if (/FORGED-SUCCESS/.test(solution)) out({ numPassedTests: 5, numTotalTests: 5, success: false });
+else if (/FORGED-NAME/.test(solution)) out({ numPassedTests: 5, numTotalTests: 5, testResults: [{ name: '/elsewhere/other.spec.js' }] });
+else if (/FORGED-TWO/.test(solution)) out({ numPassedTests: 5, numTotalTests: 5, testResults: [{ name: process.cwd() + '/bob.spec.js' }, { name: 'x' }] });
+else if (/ESCAPE/.test(solution)) {
+  const marker = fs.readFileSync('marker.txt', 'utf8');
+  require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', marker], { detached: true, stdio: 'inherit' }).unref();
+  setInterval(() => {}, 1000);
+}
 else if (/NOTEST/.test(solution)) out({});
 else if (/xtest\\(|\\.skip\\(/.test(spec)) out({ numFailedTests: 1, numTotalTests: 1 });
 else if (/FAIL/.test(solution)) out({ numFailedTests: 2, numPassedTests: 3, numTotalTests: 5 });
@@ -78,11 +93,42 @@ test('a hanging Jest is killed at the time limit, and a flood of output is cut',
   assert.deepEqual([flood.pass, flood.reason], [false, 'salida']);
 });
 
+test('a report that does not hold up is not believed: wrong exit code, success flag, spec name or number of suites', async (t) => {
+  const { dir, solution, task } = suite(t);
+  for (const text of ['// FORGED-EXIT', '// FORGED-SUCCESS', '// FORGED-NAME', '// FORGED-TWO']) {
+    const result = await grade(solution(text), task, { suiteDir: dir });
+    assert.equal(result.pass, false, text);
+  }
+});
+
+test('a process that leaves the process group and keeps the pipes open cannot hold the grading, and is killed', async (t) => {
+  const { dir, solution, task } = suite(t);
+  const marker = `PHB_ESCAPEE_${Math.random().toString(16).slice(2)}`;
+  writeFileSync(join(dir, 'tasks', 'bob', 'files', 'marker.txt'), marker);
+  const started = Date.now();
+  const result = await grade(solution('// ESCAPE'), task, { suiteDir: dir, timeLimitMs: 800 });
+  assert.deepEqual([result.pass, result.reason], [false, 'tiempo']);
+  assert.ok(Date.now() - started < 10000, 'returned');
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const listing = spawnSync('/bin/ps', ['-axo', 'command='], { encoding: 'utf8' }).stdout;
+  assert.equal(listing.includes(marker), false, 'no escapee left');
+});
+
 test('an interrupted grading throws instead of reporting a result', async (t) => {
   const { dir, solution, task } = suite(t);
   const controller = new AbortController();
   controller.abort();
   await assert.rejects(grade(solution('// PASS'), task, { suiteDir: dir, signal: controller.signal }), /interrumpida/);
+});
+
+test('the grader profile denies flags and access lists on what it may write, like the run profile', (t) => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'phb-pprof2-')));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  mkdirSync(join(base, 'work'));
+  mkdirSync(join(base, 'modules'));
+  const text = polyglotGraderProfile(join(base, 'work'), join(base, 'modules'), realpathSync(process.execPath));
+  assert.match(text, /\(deny file-write-acl file-write-flags \(subpath /);
+  assert.match(text, /SYS_open_extended SYS_mkdir_extended SYS_mkfifo_extended SYS_umask_extended/);
 });
 
 test('the grader profile lets node read only its folders and gives it no network', (t) => {

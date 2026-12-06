@@ -1,0 +1,22 @@
+{
+  "name": "polyglot-inkling",
+  "suites": [
+    {
+      "id": "polyglot-js",
+      "tasks": "default"
+    }
+  ],
+  "reps": 1,
+  "timeLimitSec": 900,
+  "fixed": {
+    "model": "ollama/inkling-bench:26b-a5b",
+    "thinking": "medium",
+    "autoReply": false,
+    "commandTimeoutSec": 600
+  },
+  "variable": "preset",
+  "values": [
+    "bare"
+  ],
+  "reference": "bare"
+}

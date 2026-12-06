@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import {
   cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
@@ -6,9 +7,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { BenchBreakdown, Interrupted } from '../errors.mjs';
 import { polyglotGraderProfile } from '../sandbox.mjs';
+import { RUN_TOKEN_VAR, sweep } from '../sweep.mjs';
 
 const DEFAULT_TIME_LIMIT_MS = 60000;
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+// After the main process is gone, how long the pipes may stay open (a child that left the group holds them).
+const DRAIN_MS = 1000;
 
 /** Turns on the tests an exercise skips: a stub that does nothing would pass them. */
 export function unskip(spec) {
@@ -28,14 +32,14 @@ function killGroup(child) {
 }
 
 // Jest under sandbox-exec, in its own process group, killed on the limit or on `signal`.
-function execute({ node, workDir, profilePath, timeLimitMs, signal }) {
+function execute({ node, workDir, profilePath, timeLimitMs, signal, token }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Interrupted('Calificación interrumpida'));
     const argv = ['-f', profilePath, node, 'node_modules/jest/bin/jest.js', '--runInBand', '--ci', '--silent', '--json',
       '--cacheDirectory=.jest-cache'];
     const child = spawn('/usr/bin/sandbox-exec', argv, {
       cwd: workDir,
-      env: { PATH: `${dirname(node)}:/usr/bin:/bin`, HOME: workDir, TMPDIR: workDir, LANG: 'en_US.UTF-8', NODE_ENV: 'test' },
+      env: { PATH: `${dirname(node)}:/usr/bin:/bin`, HOME: workDir, TMPDIR: workDir, LANG: 'en_US.UTF-8', NODE_ENV: 'test', [RUN_TOKEN_VAR]: token },
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -62,13 +66,22 @@ function execute({ node, workDir, profilePath, timeLimitMs, signal }) {
       signal?.removeEventListener('abort', onAbort);
       reject(new BenchBreakdown(`No arranca sandbox-exec: ${error.message}`));
     });
-    child.on('close', () => {
+    // Settled on `exit` plus a short drain, not on `close`: a process that left
+    // the group and holds the pipes open would otherwise hold the grading too.
+    let settled = false;
+    const settle = (code) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       killGroup(child);
+      child.stdout.destroy();
+      child.stderr.destroy();
       signal?.removeEventListener('abort', onAbort);
       if (signal?.aborted) return reject(new Interrupted('Calificación interrumpida'));
-      resolve({ stdout: Buffer.concat(out).toString('utf8'), timedOut, overflow });
-    });
+      resolve({ stdout: Buffer.concat(out).toString('utf8'), code, timedOut, overflow });
+    };
+    child.on('exit', (code) => setTimeout(() => settle(code), DRAIN_MS).unref());
+    child.on('close', (code) => settle(code));
   });
 }
 
@@ -108,7 +121,14 @@ export async function grade(solutionPath, task, { suiteDir, timeLimitMs = DEFAUL
     writeFileSync(join(workDir, task.specFile), unskip(readFileSync(join(exercise, 'hidden', task.specFile), 'utf8')));
     symlinkSync(modulesReal, join(workDir, 'node_modules'));
 
-    const run = await execute({ node, workDir, profilePath, timeLimitMs, signal });
+    // Whatever the run started and left behind dies with the grading.
+    const token = randomBytes(16).toString('hex');
+    let run;
+    try {
+      run = await execute({ node, workDir, profilePath, timeLimitMs, signal, token });
+    } finally {
+      await sweep(workDir, token);
+    }
     const result = (pass, testsPassed, testsTotal, reason) =>
       ({ pass, testsPassed, testsTotal, bytes: solution.length, slow: false, ...(reason ? { reason } : {}) });
     if (run.timedOut) return result(false, 0, 0, 'tiempo');
@@ -118,7 +138,13 @@ export async function grade(solutionPath, task, { suiteDir, timeLimitMs = DEFAUL
     if (!Number.isInteger(total) || total === 0 || report.numRuntimeErrorTestSuites > 0) {
       return result(false, Number.isInteger(report?.numPassedTests) ? report.numPassedTests : 0, Number.isInteger(total) ? total : 0, 'sin_correr');
     }
-    return result(report.numFailedTests === 0, report.numPassedTests, total);
+    // The report comes through the same process as the solution, so it is only
+    // believed whole: Jest's own exit code, its success flag, exactly the one
+    // spec we put there, and every test accounted for as passed.
+    const names = Array.isArray(report.testResults) ? report.testResults : [];
+    const believed = run.code === 0 && report.success === true && report.numFailedTests === 0 && report.numPassedTests === total
+      && names.length === 1 && typeof names[0]?.name === 'string' && names[0].name.endsWith(`/${task.specFile}`);
+    return result(believed, report.numPassedTests, total);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

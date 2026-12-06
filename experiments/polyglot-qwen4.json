@@ -1,0 +1,22 @@
+{
+  "name": "polyglot-qwen4",
+  "suites": [
+    {
+      "id": "polyglot-js",
+      "tasks": "default"
+    }
+  ],
+  "reps": 1,
+  "timeLimitSec": 900,
+  "fixed": {
+    "model": "ollama/qwen4-bench:35b-a3b-nvfp4",
+    "thinking": "medium",
+    "autoReply": false,
+    "commandTimeoutSec": 600
+  },
+  "variable": "preset",
+  "values": [
+    "bare"
+  ],
+  "reference": "bare"
+}
