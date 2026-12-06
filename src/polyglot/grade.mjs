@@ -101,7 +101,7 @@ function parseResult(stdout) {
  * Grades the model's file for `task` against the hidden spec. A spec that
  * cannot run, or has no tests, is "no pasa" (`sin_correr`), not a bench fault.
  */
-export async function grade(solutionPath, task, { suiteDir, timeLimitMs = DEFAULT_TIME_LIMIT_MS, signal, nodePath = process.execPath } = {}) {
+export async function grade(solutionPath, task, { suiteDir, timeLimitMs = DEFAULT_TIME_LIMIT_MS, signal, nodePath = process.execPath, sweepFn = sweep } = {}) {
   if (signal?.aborted) throw new Interrupted('Calificación interrumpida');
   const exercise = join(suiteDir, 'tasks', task.id);
   const modules = join(suiteDir, 'deps', 'node_modules');
@@ -124,11 +124,14 @@ export async function grade(solutionPath, task, { suiteDir, timeLimitMs = DEFAUL
     // Whatever the run started and left behind dies with the grading.
     const token = randomBytes(16).toString('hex');
     let run;
+    let swept;
     try {
       run = await execute({ node, workDir, profilePath, timeLimitMs, signal, token });
     } finally {
-      await sweep(workDir, token);
+      swept = await sweepFn(workDir, token);
     }
+    // What cannot be removed, or cannot be listed, is not a result: the grading would be unreliable.
+    if (swept.left.length) throw new BenchBreakdown(`Siguen procesos de la calificación: ${swept.left.join(', ')}`);
     const result = (pass, testsPassed, testsTotal, reason) =>
       ({ pass, testsPassed, testsTotal, bytes: solution.length, slow: false, ...(reason ? { reason } : {}) });
     if (run.timedOut) return result(false, 0, 0, 'tiempo');

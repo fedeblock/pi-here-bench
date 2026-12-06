@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
+import { BenchBreakdown } from '../src/errors.mjs';
 import { grade, unskip } from '../src/polyglot/grade.mjs';
 import { polyglotGraderProfile } from '../src/sandbox.mjs';
 
@@ -112,6 +113,12 @@ test('a process that leaves the process group and keeps the pipes open cannot ho
   await new Promise((resolve) => setTimeout(resolve, 300));
   const listing = spawnSync('/bin/ps', ['-axo', 'command='], { encoding: 'utf8' }).stdout;
   assert.equal(listing.includes(marker), false, 'no escapee left');
+});
+
+test('processes of the grading that could not be removed make it a bench fault, not a result', async (t) => {
+  const { dir, solution, task } = suite(t);
+  await assert.rejects(grade(solution('// PASS'), task, { suiteDir: dir, sweepFn: async () => ({ killed: [], left: ['123 (node)'] }) }),
+    (error) => error instanceof BenchBreakdown && /123 \(node\)/.test(error.message));
 });
 
 test('an interrupted grading throws instead of reporting a result', async (t) => {
