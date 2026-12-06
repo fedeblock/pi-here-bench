@@ -20,6 +20,7 @@ import { buildPrompt, PROMPT_VERSION } from './codegolf/prompt.mjs';
 import { DEFAULT_TASKS } from './codegolf/tasks.mjs';
 import { hashPolyglot, loadPolyglotTask } from './polyglot/import.mjs';
 import { grade as gradePolyglot } from './polyglot/grade.mjs';
+import { prepareWork as preparePolyglotWork, readAllow as polyglotReadAllow } from './polyglot/work.mjs';
 import { buildPrompt as buildPolyglotPrompt, PROMPT_VERSION as POLYGLOT_PROMPT_VERSION } from './polyglot/prompt.mjs';
 import { TASKS as POLYGLOT_TASKS } from './polyglot/tasks.mjs';
 
@@ -40,9 +41,6 @@ export const SUITES = {
   },
 };
 
-// Each field below is filled in by its own piece of the suite; until it exists, using it fails loudly.
-const notYet = (what) => () => { throw new BenchBreakdown(`polyglot-js: falta ${what}`); };
-
 SUITES['polyglot-js'] = {
   defaultTasks: POLYGLOT_TASKS,
   importName: 'polyglot',
@@ -53,8 +51,8 @@ SUITES['polyglot-js'] = {
   gradeFn: gradePolyglot,
   solutionFile: (task) => task.solutionFile,
   usesRhino: false,
-  prepareWork: () => {},
-  readAllow: () => [],
+  prepareWork: preparePolyglotWork,
+  readAllow: polyglotReadAllow,
   prompts: ['solve'],
 };
 
