@@ -12,7 +12,6 @@ import { basename, delimiter, dirname, join, relative, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { resolveArms } from './arm.mjs';
-import { PROMPT_VERSION } from './codegolf/prompt.mjs';
 import { BenchBreakdown } from './errors.mjs';
 import { getSuite } from './suites.mjs';
 import * as ollamaApi from './ollama.mjs';
@@ -497,7 +496,7 @@ export async function preflight(experiment, {
     },
     piSettings: given.piSettings,
     suites,
-    prompt: { version: PROMPT_VERSION, ...(experiment.fixed.prompt ? { variant: experiment.fixed.prompt } : {}) },
+    prompt: { version: getSuite(suites[0].id).promptVersion, ...(experiment.fixed.prompt ? { variant: experiment.fixed.prompt } : {}) },
     grader: usesRhino ? {
       harness: sha256(readFileSync(join(CODE_ROOT, 'src', 'codegolf', 'harness.js'))),
       java,

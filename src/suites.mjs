@@ -6,6 +6,7 @@
 //   hashSuite(dir)    the hash of an imported suite as the importer made it
 //   loadTask(dir, id) the task, from the imported suite
 //   buildPrompt       the text the model receives
+//   promptVersion     bumped whenever the text a model receives changes
 //   gradeFn           grades one copy of the model's file (needs `opts.suiteDir`)
 //   solutionFile(task) the file the model leaves its answer in
 //   usesRhino         whether runs and grading need Rhino and Java
@@ -15,9 +16,10 @@
 import { BenchBreakdown } from './errors.mjs';
 import { grade } from './codegolf/grade.mjs';
 import { hashSuite, loadTask } from './codegolf/import.mjs';
-import { buildPrompt } from './codegolf/prompt.mjs';
+import { buildPrompt, PROMPT_VERSION } from './codegolf/prompt.mjs';
 import { DEFAULT_TASKS } from './codegolf/tasks.mjs';
 import { hashPolyglot, loadPolyglotTask } from './polyglot/import.mjs';
+import { buildPrompt as buildPolyglotPrompt, PROMPT_VERSION as POLYGLOT_PROMPT_VERSION } from './polyglot/prompt.mjs';
 import { TASKS as POLYGLOT_TASKS } from './polyglot/tasks.mjs';
 
 export const SUITES = {
@@ -27,6 +29,7 @@ export const SUITES = {
     hashSuite,
     loadTask,
     buildPrompt,
+    promptVersion: PROMPT_VERSION,
     gradeFn: grade,
     solutionFile: () => 'solution.js',
     usesRhino: true,
@@ -44,7 +47,8 @@ SUITES['polyglot-js'] = {
   importName: 'polyglot',
   hashSuite: hashPolyglot,
   loadTask: (dir, id) => loadPolyglotTask(dir, id),
-  buildPrompt: notYet('el enunciado'),
+  buildPrompt: buildPolyglotPrompt,
+  promptVersion: POLYGLOT_PROMPT_VERSION,
   gradeFn: notYet('el calificador'),
   solutionFile: (task) => task.solutionFile,
   usesRhino: false,

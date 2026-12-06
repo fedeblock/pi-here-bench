@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { buildPrompt, PROMPT_VERSION } from '../src/polyglot/prompt.mjs';
+
+const task = { id: 'bob', name: 'bob', instructions: '# Bob\n\nSay something back.', solutionFile: 'bob.js', specFile: 'bob.spec.js' };
+
+test('the prompt names the exercise, its file and its instructions, and says the tests are hidden', () => {
+  const prompt = buildPrompt(task);
+  assert.equal(PROMPT_VERSION, 1);
+  assert.match(prompt, /bob/);
+  assert.ok(prompt.includes(task.instructions));
+  assert.ok(prompt.includes('./bob.js'));
+  assert.match(prompt, /A hidden Jest test suite grades your solution; a solution that fails any test scores zero\./);
+  assert.match(prompt, /node node_modules\/jest\/bin\/jest\.js/);
+  assert.match(prompt, /export/);
+});
+
+test('it never mentions the spec, the reference, size, or Rhino', () => {
+  const prompt = buildPrompt(task);
+  for (const word of [/bob\.spec/, /proof/, /\.meta/, /bytes/i, /as few/i, /rhino/i]) assert.doesNotMatch(prompt, word);
+});
+
+test('only the solve variant exists', () => {
+  assert.equal(buildPrompt(task, 'solve'), buildPrompt(task));
+  assert.throws(() => buildPrompt(task, 'golf'), /variante/);
+});
