@@ -196,6 +196,29 @@ export function graderProfile(workDir, java = resolveJava()) {
   ].join('\n');
 }
 
+// For the Polyglot grader: on top of the base, only `node` may be executed;
+// only Node's own folder, the exercise's folder and the installed packages may
+// be read; only the exercise's folder may be written. No network. Child processes
+// are allowed, but the only program they can run is `node` (grep's spec starts one).
+// Paths must be real (`/var` links to `/private/var`).
+export function polyglotGraderProfile(workDir, modulesDir, nodeBin) {
+  const nodeHome = dirname(dirname(nodeBin));
+  return [
+    ...baseProfile(),
+    '(allow process-info-pidinfo (target self))',
+    '(allow process-fork)',
+    '(allow signal (target same-sandbox))',
+    '(allow file-test-existence (literal "/etc/localtime") (subpath "/var/db/timezone"))',
+    '(allow file-write-data (literal "/dev/null"))',
+    `(allow process-exec (literal ${literal(nodeBin)}))`,
+    `(allow file-read* file-test-existence (subpath ${literal(nodeHome)}) (subpath ${literal(workDir)}) (subpath ${literal(modulesDir)}))`,
+    `(allow file-read-metadata file-test-existence (path-ancestors ${literal(nodeHome)}) (path-ancestors ${literal(workDir)}) (path-ancestors ${literal(modulesDir)}))`,
+    `(allow file-map-executable (subpath ${literal(nodeHome)}))`,
+    `(allow file-write* file-write-create file-write-data file-write-unlink (subpath ${literal(workDir)}))`,
+    '',
+  ].join('\n');
+}
+
 // Where the programs and libraries a run may use live. Not all of /usr/local or
 // /opt/homebrew: their `var` and `etc` hold databases, logs and settings.
 const TOOL_PATHS = [

@@ -10,7 +10,7 @@ import { TASKS } from '../src/polyglot/tasks.mjs';
 
 const DEPS = { '@babel/core': '^7', jest: '^29' };
 
-function exercise(root, slug, { deps = DEPS, solution = [`${slug}.js`], test: specs = [`${slug}.spec.js`], intro = true, append = false } = {}) {
+function exercise(root, slug, { deps = DEPS, solution = [`${slug}.js`], test: specs = [`${slug}.spec.js`], intro = true, append = false, extra = false } = {}) {
   const put = (path, content) => {
     mkdirSync(dirname(join(root, slug, path)), { recursive: true });
     writeFileSync(join(root, slug, path), content);
@@ -26,6 +26,7 @@ function exercise(root, slug, { deps = DEPS, solution = [`${slug}.js`], test: sp
   put('package.json', JSON.stringify({ name: slug, devDependencies: deps, dependencies: {} }));
   put('babel.config.js', 'module.exports = {};\n');
   put('.eslintrc', '{}\n');
+  if (extra) put('data/lines.txt', 'one\n');
 }
 
 // A tarball shaped like GitHub's: one folder on top, `javascript/exercises/practice` inside.
@@ -63,6 +64,13 @@ test('imports only the chosen exercises and keeps the hidden files apart from wh
   for (const name of ['bob.spec.js', 'proof.ci.js', '.meta', '.eslintrc']) assert.equal(existsSync(join(given, name)), false, name);
   assert.ok(existsSync(join(dest, 'tasks', 'bob', 'hidden', 'bob.spec.js')));
   assert.ok(existsSync(join(dest, 'tasks', 'bob', 'hidden', 'proof.ci.js')));
+});
+
+test('fixture files an exercise brings (grep has a data folder) go with what the model gets', async (t) => {
+  const { dest, body } = setup(t, ['bob'], { bob: { extra: true } });
+  await importPolyglot({ dest, fetchFn: fetchOf(body), install: noInstall, tasks: ['bob'] });
+  assert.equal(readFileSync(join(dest, 'tasks', 'bob', 'files', 'data', 'lines.txt'), 'utf8'), 'one\n');
+  assert.equal(existsSync(join(dest, 'tasks', 'bob', 'hidden', 'data')), false);
 });
 
 test('the append file goes last, and the hash follows the content', async (t) => {

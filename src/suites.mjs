@@ -19,6 +19,7 @@ import { hashSuite, loadTask } from './codegolf/import.mjs';
 import { buildPrompt, PROMPT_VERSION } from './codegolf/prompt.mjs';
 import { DEFAULT_TASKS } from './codegolf/tasks.mjs';
 import { hashPolyglot, loadPolyglotTask } from './polyglot/import.mjs';
+import { grade as gradePolyglot } from './polyglot/grade.mjs';
 import { buildPrompt as buildPolyglotPrompt, PROMPT_VERSION as POLYGLOT_PROMPT_VERSION } from './polyglot/prompt.mjs';
 import { TASKS as POLYGLOT_TASKS } from './polyglot/tasks.mjs';
 
@@ -49,7 +50,7 @@ SUITES['polyglot-js'] = {
   loadTask: (dir, id) => loadPolyglotTask(dir, id),
   buildPrompt: buildPolyglotPrompt,
   promptVersion: POLYGLOT_PROMPT_VERSION,
-  gradeFn: notYet('el calificador'),
+  gradeFn: gradePolyglot,
   solutionFile: (task) => task.solutionFile,
   usesRhino: false,
   prepareWork: () => {},

@@ -11,8 +11,8 @@ import { COMMIT, TASKS } from './tasks.mjs';
 const SUITE_ID = 'polyglot-js';
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const HEADERS = { 'User-Agent': 'generic-client' };
-// What the model is given besides the stub: nothing else of the exercise.
-const GIVEN = ['package.json', 'babel.config.js'];
+// Never given: documents (they go in the prompt), the reference and its metadata, lint and licence files.
+const NOT_GIVEN = new Set(['.docs', '.meta', '.eslintrc', '.npmrc', 'LICENSE']);
 
 function check(condition, message) {
   if (!condition) throw new BenchBreakdown(message);
@@ -55,6 +55,23 @@ async function download(url, fetchFn) {
   return Buffer.from(await response.arrayBuffer());
 }
 
+// Relative paths of what the model starts with: the files of the exercise except `NOT_GIVEN` and the spec.
+function exerciseFiles(root, [solutionFile, specFile]) {
+  const found = [];
+  const visit = (folder, prefix) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (!prefix && (NOT_GIVEN.has(entry.name) || entry.name === specFile || entry.name === '.DS_Store')) continue;
+      if (entry.isDirectory()) visit(join(folder, entry.name), path);
+      else found.push(path);
+    }
+  };
+  visit(root, '');
+  check(found.includes(solutionFile) && found.includes('package.json') && found.includes('babel.config.js'),
+    `${root}: faltan el esqueleto o la configuración del paquete`);
+  return found;
+}
+
 // One exercise: what the model gets, and what stays hidden.
 function importExercise(practice, slug, into) {
   const from = join(practice, slug);
@@ -76,9 +93,11 @@ function importExercise(practice, slug, into) {
 
   const out = join(into, 'tasks', slug);
   put(join(out, 'task.json'), `${JSON.stringify({ id: slug, name: slug, instructions, solutionFile, specFile }, null, 2)}\n`);
-  for (const name of [solutionFile, ...GIVEN]) {
-    mkdirSync(join(out, 'files'), { recursive: true });
-    copyFileSync(join(from, name), join(out, 'files', name));
+  // The stub, the package setup and any fixture the exercise brings (grep's `data/`).
+  mkdirSync(join(out, 'files'), { recursive: true });
+  for (const path of exerciseFiles(from, [solutionFile, specFile])) {
+    mkdirSync(dirname(join(out, 'files', path)), { recursive: true });
+    copyFileSync(join(from, path), join(out, 'files', path));
   }
   mkdirSync(join(out, 'hidden'), { recursive: true });
   copyFileSync(join(from, specFile), join(out, 'hidden', specFile));
