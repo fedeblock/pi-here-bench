@@ -253,8 +253,10 @@ function reproducibilityLines(manifest, records) {
     ...(manifest.suites ?? []).map((suite) => `- Suite: ${code(suite.id)}, huella ${code(suite.hash)}, tareas `
       + `${codes(experiment.suites.find((one) => one.id === suite.id)?.tasks ?? [])}`),
     `- Prompt: versión ${code(manifest.prompt?.version)}`,
-    `- Calificador: arnés ${code(grader.harness)}, ${code(grader.java)}; ${Object.entries(grader.rhino ?? {})
-      .map(([version, jar]) => `Rhino ${version} ${code(jar.sha256)}`).join(', ')}. Límite local de 150 s por ejecución, no los 20 s del juez.`,
+    grader.harness
+      ? `- Calificador: arnés ${code(grader.harness)}, ${code(grader.java)}; ${Object.entries(grader.rhino ?? {})
+        .map(([version, jar]) => `Rhino ${version} ${code(jar.sha256)}`).join(', ')}. Límite local de 150 s por ejecución, no los 20 s del juez.`
+      : '- Calificador: el de la suite (ver su huella)',
     `- Equipo: ${code(machine.chip)}, ${memory}, macOS ${code(machine.macOS)}`,
   ];
   for (const arm of manifest.arms ?? []) {

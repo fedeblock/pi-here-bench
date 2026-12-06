@@ -101,3 +101,16 @@ test('accepts an optional prompt variant and command limit, and rejects bad ones
   for (const bad of [{ prompt: 'x' }, { commandTimeoutSec: 0 }, { commandTimeoutSec: '600' }])
     assert.throws(() => parseExperiment({ ...ok(), fixed: { ...ok().fixed, ...bad } }), ExperimentError);
 });
+
+test('"default" tasks come from the suite, and a prompt the suite does not offer is rejected', async () => {
+  const { SUITES } = await import('../src/suites.mjs');
+  SUITES['fake-suite'] = { defaultTasks: ['a', 'b'], prompts: ['solve'] };
+  try {
+    const parsed = parseExperiment({ ...ok(), suites: [{ id: 'fake-suite', tasks: 'default' }], fixed: { ...ok().fixed, prompt: 'solve' } });
+    assert.deepEqual(parsed.suites, [{ id: 'fake-suite', tasks: ['a', 'b'] }]);
+    assert.throws(() => parseExperiment({ ...ok(), suites: [{ id: 'fake-suite', tasks: 'default' }], fixed: { ...ok().fixed, prompt: 'golf' } }), ExperimentError);
+    assert.throws(() => parseExperiment({ ...ok(), suites: [{ id: 'no-such', tasks: 'default' }] }), ExperimentError);
+  } finally {
+    delete SUITES['fake-suite'];
+  }
+});

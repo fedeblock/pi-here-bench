@@ -9,6 +9,7 @@ import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { gradeSnapshots } from './codegolf/grade.mjs';
+import { getSuite } from './suites.mjs';
 import { driveRun } from './driver.mjs';
 import { BenchBreakdown, Interrupted } from './errors.mjs';
 import { plan } from './matrix.mjs';
@@ -229,7 +230,7 @@ function copyOut(outDir, drive, to) {
  * `prepare`, `drive`, `gradeFn` and `stagingRoot` exist for the tests.
  */
 export function makeConductor({
-  tasks, contextWindow, timeLimitMs, openProxy, home, jarDir, log,
+  tasks, contextWindow, timeLimitMs, openProxy, home, jarDir, log, suiteDirs = {},
   prepare = prepareRun, drive = driveRun, gradeFn, stagingRoot = tmpdir(),
 }) {
   return async (run, { signal }) => {
@@ -242,7 +243,9 @@ export function makeConductor({
     let proxy = null;
     try {
       proxy = await openProxy();
-      const runEnv = prepare({ arm: run.arm, task, contextWindow, proxyPort: proxy.port, home, jarDir });
+      const suite = getSuite(run.suite);
+      const suiteDir = suiteDirs[run.suite] ?? null;
+      const runEnv = prepare({ arm: run.arm, task, contextWindow, proxyPort: proxy.port, home, jarDir, suite, suiteDir });
       let driven;
       let copies;
       let failure;
@@ -267,7 +270,7 @@ export function makeConductor({
       checkLoaded(run.arm, measured);
       const end = endState(entries, driven, contextWindow);
 
-      const graded = await gradeSnapshots(copies.snapshots, copies.finalPath, task, { jarDir, signal, ...(gradeFn ? { gradeFn } : {}) });
+      const graded = await gradeSnapshots(copies.snapshots, copies.finalPath, task, { jarDir, signal, suiteDir, gradeFn: gradeFn ?? suite.gradeFn });
       const relative = (path) => `snapshots/${basename(path)}`;
       writeFileSync(join(staging, 'grading.json'),
         `${JSON.stringify(graded.results.map((entry) => ({ ...entry, path: relative(entry.path) })), null, 2)}\n`);

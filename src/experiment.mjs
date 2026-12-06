@@ -1,14 +1,15 @@
 import { ExperimentError } from './errors.mjs';
+import { DEFAULT_TASKS } from './codegolf/tasks.mjs';
+import { SUITES } from './suites.mjs';
 
 export { ExperimentError };
 
-export const DEFAULT_TASKS = ['02', '05', '10', '20', '22', '25', '27', '28', '29', '31'];
+export { DEFAULT_TASKS };
 
 const VARIABLES = ['preset', 'thinking', 'autoReply'];
 const THINKING_LEVELS = ['off', 'low', 'medium'];
 const EXPERIMENT_KEYS = ['name', 'suites', 'reps', 'timeLimitSec', 'fixed', 'variable', 'values', 'reference', 'presets'];
 const FIXED_KEYS = ['model', 'thinking', 'autoReply', 'preset', 'prompt', 'commandTimeoutSec'];
-const PROMPTS = ['golf', 'solve'];
 const SUITE_KEYS = ['id', 'tasks'];
 
 function check(condition, message) {
@@ -30,7 +31,10 @@ function parseSuite(suite) {
   check(isObject(suite), 'cada elemento de `suites` debe ser un objeto');
   checkKeys(suite, SUITE_KEYS, 'una suite');
   check(isText(suite.id), 'cada elemento de `suites` necesita un `id`');
-  if (suite.tasks === 'default') return { id: suite.id, tasks: [...DEFAULT_TASKS] };
+  if (suite.tasks === 'default') {
+    check(Object.hasOwn(SUITES, suite.id), `suite ${suite.id}: desconocida, no se sabe cuáles son sus tareas por defecto`);
+    return { id: suite.id, tasks: [...SUITES[suite.id].defaultTasks] };
+  }
   check(Array.isArray(suite.tasks) && suite.tasks.length > 0 && suite.tasks.every(isText),
     `suite ${suite.id}: \`tasks\` debe ser "default" o una lista de identificadores`);
   const repeated = firstDuplicate(suite.tasks);
@@ -46,7 +50,7 @@ function parseSuites(suites) {
   return parsed;
 }
 
-function parseFixed(fixed, variable) {
+function parseFixed(fixed, variable, suites) {
   check(isObject(fixed), '`fixed` debe ser un objeto');
   checkKeys(fixed, FIXED_KEYS, '`fixed`');
   check(!Object.hasOwn(fixed, variable),
@@ -60,7 +64,10 @@ function parseFixed(fixed, variable) {
   const parsed = { model, thinking };
   const { prompt, commandTimeoutSec } = fixed;
   if (prompt !== undefined) {
-    check(PROMPTS.includes(prompt), `\`fixed.prompt\` debe ser uno de: ${PROMPTS.join(', ')}`);
+    for (const { id } of suites) {
+      const offered = SUITES[id]?.prompts ?? ['golf', 'solve'];
+      check(offered.includes(prompt), `\`fixed.prompt\` debe ser uno de: ${offered.join(', ')} (suite ${id})`);
+    }
     parsed.prompt = prompt;
   }
   if (commandTimeoutSec !== undefined) {
@@ -103,7 +110,7 @@ export function parseExperiment(raw) {
   // Checked before `fixed`: an experiment varying thinking has no `fixed.thinking`.
   check(variable !== 'thinking', 'variar `thinking` está bloqueado hasta resolver la deuda técnica DT-1');
 
-  const fixed = parseFixed(raw.fixed, variable);
+  const fixed = parseFixed(raw.fixed, variable, suites);
   const values = parseValues(raw.values, variable);
   check(values.includes(reference), '`reference` debe ser uno de los `values`');
   check(isObject(presets), '`presets` debe ser un objeto');

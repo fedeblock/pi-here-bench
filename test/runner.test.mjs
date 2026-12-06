@@ -309,10 +309,10 @@ test('the conductor copies what the run left before destroying it, grades the co
     return proxy;
   };
   const conduct = makeConductor({
-    tasks: { s: { '01': task } }, contextWindow: 65536, timeLimitMs: 20000, jarDir: JARS,
+    tasks: { 'codegolf-js': { '01': task } }, contextWindow: 65536, timeLimitMs: 20000, jarDir: JARS,
     openProxy, prepare, log: (line) => notes.push(line),
   });
-  const { result, filesDir, dispose } = await conduct({ key: 's/01/r1/bare', suite: 's', task: '01', rep: 1, arm }, { signal: new AbortController().signal });
+  const { result, filesDir, dispose } = await conduct({ key: 'codegolf-js/01/r1/bare', suite: 'codegolf-js', task: '01', rep: 1, arm }, { signal: new AbortController().signal });
   t.after(dispose);
   assert.deepEqual(destroyed, [2], 'destroy después de copiar las dos copias');
   assert.ok(notes.some((line) => /no se pudo borrar/.test(line)), 'el fallo de destroy se informa');
@@ -329,7 +329,7 @@ test('the conductor copies what the run left before destroying it, grades the co
   assert.ok(grading.every((entry) => entry.path.startsWith('snapshots/')), JSON.stringify(grading));
   assert.equal(readFileSync(join(filesDir, 'session.jsonl'), 'utf8'), session);
   assert.deepEqual(proxies.map((proxy) => proxy.closed), [true], 'un intermediario propio, cerrado al terminar');
-  await conduct({ key: 's/01/r1/bare', suite: 's', task: '01', rep: 1, arm }, { signal: new AbortController().signal }).then((next) => next.dispose());
+  await conduct({ key: 'codegolf-js/01/r1/bare', suite: 'codegolf-js', task: '01', rep: 1, arm }, { signal: new AbortController().signal }).then((next) => next.dispose());
   assert.deepEqual(proxies.map((proxy) => [proxy.port, proxy.closed]), [[1000, true], [1001, true]], 'otro puerto por intento');
 });
 
@@ -353,10 +353,10 @@ test('the conductor stops the experiment when pi did not load what the arm decla
     };
   };
   const conduct = makeConductor({
-    tasks: { s: { '01': { id: '01', rhino: '1.7R4', bestSize: 1, tests: [] } } }, contextWindow: 65536, timeLimitMs: 20000, jarDir: JARS,
+    tasks: { 'codegolf-js': { '01': { id: '01', rhino: '1.7R4', bestSize: 1, tests: [] } } }, contextWindow: 65536, timeLimitMs: 20000, jarDir: JARS,
     openProxy: async () => ({ port: 1, waitIdle: async () => true, close: async () => {} }), prepare, log: () => {}, gradeFn: async () => { graded = true; return {}; },
   });
-  await assert.rejects(conduct({ key: 's/01/r1/bare', suite: 's', task: '01', rep: 1, arm }, { signal: new AbortController().signal }),
+  await assert.rejects(conduct({ key: 'codegolf-js/01/r1/bare', suite: 'codegolf-js', task: '01', rep: 1, arm }, { signal: new AbortController().signal }),
     (error) => error instanceof BenchBreakdown && error.fatal && /otra/.test(error.message));
   assert.equal(graded, false);
   assert.deepEqual(readdirSync(b.base).filter((name) => name.startsWith('run-')), []);

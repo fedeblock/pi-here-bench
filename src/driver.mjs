@@ -87,9 +87,9 @@ function readAll(fd, max, onChunk) {
 
 // The content of `<workDir>/solution.js` if it is a regular file in a real
 // folder, else null.
-function readSolution(workDir) {
+function readSolution(workDir, file = 'solution.js') {
   if (!isFolder(workDir)) return null;
-  const fd = openRegular(join(workDir, 'solution.js'));
+  const fd = openRegular(join(workDir, file));
   if (fd === null) return null;
   try {
     const chunks = [];
@@ -156,7 +156,7 @@ function copyRegular(from, to, max) {
 // Copies of `solution.js`, each time its content changes. Times are whole
 // milliseconds from the prompt, never past `limitMs`. Once frozen (at the
 // deadline), nothing more is read: what the run writes later does not count.
-function snapshotStore(outDir, workDir, limitMs) {
+function snapshotStore(outDir, workDir, limitMs, file) {
   const folder = join(outDir, 'snapshots');
   mkdirSync(folder);
   const snapshots = [];
@@ -167,7 +167,7 @@ function snapshotStore(outDir, workDir, limitMs) {
     // The path of the copy that holds the file now, or null if there is none.
     take(atMs) {
       if (frozen) return frozen.path;
-      const content = readSolution(workDir);
+      const content = readSolution(workDir, file);
       if (content === null) return null;
       if (last?.content.equals(content)) return last.path;
       const at = Math.min(Math.max(0, Math.floor(atMs)), Math.floor(limitMs));
@@ -214,7 +214,7 @@ export async function driveRun({ runEnv, arm, timeLimitMs, signal, graceMs = 100
   } catch (error) {
     throw new BenchBreakdown(`No se pudo crear ${outDir} (${error.code}): cada RunEnv sirve para un solo arranque de pi`);
   }
-  const store = snapshotStore(outDir, runEnv.workDir, timeLimitMs);
+  const store = snapshotStore(outDir, runEnv.workDir, timeLimitMs, runEnv.solutionFile);
 
   const dialogs = [];
   const extensionErrors = [];
@@ -375,7 +375,7 @@ export async function driveRun({ runEnv, arm, timeLimitMs, signal, graceMs = 100
       }
       wallMs = performance.now() - t0;
       const timeLeft = wallMs < timeLimitMs;
-      if (!arm.autoReply || nudges >= MAX_NUDGES || !timeLeft || readSolution(runEnv.workDir) !== null) break;
+      if (!arm.autoReply || nudges >= MAX_NUDGES || !timeLeft || readSolution(runEnv.workDir, runEnv.solutionFile) !== null) break;
       nudges++;
       message = NUDGE;
     }

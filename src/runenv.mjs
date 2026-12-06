@@ -13,11 +13,11 @@ import {
   symlinkSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
-import { buildPrompt } from './codegolf/prompt.mjs';
 import { commandLimitSource } from './command-limit.mjs';
 import { BenchBreakdown } from './errors.mjs';
 import { jarName, writeRhinoShim } from './rhino.mjs';
 import { defaultReadAllow, isWithin, runProfile } from './sandbox.mjs';
+import { getSuite } from './suites.mjs';
 import { RUN_TOKEN_VAR } from './sweep.mjs';
 
 export const DEFAULT_ROOT = '/private/tmp/pi-here-bench';
@@ -185,7 +185,9 @@ function remove(holder, made) {
 }
 
 // Only `task`'s prompt reaches the run: its tests and best size stay outside.
-export function prepareRun({ arm, task, contextWindow, proxyPort, home, jarDir, root = DEFAULT_ROOT }) {
+export function prepareRun({
+  arm, task, contextWindow, proxyPort, home, jarDir, root = DEFAULT_ROOT, suite = getSuite('codegolf-js'), suiteDir = null,
+}) {
   if (!Number.isInteger(contextWindow) || contextWindow <= 0) {
     throw fatal(`Contexto efectivo no válido: ${JSON.stringify(contextWindow)}`);
   }
@@ -200,7 +202,7 @@ export function prepareRun({ arm, task, contextWindow, proxyPort, home, jarDir, 
   } catch (error) {
     throw fatal(`No está pi en ${join(original, 'bin')}: ${error.code}`);
   }
-  const prompt = buildPrompt(task, arm.prompt);
+  const prompt = suite.buildPrompt(task, arm.prompt);
   checkResourceFolders(original);
   const allowed = armReads(arm, original);
 
@@ -223,12 +225,13 @@ export function prepareRun({ arm, task, contextWindow, proxyPort, home, jarDir, 
     }
     // So pi finds rg and fd there instead of trying to download them.
     symlinkSync(tools, join(agentDir, 'bin'));
-    writeRhinoShim(binDir, task.rhino, join(jarDir, jarName(task.rhino)));
+    if (suite.usesRhino) writeRhinoShim(binDir, task.rhino, join(jarDir, jarName(task.rhino)));
+    suite.prepareWork(workDir, task, suiteDir);
 
     // Every program of the run inherits it: that is how its processes are found.
     const token = randomBytes(16).toString('hex');
     const profilePath = join(holder, 'profile.sb');
-    const readAllow = [...defaultReadAllow(home), ...allowed];
+    const readAllow = [...defaultReadAllow(home), ...allowed, ...suite.readAllow(suiteDir)];
     writeFileSync(profilePath, runProfile({ home, runDir: dir, readAllow, port: proxyPort }));
 
     return {
@@ -239,6 +242,7 @@ export function prepareRun({ arm, task, contextWindow, proxyPort, home, jarDir, 
       tmpDir,
       profilePath,
       prompt,
+      solutionFile: suite.solutionFile,
       // `--no-approve`: nothing found in the work folder is trusted.
       argv: ['/usr/bin/sandbox-exec', '-f', profilePath, pi, ...arm.piArgs, ...limit, '--mode', 'rpc', '--session-dir', sessionDir, '--no-approve'],
       env: {

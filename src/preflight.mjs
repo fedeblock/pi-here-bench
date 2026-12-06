@@ -12,15 +12,14 @@ import { basename, delimiter, dirname, join, relative, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { resolveArms } from './arm.mjs';
-import { hashSuite, loadTask } from './codegolf/import.mjs';
 import { PROMPT_VERSION } from './codegolf/prompt.mjs';
 import { BenchBreakdown } from './errors.mjs';
+import { getSuite } from './suites.mjs';
 import * as ollamaApi from './ollama.mjs';
 import { fetchJars as downloadJars, resolveJava, RHINO, rhinoArgv, verifiedJar } from './rhino.mjs';
 import { prepareRun } from './runenv.mjs';
 
 const CODE_ROOT = fileURLToPath(new URL('..', import.meta.url));
-const SUITE_IDS = ['codegolf-js'];
 const SONGE_JOB = 'ai.souslabs.songe';
 const GPU_SAMPLES = 5;
 const GPU_INTERVAL_MS = 1000;
@@ -85,7 +84,12 @@ async function must(what, action) {
 function loadSuites(experiment, root) {
   const tasks = {};
   const suites = experiment.suites.map(({ id, tasks: ids }) => {
-    if (!SUITE_IDS.includes(id)) throw fatal(`Suite desconocida \`${id}\`: solo está ${SUITE_IDS.join(', ')}`);
+    let suite;
+    try {
+      suite = getSuite(id);
+    } catch (error) {
+      throw fatal(error.message);
+    }
     const dir = join(root, 'data', 'suites', id);
     let hash;
     try {
@@ -94,18 +98,18 @@ function loadSuites(experiment, root) {
       // reported below
     }
     if (typeof hash !== 'string' || !hash) {
-      throw fatal(`La suite \`${id}\` no está importada: ejecuta \`node bin/pi-here-bench.mjs import codegolf\``);
+      throw fatal(`La suite \`${id}\` no está importada: ejecuta \`node bin/pi-here-bench.mjs import ${suite.importName}\``);
     }
     // Recomputed: suite.json is only what the importer saw then.
-    const now = hashSuite(dir);
+    const now = suite.hashSuite(dir);
     if (now !== hash) {
       throw fatal(`La suite \`${id}\` cambió desde que se importó (huella ${now}, suite.json dice ${hash}): `
-        + 'vuelve a importarla con `node bin/pi-here-bench.mjs import codegolf`');
+        + `vuelve a importarla con \`node bin/pi-here-bench.mjs import ${suite.importName}\``);
     }
     tasks[id] = {};
     for (const task of ids) {
       try {
-        tasks[id][task] = loadTask(dir, task);
+        tasks[id][task] = suite.loadTask(dir, task);
       } catch (error) {
         throw fatal(`Suite \`${id}\`, tarea ${task}: ${error.message}`);
       }
@@ -246,11 +250,11 @@ function machine(run) {
 // A run folder prepared and removed per arm: the same rules as a real run (the
 // model in models.json, resources inside the pi folders), and the exact
 // models.json and settings.json pi will read.
-function rehearse(arms, { task, home, jarDir, runsRoot }) {
+function rehearse(arms, { task, suite, suiteDir, home, jarDir, runsRoot }) {
   let files;
   for (const arm of arms) {
     // The context and the port are placeholders: neither is recorded.
-    const runEnv = prepareRun({ arm, task, contextWindow: 1, proxyPort: 1, home, jarDir, root: runsRoot });
+    const runEnv = prepareRun({ arm, task, contextWindow: 1, proxyPort: 1, home, jarDir, root: runsRoot, suite, suiteDir });
     try {
       const read = (name) => JSON.parse(readFileSync(join(runEnv.agentDir, name), 'utf8'));
       files ??= { models: read('models.json'), settings: read('settings.json') };
@@ -429,10 +433,13 @@ export async function preflight(experiment, {
     checkSonge(run, { home, env });
   }
   checkSandbox(run);
-  const java = await checkJava(run, jarDir, fetchJars);
+  const usesRhino = experiment.suites.some(({ id }) => getSuite(id).usesRhino);
+  const java = usesRhino ? await checkJava(run, jarDir, fetchJars) : null;
   const pi = piVersion(home);
   const task = Object.values(tasks[suites[0].id])[0];
-  const given = rehearse(arms, { task, home, jarDir, runsRoot });
+  const given = rehearse(arms, {
+    task, suite: getSuite(suites[0].id), suiteDir: join(root, 'data', 'suites', suites[0].id), home, jarDir, runsRoot,
+  });
   // Read before the model is loaded: a failure here must not cost the load.
   const described = {
     bench: benchVersion(run, codeRoot),
@@ -491,12 +498,12 @@ export async function preflight(experiment, {
     piSettings: given.piSettings,
     suites,
     prompt: { version: PROMPT_VERSION, ...(experiment.fixed.prompt ? { variant: experiment.fixed.prompt } : {}) },
-    grader: {
+    grader: usesRhino ? {
       harness: sha256(readFileSync(join(CODE_ROOT, 'src', 'codegolf', 'harness.js'))),
       java,
       rhino: Object.fromEntries(Object.entries(RHINO).map(([key, spec]) =>
         [key, { sha256: spec.sha256, argv: rhinoArgv(key, 'rhino.jar') }])),
-    },
+    } : {},
     arms: described.arms,
     machine: described.machine,
     // Results of a rehearsal can never be taken for, or mixed with, real ones.

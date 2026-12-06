@@ -147,6 +147,7 @@ async function runLocked(experiment, { results, rehearsal, baseUrl }) {
         // A new one (a new port) for each attempt.
         openProxy: () => startProxy({ model: name, upstream: baseUrl }),
         jarDir: join(ROOT, 'data', 'rhino'), log,
+        suiteDirs: Object.fromEntries(experiment.suites.map(({ id }) => [id, join(ROOT, 'data', 'suites', id)])),
       }),
     });
     log(`Estado: ${outcome.status}${outcome.interrupted ? ' (corrida interrumpida)' : ''}, ${outcome.done}/${outcome.total} hechas`);
