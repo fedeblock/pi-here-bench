@@ -161,3 +161,104 @@ test('más de 8 entidades lanza', () => {
   report.entities = Array.from({ length: 9 }, (_, i) => `m${i}/bare`);
   assert.throws(() => renderReport(report), /8/);
 });
+
+// ---- referencia de tests y configuración ----
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+function suitesWith(t, suite, tasks, { commit = 'c1' } = {}) {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'html-ref-')));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  mkdirSync(join(base, suite), { recursive: true });
+  writeFileSync(join(base, suite, 'suite.json'), JSON.stringify({ id: suite, hash: 'h1', commit }));
+  for (const [id, files] of Object.entries(tasks)) {
+    mkdirSync(join(base, suite, 'tasks', id, 'hidden'), { recursive: true });
+    for (const [file, content] of Object.entries(files)) writeFileSync(join(base, suite, 'tasks', id, file), content);
+  }
+  return base;
+}
+const polyTask = (instructions, titles) => ({
+  'task.json': JSON.stringify({ id: 't1', name: 'Tarea uno', instructions, solutionFile: 'a.js', specFile: 'a.spec.js' }),
+  'hidden/a.spec.js': titles.map((title) => `test(${JSON.stringify(title)}, () => {});`).join('\n'),
+});
+const oneGroup = (suitesDir, extra = {}) => computeReport({
+  groups: [mgroup('polyglot-js', 'polyglot-js · enunciado por defecto', [mseries('a', 'qwen4', [true, false], 'polyglot-js', extra)])],
+  warnings: [],
+}, { suitesDir });
+
+test('por tarea trae un details por tarea con enunciado, tests, resultados por serie y fuente', (t) => {
+  const dir = suitesWith(t, 'polyglot-js', { t1: polyTask('Haz el zipper.', ['sube', 'baja']), t2: polyTask('Otra.', ['x']) }, { commit: 'abc123' });
+  const html = renderReport(oneGroup(dir), { analyses: ['por-tarea'] });
+  assert.equal((html.match(/<details class="task"/g) ?? []).length, 2);
+  assert.match(html, /Tarea uno/);
+  assert.match(html, /Haz el zipper\./);
+  assert.match(html, /2 tests/);
+  assert.match(html, /<li>sube<\/li>/);
+  assert.match(html, /a 2\/2/);
+  assert.match(html, /Aider-AI\/polyglot-benchmark[^<]*abc123/);
+});
+
+test('títulos y enunciados con HTML se escapan y no pueden cerrar el pre', (t) => {
+  const dir = suitesWith(t, 'polyglot-js', { t1: polyTask('</pre><script>alert(1)</script>', ['<img src=x onerror=1>']), t2: polyTask('ok', ['y']) });
+  const html = renderReport(oneGroup(dir), { analyses: ['por-tarea'] });
+  assert.doesNotMatch(html, /<script>alert|<img src=x/);
+  assert.match(html, /&lt;\/pre&gt;&lt;script&gt;/);
+});
+
+test('más de 60 títulos se cortan con … y N más', (t) => {
+  const titles = Array.from({ length: 70 }, (_, i) => `caso ${i}`);
+  const dir = suitesWith(t, 'polyglot-js', { t1: polyTask('x', titles), t2: polyTask('y', ['z']) });
+  const html = renderReport(oneGroup(dir), { analyses: ['por-tarea'] });
+  assert.equal((html.match(/<li>caso /g) ?? []).length, 60);
+  assert.match(html, /… y 10 más/);
+});
+
+test('sin suite importada: sin referencia y con la nota, sin romper', () => {
+  const html = renderReport(oneGroup('/no/existe'), { analyses: ['por-tarea'] });
+  assert.match(html, /sin referencia/);
+  assert.match(html, /no está importada/);
+});
+
+test('golf muestra casos de prueba como entrada → salida', (t) => {
+  const task = { 'task.json': JSON.stringify({ id: '02', name: 'Suma', statement: 'Suma dos.' }), 'tests.jsonl': '{"input":["1","9"],"output":10}\n{"input":["2","9"],"output":11}' };
+  const dir = suitesWith(t, 'codegolf-js', { t1: task, t2: task });
+  const report = computeReport({ groups: [mgroup('codegolf-js', 'g', [mseries('a', 'm', [true, true], 'codegolf-js')])], warnings: [] }, { suitesDir: dir });
+  const html = renderReport(report, { analyses: ['por-tarea'] });
+  assert.match(html, /2 tests/);
+  assert.match(html, /1 9 → 10/);
+});
+
+const withExtension = {
+  arm: 'superpowers',
+  config: {
+    bench: { commit: 'c0ffee1234567', dirty: false }, pi: '1.7.0', ollama: '0.40.19', node: 'v24.18.0',
+    model: { digest: 'a'.repeat(64), quantization: 'Q8_0', contextLength: 65536, parameters: ['temperature 0.8'] },
+    armInfo: {
+      preset: 'superpowers', thinking: 'medium', autoReply: false, tools: ['read'], known: true,
+      extensions: [{ package: '@tsubus/pi-superpowers', version: '7.0.2', hash: 'b'.repeat(64) }],
+      skills: [{ name: 'brainstorming', hash: 'c'.repeat(64) }],
+    },
+  },
+};
+
+test('configuracion: una columna por serie, extensiones y skills con versión y huella, y ≠ donde difieren', () => {
+  const report = computeReport({
+    groups: [mgroup('polyglot-js', 'p', [mseries('bare', 'qwen4', [true], 'polyglot-js'), mseries('sp', 'qwen4', [true], 'polyglot-js', withExtension)])],
+    warnings: [],
+  }, { suitesDir: '/no/existe' });
+  const html = renderReport(report, { analyses: ['configuracion'] });
+  assert.match(html, /<section id="configuracion"/);
+  assert.match(html, /@tsubus\/pi-superpowers 7\.0\.2 \(bbbbbbbbbbbb\)/);
+  assert.match(html, /brainstorming \(cccccccccccc\)/);
+  assert.match(html, /<tr class="differs"><td>≠ Extensiones/);
+  assert.match(html, /Diferencias: [^<]*Extensiones/);
+  assert.doesNotMatch(html, /\/Users\/|~\/|piArgs/);
+});
+
+test('configuracion: valores hostiles salen ocultos y sin el análisis la sección no aparece', () => {
+  const hostile = { ...withExtension, config: { ...withExtension.config, armInfo: { ...withExtension.config.armInfo, extensions: [{ package: '<script>x</script>', version: '1', hash: 'abcdef12' }] } } };
+  const report = computeReport({ groups: [mgroup('polyglot-js', 'p', [mseries('sp', 'qwen4', [true], 'polyglot-js', hostile)])], warnings: [] }, { suitesDir: '/no/existe' });
+  assert.doesNotMatch(renderReport(report, { analyses: ['configuracion'] }), /<script>x/);
+  assert.doesNotMatch(renderReport(report, { analyses: ['capacidad'] }), /id="configuracion"/);
+});

@@ -6,7 +6,7 @@ const HIDDEN = '<oculto>';
 const NONE = 'sin datos';
 const MAX_SERIES = 8;
 
-export const ANALYSES = ['capacidad', 'tiempo', 'tokens', 'eficiencia', 'fallos', 'por-tarea'];
+export const ANALYSES = ['capacidad', 'tiempo', 'tokens', 'eficiencia', 'fallos', 'por-tarea', 'configuracion'];
 
 const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const name = (value) => (typeof value === 'string' && NAME.test(value) ? value : HIDDEN);
@@ -45,6 +45,8 @@ th:first-child,td:first-child{text-align:left}details{margin:4px 0}summary{curso
 .warn{border-left:3px solid var(--s4);padding:2px 10px;margin:6px 0}
 .cell{text-align:center;font-weight:600}.pasa{background:var(--s3);color:#fff}.parcial{background:var(--s4);color:#111}
 .no_pasa{background:var(--grid)}.cortada{background:var(--s2);color:#111}
+details.task{margin:6px 0;border-bottom:1px solid var(--grid)}details.task pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 ui-monospace,monospace;background:var(--grid);padding:8px;border-radius:4px}
+details.task ul{columns:2;margin:4px 0;padding-left:20px;font-size:13px}.cfg td{text-align:left;vertical-align:top;overflow-wrap:anywhere}.cfg th{text-align:left}.differs td:first-child{font-weight:600}
 `;
 
 // Color follows the entity (model + arm), never the position: the same model has the same color in every group.
@@ -157,6 +159,41 @@ function matrix(m) {
 
 const legend = (perSeries, ctx) => `<div class="legend">${perSeries.map((one) => `<span><span class="sw" style="background:${ctx.colorOf(one)}"></span>${esc(name(one.model))} <span class="m">(${esc(idName(one.id))})</span></span>`).join('')}</div>`;
 
+const MAX_TITLES = 60;
+const MAX_TEXT = 4000;
+const clipText = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
+
+function testsHtml(tests) {
+  if (!tests || tests.count === null || tests.count === undefined) return '<p class="note">tests: sin datos</p>';
+  const head = `<p>${esc(tests.count)} tests</p>`;
+  if (Array.isArray(tests.titles)) {
+    const shown = tests.titles.slice(0, MAX_TITLES).map((title) => `<li>${esc(clipText(String(title), 160))}</li>`).join('');
+    const more = tests.titles.length > MAX_TITLES ? `<li>… y ${tests.titles.length - MAX_TITLES} más</li>` : '';
+    return `${head}<ul>${shown}${more}</ul>`;
+  }
+  if (Array.isArray(tests.examples)) {
+    return `${head}<ul>${tests.examples.map((one) => `<li>${esc(clipText(String(one.input), 80))} → ${esc(clipText(String(one.output), 80))}</li>`).join('')}</ul>`;
+  }
+  return head;
+}
+
+function taskDetails(m) {
+  const reference = m.reference;
+  if (!reference) return '';
+  const rows = m.matrix.map((row) => {
+    const block = String(row.task);
+    const ref = reference.byTask[block.replace(/\/r\d+$/, '')];
+    const title = taskName(block);
+    if (!ref) return `<details class="task"><summary>${esc(title)} · sin referencia</summary></details>`;
+    const results = row.cells.map((cell) => `${esc(idName(cell.id))} ${cell.total ? `${cell.passed}/${cell.total}` : '—'}`).join(' · ');
+    return `<details class="task"><summary>${esc(title)} · ${esc(clipText(String(ref.name), 80))}</summary>`
+      + `<pre>${esc(clipText(String(ref.text), MAX_TEXT))}</pre>${testsHtml(ref.tests)}<p class="note">Tests pasados: ${results}</p></details>`;
+  }).join('');
+  const source = reference.source ? `<p class="note">Fuente: ${esc(reference.source)}</p>` : '';
+  const note = reference.note ? `<p class="warn">${esc(reference.note)}</p>` : '';
+  return `${rows}${source}${note}`;
+}
+
 const BUILDERS = {
   capacidad(m, ctx) {
     const rows = m.perSeries.map((one, i) => ({
@@ -223,8 +260,8 @@ const BUILDERS = {
   },
   'por-tarea'(m, ctx) {
     return section(ctx, 'por-tarea', 'Por tarea',
-      '✓ pasa · ~ tests parciales · ✗ no pasa · ⏱ cortada por tiempo.',
-      '', matrix(m),
+      '✓ pasa · ~ tests parciales · ✗ no pasa · ⏱ cortada por tiempo. Debajo, de qué iba cada tarea y qué tests tiene.',
+      '', matrix(m) + taskDetails(m),
       'una tarea que nadie resuelve puede ser difícil o puede estar mal planteada; con un intento por tarea no se distingue.');
   },
 };
@@ -249,11 +286,28 @@ function byModelSection(byModel) {
 ${table(['Modelo', 'Serie', 'Grupo', 'Resueltas', 'Intervalo 95 %'], rows)}<p class="note">No se puede concluir: ${esc(MODEL_NOTE)}</p></section>`;
 }
 
+function configSection(config) {
+  const groups = config
+    ? config.groups.map(({ label: title, table: t }) => {
+      const head = `<tr><th>Campo</th>${t.columns.map((column) => `<th>${esc(idName(column.id))}</th>`).join('')}</tr>`;
+      const rows = t.rows.map((row) => `<tr${row.differs ? ' class="differs"' : ''}><td>${row.differs ? '≠ ' : ''}${esc(row.label)}</td>`
+        + `${row.values.map((value) => `<td>${esc(value)}</td>`).join('')}</tr>`).join('');
+      const differing = t.rows.filter((row) => row.differs).map((row) => row.label);
+      const verdict = t.columns.length < 2 ? 'una sola serie: no hay con qué comparar'
+        : differing.length ? `Diferencias: ${differing.join(', ')}` : 'Sin diferencias';
+      return `<h3>${esc(label(title))}</h3><table class="cfg">${head}${rows}</table><p class="note">${esc(verdict)}</p>`;
+    }).join('')
+    : `<table class="cfg"><tr><th>Campo</th><th>Valor</th></tr><tr><td>Configuración</td><td>${NONE}</td></tr></table>`;
+  return `<section id="configuracion"><h2>Configuración</h2>
+<p class="what">Con qué se hizo cada serie: modelo, herramientas, preset, extensiones y skills, con versión y huella. Nunca rutas.</p>${groups}
+<p class="note">No se puede concluir: una huella igual dice que es el mismo archivo, no que se comporte igual; que dos series difieran en un campo no dice cuál causó la diferencia de resultados.</p></section>`;
+}
+
 function groupHtml(group, ctx, analyses, titled) {
   const warnings = group.warnings.map((text) => `<p class="warn">${esc(text.replace(/`/g, ''))}</p>`).join('');
   const dropped = group.dropped.length
     ? `<p class="warn">Tareas descartadas por no estar en todas las series (${group.dropped.length}): ${esc(group.dropped.map(taskName).join(', '))}</p>` : '';
-  const body = `${legend(group.perSeries, ctx)}${warnings}${dropped}\n${analyses.map((one) => BUILDERS[one](group, ctx)).join('\n')}`;
+  const body = `${legend(group.perSeries, ctx)}${warnings}${dropped}\n${analyses.filter((one) => one !== 'configuracion').map((one) => BUILDERS[one](group, ctx)).join('\n')}`;
   if (!titled) return body;
   return `<div class="group" id="${ctx.prefix ? ctx.prefix.slice(0, -1) : 'g0'}"><h2 class="group-title">${esc(label(group.label))}</h2>
 <p class="sub">${group.perSeries.length} series, ${group.tasks.length} tareas comunes.</p>
@@ -286,6 +340,7 @@ export function renderReport(input, { analyses = ANALYSES, title = 'Comparación
 <p class="sub">${sub}</p>
 ${report.byModel ? byModelSection(report.byModel) : ''}
 ${groups}
+${analyses.includes('configuracion') ? configSection(report.config) : ''}
 </body></html>
 `;
 }
