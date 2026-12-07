@@ -120,3 +120,9 @@ test('tiempo perdido: solo las resueltas que llegaron al límite o cuyo archivo 
   assert.equal(a.wastedSec.n, 2);
   assert.equal(a.wastedSec.median, (895 + 30) / 2);
 });
+
+test('perSeries lleva arm y suite de la serie', () => {
+  const [a] = computeMetrics(aligned([{ ...serie('a', [rec('t1')]), arm: 'superpowers', suite: 'polyglot-js' }])).perSeries;
+  assert.equal(a.arm, 'superpowers');
+  assert.equal(a.suite, 'polyglot-js');
+});

@@ -37,6 +37,8 @@ function ofSeries(series) {
   return {
     id: series.id,
     model: series.model,
+    arm: series.arm,
+    suite: series.suite,
     n,
     solved: wins.length,
     solvedFinal: wins.filter((record) => record.finalPass === true).length,
