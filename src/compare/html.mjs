@@ -51,7 +51,7 @@ details.task ul{columns:2;margin:4px 0;padding-left:20px;font-size:13px}.cfg td{
 `;
 
 // Color follows the entity (model + arm), never the position: the same model has the same color in every group.
-const entityOf = (one) => `${one.model}/${one.arm ?? one.id}`;
+const entityOf = (one) => one.entity ?? `${one.model}/${one.arm ?? one.id}`;
 const LABEL = /^[A-Za-z0-9][A-Za-z0-9 ·._:-]{0,119}$/;
 const label = (value) => (typeof value === 'string' && LABEL.test(value) ? value : HIDDEN);
 
@@ -267,18 +267,18 @@ const BUILDERS = {
   },
 };
 
-const MODEL_NOTE = 'suma de recuentos: las suites no tienen la misma dificultad, así que no se convierte en un porcentaje.';
+const MODEL_NOTE = 'suma de recuentos de corridas (tarea × repetición): las suites no tienen la misma dificultad ni las mismas repeticiones, así que no se convierte en un porcentaje.';
 
 function byModelSection(byModel) {
   const rows = [];
   const total = (row) => byModel.totals.find((one) => one.model === row.model && one.arm === row.arm);
   byModel.rows.forEach((row, i) => {
-    rows.push([name(row.model), idName(row.series), label(row.group), `${row.solved} de ${row.n}`,
+    rows.push([name(row.model), idName(row.series), label(row.group), `${row.solved} de ${row.n} corridas`,
       row.rate ? `${pct(row.rate.low)} – ${pct(row.rate.high)}` : NONE]);
     const next = byModel.rows[i + 1];
     const sum = total(row);
     if (sum && !(next && next.model === row.model && next.arm === row.arm)) {
-      rows.push([`Total del modelo ${name(row.model)}`, '', '', `${sum.solved} de ${sum.n} tareas`, 'recuento']);
+      rows.push([`Total del modelo ${name(row.model)}`, '', '', `${sum.solved} de ${sum.n} corridas`, 'recuento']);
     }
   });
   const warn = byModel.warnings.map((text) => `<p class="warn">${esc(text.replace(/`/g, ''))}</p>`).join('');

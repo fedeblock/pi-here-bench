@@ -271,3 +271,17 @@ test('los tests pasados de una tarea se escapan aunque el registro traiga texto'
   const html = renderReport(report, { analyses: ['por-tarea'] });
   assert.doesNotMatch(html, /<img src=x|<b>/);
 });
+
+test('dos series del mismo modelo y brazo en un grupo se distinguen por color', () => {
+  const g = mgroup('polyglot-js', 'p', [mseries('m1-a', 'm', [true], 'polyglot-js'), mseries('m1-b', 'm', [true], 'polyglot-js')]);
+  const html = renderReport(computeReport({ groups: [g], warnings: [] }, { suitesDir: '/no/existe' }), { analyses: ['capacidad'] });
+  const colors = [...html.matchAll(/class="sw" style="background:(var\(--s\d\))"/g)].map((m) => m[1]);
+  assert.equal(colors.length, 2);
+  assert.notEqual(colors[0], colors[1]);
+});
+
+test('la vista por modelo habla de corridas, no de tareas', () => {
+  const html = renderReport(twoGroups());
+  assert.match(html, /27 de 78 corridas/);
+  assert.doesNotMatch(html, /78 tareas/);
+});

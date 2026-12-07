@@ -140,6 +140,10 @@ export function alignGroups(series) {
   const aligned = [];
   const warnings = [];
   for (const group of groups) {
+    if (groups.length > 1 && group.series.every((one) => one.records.length === 0)) {
+      warnings.push(`${group.label}: sin corridas todavía, se deja fuera`);
+      continue;
+    }
     let result;
     try {
       result = alignSeries(group.series);

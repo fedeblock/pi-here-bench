@@ -88,3 +88,13 @@ test('la referencia se pide por tarea sin /rN y con la suite del grupo; la confi
   assert.equal(report.config.groups[0].table.columns[0].id, 'a');
   assert.deepEqual(report.warnings, ['aviso']);
 });
+
+test('dos series del mismo modelo y brazo en un grupo tienen entidades distintas, y cuentan para el tope', () => {
+  const g = group('polyglot-js', 'p', [series('m1-a', 'm', [true]), series('m1-b', 'm', [true])]);
+  const report = computeReport({ groups: [g], warnings: [] }, { suitesDir: '/no/existe' });
+  assert.equal(report.entities.length, 2);
+  const [a, b] = report.groups[0].perSeries;
+  assert.notEqual(a.entity, b.entity);
+  const nine = Array.from({ length: 9 }, (_, i) => series(`s${i}`, 'm', [true]));
+  assert.throws(() => computeReport({ groups: [group('polyglot-js', 'p', nine)], warnings: [] }, { suitesDir: '/no/existe' }), /8/);
+});

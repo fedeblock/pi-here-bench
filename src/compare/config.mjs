@@ -46,7 +46,7 @@ const FIELDS = [
   }],
   ['Brazo', (s) => safe(s.arm, NAME)],
   ['Preset', (s) => safe(s.config.armInfo.preset, NAME)],
-  ['Razonamiento', (s) => safe(s.settings.thinking, NAME)],
+  ['Razonamiento', (s) => safe(s.config.armInfo.thinking ?? s.settings.thinking, NAME)],
   ['Respuesta automática', (s) => (typeof s.config.armInfo.autoReply === 'boolean' ? (s.config.armInfo.autoReply ? 'sí' : 'no') : NONE)],
   ['Herramientas', (s) => {
     const { tools } = s.config.armInfo;

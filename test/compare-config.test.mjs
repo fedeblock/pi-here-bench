@@ -78,3 +78,16 @@ test('nunca copia rutas ni piArgs aunque la configuración los traiga', () => {
   const text = JSON.stringify(configTable([leaky]));
   assert.ok(!/~\/|\/Users\/|piArgs/.test(text));
 });
+
+test('Razonamiento sale del brazo cuando el experimento lo varía, y marca ≠', () => {
+  const mk = (arm, thinking) => {
+    const one = series(arm, { arm });
+    one.settings.thinking = undefined;
+    one.config.armInfo.thinking = thinking;
+    return one;
+  };
+  const table = configTable([mk('off', 'off'), mk('medium', 'medium')]);
+  const r = row(table, 'Razonamiento');
+  assert.deepEqual(r.values, ['off', 'medium']);
+  assert.equal(r.differs, true);
+});

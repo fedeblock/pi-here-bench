@@ -47,10 +47,16 @@ function modelView(groups) {
 
 /** `aligned` is what `alignGroups` returns. */
 export function computeReport({ groups, warnings }, { suitesDir }) {
+  // The entity is model + arm; a second series of the same entity in a group gets its own, so it can be told apart.
   const entities = [];
+  const entityOf = new Map();
   for (const group of groups) {
+    const inGroup = new Set();
     for (const one of group.series) {
-      const entity = `${one.model}/${one.arm}`;
+      const base = `${one.model}/${one.arm}`;
+      const entity = inGroup.has(base) ? `${base}#${one.id}` : base;
+      inGroup.add(base);
+      entityOf.set(one, entity);
       if (!entities.includes(entity)) entities.push(entity);
     }
   }
@@ -58,7 +64,10 @@ export function computeReport({ groups, warnings }, { suitesDir }) {
     throw new Error(`Hay ${entities.length} combinaciones de modelo y brazo y el informe admite como máximo ${MAX_ENTITIES}: elige menos series`);
   }
   const reports = groups.map((group) => ({
-    ...computeMetrics(group),
+    ...(() => {
+      const metrics = computeMetrics(group);
+      return { ...metrics, perSeries: metrics.perSeries.map((one, i) => ({ ...one, entity: entityOf.get(group.series[i]) })) };
+    })(),
     key: group.key,
     label: group.label,
     suite: group.suite,

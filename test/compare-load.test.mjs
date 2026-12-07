@@ -229,3 +229,16 @@ test('alignGroups: un grupo sin tareas comunes lanza, y un ensayo también', (t)
   assert.throws(() => alignGroups(loadSeries([r])), /ensayo/);
   assert.throws(() => alignGroups([]), /No hay series/);
 });
+
+test('una carpeta de dos suites a mitad de corrida se compara: el grupo sin corridas se descarta con aviso', (t) => {
+  const dir = multi(t, 'mitad', { suites: TWO, skip: ['polyglot-js/x', 'polyglot-js/y'] });
+  const { groups, warnings } = alignGroups(loadSeries([dir]));
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].suite, 'codegolf-js');
+  assert.ok(warnings.some((w) => /polyglot-js/.test(w) && /sin corridas/.test(w)));
+});
+
+test('si ningún grupo tiene corridas sigue lanzando', (t) => {
+  const dir = multi(t, 'vacia', { suites: [TWO[0]], skip: ['polyglot-js/x', 'polyglot-js/y'] });
+  assert.throws(() => alignGroups(loadSeries([dir])), /en común/);
+});
