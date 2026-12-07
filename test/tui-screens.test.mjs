@@ -73,16 +73,17 @@ test('flujo comparar: dos series y un análisis menos', () => {
   assert.ok(effect.analyses.length >= 1);
 });
 
-test('comparar no deja mezclar suites', () => {
-  const s = press(initial(ctx()), ['down', 'enter', 'space', 'down', 'space', 'enter']).state; // cg-a y polyglot-a
-  assert.equal(s.screen, 'pick-results');
-  assert.match(text(s), /una sola suite/);
+test('comparar deja elegir series de suites distintas', () => {
+  const s = press(initial(ctx()), ['down', 'enter', 'space', 'down', 'space', 'enter']).state;
+  assert.equal(s.screen, 'analyses');
 });
 
-test('comparar agrupa por suite y marca las parciales', () => {
+test('comparar ordena por modelo y luego suite, y marca las parciales', () => {
   const s = press(initial(ctx()), ['down', 'enter']).state;
-  assert.match(text(s), /parcial/);
-  assert.match(text(s), /codegolf-js/);
+  const shown = text(s);
+  assert.match(shown, /parcial/);
+  assert.ok(shown.indexOf('inkling-bench:26b') < shown.indexOf('qwen4-bench:q8_0'));
+  assert.ok(shown.indexOf('codegolf-js · cg-a') < shown.indexOf('polyglot-js · polyglot-a'));
 });
 
 test('sin Ollama: lanzar no es alcanzable pero comparar sí', () => {

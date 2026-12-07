@@ -135,9 +135,9 @@ function settings(state, key, ctx) {
 }
 
 function pickResultsScreen(state, ctx) {
-  const series = [...ctx.series].sort((a, b) => a.suite.localeCompare(b.suite) || a.name.localeCompare(b.name));
+  const series = [...ctx.series].sort((a, b) => a.model.localeCompare(b.model) || a.suite.localeCompare(b.suite) || a.name.localeCompare(b.name));
   return go(state, 'pick-results', {
-    list: multi(series.map((one) => ({ label: `${one.suite} · ${one.name} (${one.model}) ${one.status === 'parcial' ? '· parcial' : ''}`.trimEnd(), value: one }))),
+    list: multi(series.map((one) => ({ label: `${one.model} · ${one.suite} · ${one.name} ${one.status === 'parcial' ? '· parcial' : ''}`.trimEnd(), value: one }))),
   });
 }
 
@@ -146,7 +146,6 @@ function pickResults(state, key) {
   if (key !== 'enter') return { state: next };
   const chosen = picked(next).map((item) => item.value);
   if (!chosen.length) return { state: { ...next, message: 'Elige al menos una serie' } };
-  if (new Set(chosen.map((one) => one.suite)).size > 1) return { state: { ...next, message: 'Elige series de una sola suite: no se comparan suites distintas' } };
   return { state: go(next, 'analyses', {
     picks: { ...next.picks, names: chosen.map((one) => one.name) },
     list: { items: ANALYSES.map((name) => ({ label: name, value: name })), multi: true, cursor: 0, selected: ANALYSES.map((_, i) => i) },

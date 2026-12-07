@@ -182,6 +182,22 @@ test('gatherSeries ofrece las carpetas con manifiesto y se salta lo demás', asy
   assert.deepEqual(gatherSeries(join(base, 'no-existe')), []);
 });
 
+test('gatherSeries muestra todas las suites de una carpeta con varias', async (t) => {
+  const { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { gatherSeries } = await import('../src/tui/app.mjs');
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'tui-multi-')));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  mkdirSync(join(base, 'mix'));
+  writeFileSync(join(base, 'mix', 'manifest.json'), JSON.stringify({ manifest: {
+    experiment: { name: 'mix', suites: [{ id: 'polyglot-js', tasks: ['x'] }, { id: 'codegolf-js', tasks: ['01'] }], reps: 1, timeLimitSec: 9, fixed: { model: 'ollama/m:q8' }, values: ['bare'] },
+    suites: [{ id: 'polyglot-js', hash: 'h' }, { id: 'codegolf-js', hash: 'g' }], prompt: { version: 1 },
+  }, fingerprint: 'f' }));
+  const [one] = gatherSeries(base);
+  assert.equal(one.suite, 'codegolf-js + polyglot-js');
+});
+
 test('después de salir no se pinta más, aunque lleguen eventos', async () => {
   const { stdin, stdout, key } = fakeTerminal();
   let emit;

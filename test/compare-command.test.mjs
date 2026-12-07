@@ -12,13 +12,13 @@ const BIN = fileURLToPath(new URL('../bin/pi-here-bench.mjs', import.meta.url));
 function results(t, series) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'compare-cmd-')));
   t.after(() => rmSync(base, { recursive: true, force: true }));
-  for (const { name, suite = 'polyglot-js', tasks = ['x', 'y'], partialDir = false } of series) {
+  for (const { name, suite = 'polyglot-js', tasks = ['x', 'y'], partialDir = false, variant, rehearsal } of series) {
     const dir = join(base, name);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'manifest.json'), JSON.stringify({
       manifest: {
         experiment: { name, suites: [{ id: suite, tasks }], reps: 1, timeLimitSec: 900, fixed: { model: 'ollama/m:q8', thinking: 'medium' }, values: ['bare'] },
-        suites: [{ id: suite, hash: 'h' }], prompt: { version: 1 },
+        suites: [{ id: suite, hash: 'h' }], prompt: { version: 1, ...(variant ? { variant } : {}) }, ...(rehearsal ? { rehearsal: { upstream: 'falso' } } : {}),
       },
       fingerprint: 'f',
     }));
@@ -55,13 +55,64 @@ test('por omisión escribe en results/_comparaciones', async (t) => {
   assert.ok(existsSync(join(base, '_comparaciones', 'a+b.html')));
 });
 
-test('suites distintas: devuelve 1 y no escribe', async (t) => {
+const NO_SUITES = { suitesDir: '/no/existe' };
+
+test('suites distintas: un informe con los dos grupos y la vista por modelo', async (t) => {
   const base = results(t, [{ name: 'a' }, { name: 'b', suite: 'codegolf-js' }]);
   const out = join(base, 'x.html');
+  assert.equal(await compareCommand(['a', 'b'], { results: base, out, log: quiet, ...NO_SUITES }), 0);
+  const html = readFileSync(out, 'utf8');
+  assert.match(html, /polyglot-js · enunciado por defecto/);
+  assert.match(html, /codegolf-js · enunciado por defecto/);
+  assert.match(html, /<section id="por-modelo"/);
+});
+
+test('dos enunciados de la misma suite ya no se rechazan: son dos grupos', async (t) => {
+  const base = results(t, [{ name: 'a' }, { name: 'b', variant: 'solve' }]);
+  const out = join(base, 'x.html');
+  assert.equal(await compareCommand(['a', 'b'], { results: base, out, log: quiet, ...NO_SUITES }), 0);
+  assert.equal((readFileSync(out, 'utf8').match(/class="group"/g) ?? []).length, 2);
+});
+
+test('un solo grupo: sin vista por modelo y con la configuración', async (t) => {
+  const base = results(t, [{ name: 'a' }, { name: 'b' }]);
+  const out = join(base, 'x.html');
+  assert.equal(await compareCommand(['a', 'b'], { results: base, out, log: quiet, ...NO_SUITES }), 0);
+  const html = readFileSync(out, 'utf8');
+  assert.doesNotMatch(html, /id="por-modelo"/);
+  assert.match(html, /<section id="configuracion"/);
+});
+
+test('sin la suite importada el informe sale, con la nota de sin referencia', async (t) => {
+  const base = results(t, [{ name: 'a' }]);
+  const out = join(base, 'x.html');
+  assert.equal(await compareCommand(['a'], { results: base, out, log: quiet, ...NO_SUITES }), 0);
+  assert.match(readFileSync(out, 'utf8'), /no está importada/);
+});
+
+test('el nombre por defecto largo se acorta y es estable', async (t) => {
+  const names = Array.from({ length: 5 }, (_, i) => `un-nombre-bastante-largo-de-serie-${i}`);
+  const base = results(t, names.map((name) => ({ name })));
   const lines = [];
-  assert.equal(await compareCommand(['a', 'b'], { results: base, out, log: (l) => lines.push(l) }), 1);
+  assert.equal(await compareCommand(names, { results: base, log: (l) => lines.push(l), ...NO_SUITES }), 0);
+  const first = lines.join('\n');
+  const file = first.replace('Informe: ', '').trim().split('/').pop();
+  assert.ok(file.length <= 100, file);
+  assert.match(file, /-[0-9a-f]{8}\.html$/);
+  const again = [];
+  await compareCommand(names, { results: base, log: (l) => again.push(l), ...NO_SUITES });
+  assert.equal(again.join('\n'), first);
+});
+
+test('un ensayo o un grupo sin tareas comunes devuelven 1 y no escriben', async (t) => {
+  const base = results(t, [{ name: 'a' }, { name: 'r', rehearsal: true }, { name: 'c', tasks: ['otra'] }]);
+  const out = join(base, 'x.html');
+  const lines = [];
+  assert.equal(await compareCommand(['a', 'r'], { results: base, out, log: (l) => lines.push(l), ...NO_SUITES }), 1);
+  assert.match(lines.join('\n'), /ensayo/);
+  assert.equal(await compareCommand(['a', 'c'], { results: base, out, log: (l) => lines.push(l), ...NO_SUITES }), 1);
+  assert.match(lines.join('\n'), /en común/);
   assert.ok(!existsSync(out));
-  assert.match(lines.join('\n'), /suites distintas/);
 });
 
 test('con una serie en marcha no borra su carpeta .partial', async (t) => {
@@ -89,6 +140,12 @@ test('bin: compare sin argumentos da el uso y código 2', () => {
   const run = spawnSync(process.execPath, [BIN, 'compare'], { encoding: 'utf8' });
   assert.equal(run.status, 2);
   assert.match(run.stderr, /compare/);
+});
+
+test('bin: --analyses acepta configuracion', () => {
+  const run = spawnSync(process.execPath, [BIN, 'compare', 'no-existe', '--analyses', 'configuracion', '--results', '/no/existe'], { encoding: 'utf8' });
+  assert.equal(run.status, 1);
+  assert.doesNotMatch(run.stderr, /desconocido/);
 });
 
 test('bin: --analyses inválido da código 2 con la lista válida', () => {

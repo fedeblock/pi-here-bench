@@ -22,7 +22,7 @@ export function gatherSeries(resultsDir) {
       const series = loadSeries([join(resultsDir, entry.name)]);
       const [first] = series;
       if (first.rehearsal) continue;
-      found.push({ name: entry.name, suite: first.suite, model: first.model, status: series.some((one) => one.partial) ? 'parcial' : 'completo' });
+      found.push({ name: entry.name, suite: [...new Set(series.map((one) => one.suite))].sort().join(' + '), model: first.model, status: series.some((one) => one.partial) ? 'parcial' : 'completo' });
     } catch {
       // A folder that cannot be read is not offered.
     }
