@@ -47,7 +47,10 @@ th:first-child,td:first-child{text-align:left}details{margin:4px 0}summary{curso
 .no_pasa{background:var(--grid)}.cortada{background:var(--s2);color:#111}
 `;
 
-const colorOf = (index) => `var(--s${(index % MAX_SERIES) + 1})`;
+// Color follows the entity (model + arm), never the position: the same model has the same color in every group.
+const entityOf = (one) => `${one.model}/${one.arm ?? one.id}`;
+const LABEL = /^[A-Za-z0-9][A-Za-z0-9 ·._:-]{0,119}$/;
+const label = (value) => (typeof value === 'string' && LABEL.test(value) ? value : HIDDEN);
 
 function table(headers, rows) {
   const head = headers.map((h) => `<th>${esc(h)}</th>`).join('');
@@ -55,7 +58,7 @@ function table(headers, rows) {
   return `<details open><summary>Tabla</summary><table><tr>${head}</tr>${body}</table></details>`;
 }
 
-const section = (id, title, what, svg, tableHtml, note) => `<section id="${id}"><h2>${esc(title)}</h2>
+const section = (ctx, id, title, what, svg, tableHtml, note) => `<section id="${ctx.prefix}${id}"><h2>${esc(title)}</h2>
 <p class="what">${esc(what)}</p>${svg}${tableHtml}<p class="note">No se puede concluir: ${esc(note)}</p></section>`;
 
 /** Horizontal bars, one per series; `whisker` rows draw a low-high interval. */
@@ -152,15 +155,15 @@ function matrix(m) {
   return `<table><tr><th>Tarea</th>${head}</tr>${rows}</table>`;
 }
 
-const legend = (perSeries) => `<div class="legend">${perSeries.map((one, i) => `<span><span class="sw" style="background:${colorOf(i)}"></span>${esc(name(one.model))} <span class="m">(${esc(idName(one.id))})</span></span>`).join('')}</div>`;
+const legend = (perSeries, ctx) => `<div class="legend">${perSeries.map((one) => `<span><span class="sw" style="background:${ctx.colorOf(one)}"></span>${esc(name(one.model))} <span class="m">(${esc(idName(one.id))})</span></span>`).join('')}</div>`;
 
 const BUILDERS = {
-  capacidad(m) {
+  capacidad(m, ctx) {
     const rows = m.perSeries.map((one, i) => ({
-      label: idName(one.id), color: colorOf(i), value: one.rate?.value, low: one.rate?.low, high: one.rate?.high,
+      label: idName(one.id), color: ctx.colorOf(one), value: one.rate?.value, low: one.rate?.low, high: one.rate?.high,
       text: one.rate ? `${one.solved} de ${one.n} (${pct(one.rate.value)}), con archivo final: ${one.solvedFinal}` : NONE,
     }));
-    return section('capacidad', 'Capacidad de resolver',
+    return section(ctx, 'capacidad', 'Capacidad de resolver',
       'Corridas que pasan todos los tests con alguna copia guardada, con el intervalo del 95 % (Wilson).',
       hbars(rows, { max: 1, format: pct }),
       table(['Serie', 'Modelo', 'Resueltas', 'Con archivo final', 'n', 'Intervalo 95 %'],
@@ -168,13 +171,13 @@ const BUILDERS = {
           one.rate ? `${pct(one.rate.low)} – ${pct(one.rate.high)}` : NONE])),
       m.notes.capability);
   },
-  tiempo(m) {
+  tiempo(m, ctx) {
     const values = m.perSeries.map((one) => one.firstPassSec.median).filter(finite);
     const rows = m.perSeries.map((one, i) => ({
-      label: idName(one.id), color: colorOf(i), value: one.firstPassSec.median,
+      label: idName(one.id), color: ctx.colorOf(one), value: one.firstPassSec.median,
       text: finite(one.firstPassSec.median) ? `${secs(one.firstPassSec.median)} (n = ${one.firstPassSec.n})` : NONE,
     }));
-    return section('tiempo', 'Tiempo',
+    return section(ctx, 'tiempo', 'Tiempo',
       'Mediana de segundos hasta la primera copia que pasa, solo sobre las corridas resueltas.',
       hbars(rows, { max: Math.max(...values, 1), format: secs }),
       table(['Serie', 'Hasta pasar (mediana)', 'Duración (mediana)', 'Total de la serie', 'tok/s (mediana)', 'Perdido tras resolver'],
@@ -182,25 +185,25 @@ const BUILDERS = {
           num(one.tokPerSec.median, 1), secs(one.wastedSec.median)])),
       'las medianas se calculan sobre las corridas resueltas de cada serie, que no son las mismas tareas; una serie que resuelve poco tiene pocas corridas en su mediana.');
   },
-  tokens(m) {
+  tokens(m, ctx) {
     const values = m.perSeries.map((one) => one.tokensOut.median).filter(finite);
     const rows = m.perSeries.map((one, i) => ({
-      label: idName(one.id), color: colorOf(i), value: one.tokensOut.median,
+      label: idName(one.id), color: ctx.colorOf(one), value: one.tokensOut.median,
       text: finite(one.tokensOut.median) ? `${num(one.tokensOut.median)} (n = ${one.tokensOut.n})` : NONE,
     }));
-    return section('tokens', 'Tokens',
+    return section(ctx, 'tokens', 'Tokens',
       'Mediana de tokens de salida por corrida, sin las cortadas por tiempo ni los errores del modelo, que registran 0.',
       hbars(rows, { max: Math.max(...values, 1), format: (v) => num(v) }),
       table(['Serie', 'Salida (mediana)', 'Entrada (mediana)', 'Caché (mediana)', 'Tokens de salida por solución'],
         m.perSeries.map((one) => [idName(one.id), num(one.tokensOut.median), num(one.tokensIn.median), num(one.tokensCache.median), num(one.tokensPerSolved)])),
       'los tokens por solución cuentan todo lo gastado, también en las corridas que fallan; no dicen cuánto cuesta una solución concreta.');
   },
-  eficiencia(m) {
+  eficiencia(m, ctx) {
     const points = m.perSeries.map((one, i) => ({
-      label: idName(one.id), color: colorOf(i), x: one.tokensPerSolved, y: one.rate?.value, low: one.rate?.low, high: one.rate?.high,
+      label: idName(one.id), color: ctx.colorOf(one), x: one.tokensPerSolved, y: one.rate?.value, low: one.rate?.low, high: one.rate?.high,
     })).filter((p) => finite(p.x) && finite(p.y));
     const missing = m.perSeries.filter((one) => !finite(one.tokensPerSolved)).map((one) => idName(one.id));
-    return section('eficiencia', 'Eficiencia',
+    return section(ctx, 'eficiencia', 'Eficiencia',
       'Capacidad (eje vertical) contra el coste en tokens de salida por solución (eje horizontal). Más arriba y más a la izquierda es resolver más gastando menos.',
       points.length ? scatter(points) : `<p class="what">${NONE}</p>`,
       table(['Serie', 'Resueltas', 'Tokens por solución', 'Segundos por solución'],
@@ -209,37 +212,80 @@ const BUILDERS = {
         ? `${missing.join(', ')} no resolvió nada y no aparece en el gráfico; los puntos no llevan ranking.`
         : 'los puntos no llevan ranking: la distancia entre dos puntos solo cuenta si sus intervalos verticales no se solapan.');
   },
-  fallos(m) {
+  fallos(m, ctx) {
     const legendHtml = `<div class="legend">${FAIL_BUCKETS.map(([, label, fill]) => `<span><span class="sw" style="background:${fill}"></span>${esc(label)}</span>`).join('')}</div>`;
-    return section('fallos', 'Fallos',
+    return section(ctx, 'fallos', 'Fallos',
       'Las corridas que no resolvieron, clasificadas por lo que se ve en el registro.',
       legendHtml + stacked(m.perSeries),
       table(['Serie', ...FAIL_BUCKETS.map(([, label]) => label), 'Resueltas con archivo final fallido'],
         m.perSeries.map((one) => [idName(one.id), ...FAIL_BUCKETS.map(([key]) => one.failures[key]), one.failures.finalFails])),
       'la clasificación es mecánica (tests pasados, fin de la corrida) y no explica por qué falló el modelo.');
   },
-  'por-tarea'(m) {
-    return section('por-tarea', 'Por tarea',
+  'por-tarea'(m, ctx) {
+    return section(ctx, 'por-tarea', 'Por tarea',
       '✓ pasa · ~ tests parciales · ✗ no pasa · ⏱ cortada por tiempo.',
       '', matrix(m),
       'una tarea que nadie resuelve puede ser difícil o puede estar mal planteada; con un intento por tarea no se distingue.');
   },
 };
 
-export function renderReport(metrics, { analyses = ANALYSES, title = 'Comparación de modelos' } = {}) {
+const MODEL_NOTE = 'suma de recuentos: las suites no tienen la misma dificultad, así que no se convierte en un porcentaje.';
+
+function byModelSection(byModel) {
+  const rows = [];
+  const total = (row) => byModel.totals.find((one) => one.model === row.model && one.arm === row.arm);
+  byModel.rows.forEach((row, i) => {
+    rows.push([name(row.model), idName(row.series), label(row.group), `${row.solved} de ${row.n}`,
+      row.rate ? `${pct(row.rate.low)} – ${pct(row.rate.high)}` : NONE]);
+    const next = byModel.rows[i + 1];
+    const sum = total(row);
+    if (sum && !(next && next.model === row.model && next.arm === row.arm)) {
+      rows.push([`Total del modelo ${name(row.model)}`, '', '', `${sum.solved} de ${sum.n} tareas`, 'recuento']);
+    }
+  });
+  const warn = byModel.warnings.map((text) => `<p class="warn">${esc(text.replace(/`/g, ''))}</p>`).join('');
+  return `<section id="por-modelo"><h2>Por modelo</h2>
+<p class="what">Cada serie con sus tareas resueltas, agrupadas por modelo. Una fila de total reúne las suites de un mismo modelo.</p>${warn}
+${table(['Modelo', 'Serie', 'Grupo', 'Resueltas', 'Intervalo 95 %'], rows)}<p class="note">No se puede concluir: ${esc(MODEL_NOTE)}</p></section>`;
+}
+
+function groupHtml(group, ctx, analyses, titled) {
+  const warnings = group.warnings.map((text) => `<p class="warn">${esc(text.replace(/`/g, ''))}</p>`).join('');
+  const dropped = group.dropped.length
+    ? `<p class="warn">Tareas descartadas por no estar en todas las series (${group.dropped.length}): ${esc(group.dropped.map(taskName).join(', '))}</p>` : '';
+  const body = `${legend(group.perSeries, ctx)}${warnings}${dropped}\n${analyses.map((one) => BUILDERS[one](group, ctx)).join('\n')}`;
+  if (!titled) return body;
+  return `<div class="group" id="${ctx.prefix ? ctx.prefix.slice(0, -1) : 'g0'}"><h2 class="group-title">${esc(label(group.label))}</h2>
+<p class="sub">${group.perSeries.length} series, ${group.tasks.length} tareas comunes.</p>
+${body}</div>`;
+}
+
+// A bare metrics object (one group, the old shape) is a report with one untitled group.
+function normalize(input) {
+  if (Array.isArray(input.groups)) return { ...input, titled: true };
+  const entities = [...new Set(input.perSeries.map(entityOf))];
+  return { groups: [input], byModel: null, entities, titled: false };
+}
+
+export function renderReport(input, { analyses = ANALYSES, title = 'Comparación de modelos' } = {}) {
   const unknown = analyses.find((one) => !ANALYSES.includes(one));
   if (unknown !== undefined) throw new Error(`Análisis desconocido \`${unknown}\`: los válidos son ${ANALYSES.join(', ')}`);
-  if (metrics.perSeries.length > MAX_SERIES) throw new Error(`Se pueden comparar como máximo ${MAX_SERIES} series a la vez`);
-  const warnings = metrics.warnings.map((text) => `<p class="warn">${esc(text.replace(/`/g, ''))}</p>`).join('');
-  const dropped = metrics.dropped.length
-    ? `<p class="warn">Tareas descartadas por no estar en todas las series (${metrics.dropped.length}): ${esc(metrics.dropped.map(taskName).join(', '))}</p>` : '';
+  const report = normalize(input);
+  if (report.entities.length > MAX_SERIES) throw new Error(`Se pueden comparar como máximo ${MAX_SERIES} series (modelo y brazo) a la vez`);
+  const many = report.groups.length > 1;
+  const colorOf = (one) => `var(--s${(report.entities.indexOf(entityOf(one)) % MAX_SERIES) + 1})`;
+  const groups = report.groups.map((group, i) => groupHtml(group, { colorOf, prefix: many ? `g${i}-` : '' }, analyses, report.titled)).join('\n');
+  const totalSeries = report.groups.reduce((sum, group) => sum + group.perSeries.length, 0);
+  const sub = many
+    ? `${totalSeries} series en ${report.groups.length} grupos. Descriptivo: no ordena ni elige.`
+    : `${totalSeries} series, ${report.groups[0].tasks.length} tareas comunes. Descriptivo: no ordena ni elige.`;
   return `<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><style>${CSS}</style></head><body>
 <h1>${esc(title)}</h1>
-<p class="sub">${metrics.perSeries.length} series, ${metrics.tasks.length} tareas comunes. Descriptivo: no ordena ni elige.</p>
-${legend(metrics.perSeries)}${warnings}${dropped}
-${analyses.map((one) => BUILDERS[one](metrics)).join('\n')}
+<p class="sub">${sub}</p>
+${report.byModel ? byModelSection(report.byModel) : ''}
+${groups}
 </body></html>
 `;
 }
