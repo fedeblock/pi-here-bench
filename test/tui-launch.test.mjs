@@ -1,0 +1,183 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { runChain } from '../src/tui/launch.mjs';
+import { runTui } from '../src/tui/terminal.mjs';
+
+// A fake `spawn`: each call is recorded; the test decides when and how each child ends.
+function fakeSpawn() {
+  const calls = [];
+  const spawnFn = (command, args) => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.killed = [];
+    child.kill = (signal) => child.killed.push(signal);
+    child.finish = (code) => child.emit('close', code, null);
+    calls.push({ command, args, child });
+    return child;
+  };
+  return { calls, spawnFn };
+}
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+test('lanza los archivos en orden, uno tras otro', async () => {
+  const { calls, spawnFn } = fakeSpawn();
+  const lines = [];
+  const chain = runChain(['/x/a.json', '/x/b.json'], { spawnFn, node: 'node', bin: '/bin.mjs', onLine: (line) => lines.push(line) });
+  await tick();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].args, ['/bin.mjs', 'run', '/x/a.json']);
+  calls[0].child.stdout.emit('data', Buffer.from('[1/2] x: empieza\n[1/2] x: term'));
+  calls[0].child.stdout.emit('data', Buffer.from('inó\n'));
+  assert.deepEqual(lines, ['[1/2] x: empieza', '[1/2] x: terminó']);
+  assert.equal(calls.length, 1, 'el segundo no arranca hasta que sale el primero');
+  calls[0].child.finish(0);
+  await tick();
+  assert.equal(calls.length, 2);
+  calls[1].child.finish(0);
+  const result = await chain.done;
+  assert.deepEqual(result.results, [{ file: '/x/a.json', code: 0 }, { file: '/x/b.json', code: 0 }]);
+  assert.equal(result.paused, false);
+});
+
+test('si uno falla, la cadena se detiene', async () => {
+  const { calls, spawnFn } = fakeSpawn();
+  const chain = runChain(['/x/a.json', '/x/b.json'], { spawnFn, node: 'node', bin: '/bin.mjs' });
+  await tick();
+  calls[0].child.finish(1);
+  const result = await chain.done;
+  assert.equal(calls.length, 1);
+  assert.deepEqual(result.results, [{ file: '/x/a.json', code: 1 }]);
+});
+
+test('pause lanza `pause <nombre>` y la cadena no sigue', async () => {
+  const { calls, spawnFn } = fakeSpawn();
+  const chain = runChain(['/x/dir/polyglot-js-m.json', '/x/dir/b.json'], { spawnFn, node: 'node', bin: '/bin.mjs' });
+  await tick();
+  chain.pause();
+  assert.deepEqual(calls[1].args, ['/bin.mjs', 'pause', 'polyglot-js-m']);
+  calls[0].child.finish(0);
+  const result = await chain.done;
+  assert.equal(result.paused, true);
+  assert.equal(calls.length, 2, 'no lanza el siguiente experimento');
+});
+
+test('stop manda SIGINT al hijo en curso y no sigue', async () => {
+  const { calls, spawnFn } = fakeSpawn();
+  const chain = runChain(['/x/a.json', '/x/b.json'], { spawnFn, node: 'node', bin: '/bin.mjs' });
+  await tick();
+  chain.stop();
+  assert.deepEqual(calls[0].child.killed, ['SIGINT']);
+  calls[0].child.finish(130);
+  await chain.done;
+  assert.equal(calls.length, 1);
+});
+
+// ---- the terminal ----
+
+function fakeTerminal({ isTTY = true } = {}) {
+  const stdin = new EventEmitter();
+  stdin.isTTY = isTTY;
+  stdin.raw = [];
+  stdin.setRawMode = (on) => stdin.raw.push(on);
+  stdin.resume = () => {};
+  stdin.pause = () => {};
+  const stdout = new EventEmitter();
+  stdout.columns = 80;
+  stdout.rows = 24;
+  stdout.written = '';
+  stdout.write = (text) => { stdout.written += text; return true; };
+  const key = async (text) => { stdin.emit('data', Buffer.from(text)); await tick(); };
+  return { stdin, stdout, key };
+}
+const CTX = { ollamaOk: true, models: [{ name: 'm-bench:q8', bench: true }], suites: [{ id: 'polyglot-js', taskCount: 3 }], series: [] };
+
+test('entra y sale de modo raw, y sale con ctrl-c en el menú', async () => {
+  const { stdin, stdout, key } = fakeTerminal();
+  const done = runTui({ ctx: CTX, stdin, stdout, handlers: {} });
+  await tick();
+  assert.deepEqual(stdin.raw, [true]);
+  await key('\x03');
+  await done;
+  assert.deepEqual(stdin.raw, [true, false]);
+  assert.match(stdout.written, /Lanzar series/);
+  assert.match(stdout.written, /\x1b\[\?1049l/, 'sale de la pantalla alternativa');
+});
+
+test('una excepción dentro del reduce restaura el terminal', async () => {
+  const { stdin, stdout, key } = fakeTerminal();
+  const done = runTui({ ctx: { ollamaOk: true, suites: [], series: [] }, stdin, stdout, handlers: {} }); // sin `models`: enter revienta
+  const outcome = assert.rejects(done, TypeError);
+  await tick();
+  await key('\r');
+  await outcome;
+  assert.deepEqual(stdin.raw, [true, false]);
+});
+
+test('sin terminal interactiva no toca el modo raw y falla en español', async () => {
+  const { stdin, stdout } = fakeTerminal({ isTTY: false });
+  await assert.rejects(runTui({ ctx: CTX, stdin, stdout, handlers: {} }), /terminal interactiva/);
+  assert.deepEqual(stdin.raw, []);
+});
+
+test('ctrl-c con una cadena en marcha pide confirmación y no para nada sin ella', async () => {
+  const { stdin, stdout, key } = fakeTerminal();
+  const calls = [];
+  const handlers = {
+    launch: (effect) => calls.push(['launch', effect.experiments.length]),
+    exit: (effect) => calls.push(['exit', Boolean(effect.stop)]),
+  };
+  const done = runTui({ ctx: CTX, stdin, stdout, handlers });
+  await tick();
+  for (const text of ['\r', ' ', '\r', ' ', '\r', '\r', '\r']) await key(text); // lanzar → modelo → suite → ajustes → confirmar
+  assert.deepEqual(calls, [['launch', 1]]);
+  await key('\x03');
+  assert.match(stdout.written, /Seguro/i);
+  assert.equal(calls.length, 1, 'sin confirmar no se llama a exit');
+  await key('n');
+  await key('\x03');
+  await key('s');
+  await done;
+  assert.deepEqual(calls.at(-1), ['exit', true]);
+});
+
+test('los eventos de los manejadores actualizan la pantalla', async () => {
+  const { stdin, stdout, key } = fakeTerminal();
+  let emit;
+  const handlers = { launch: (effect, { event }) => { emit = event; } };
+  const done = runTui({ ctx: CTX, stdin, stdout, handlers });
+  await tick();
+  for (const text of ['\r', ' ', '\r', ' ', '\r', '\r', '\r']) await key(text);
+  emit({ type: 'line', text: '[5/9] algo: empieza' });
+  assert.match(stdout.written, /5\/9/);
+  await key('\x03');
+  await key('s');
+  await done;
+});
+
+test('bin: tui sin terminal interactiva falla con un mensaje y código 1', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const run = spawnSync(process.execPath, [new URL('../bin/pi-here-bench.mjs', import.meta.url).pathname, 'tui'], { encoding: 'utf8', input: '' });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /terminal interactiva/);
+});
+
+test('gatherSeries ofrece las carpetas con manifiesto y se salta lo demás', async (t) => {
+  const { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { gatherSeries } = await import('../src/tui/app.mjs');
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'tui-app-')));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  mkdirSync(join(base, 'a'));
+  writeFileSync(join(base, 'a', 'manifest.json'), JSON.stringify({ manifest: {
+    experiment: { name: 'a', suites: [{ id: 'polyglot-js', tasks: ['x', 'y'] }], reps: 1, timeLimitSec: 9, fixed: { model: 'ollama/m:q8' }, values: ['bare'] },
+    suites: [{ id: 'polyglot-js', hash: 'h' }], prompt: { version: 1 },
+  }, fingerprint: 'f' }));
+  mkdirSync(join(base, '_comparaciones'));
+  mkdirSync(join(base, 'rota'));
+  writeFileSync(join(base, 'rota', 'manifest.json'), 'no es json');
+  assert.deepEqual(gatherSeries(base), [{ name: 'a', suite: 'polyglot-js', model: 'm:q8', status: 'parcial' }]);
+  assert.deepEqual(gatherSeries(join(base, 'no-existe')), []);
+});

@@ -18,12 +18,14 @@ import { publishReport, readResults, summaryMarkdown, toCsv } from '../src/repor
 import { DEFAULT_ROOT } from '../src/runenv.mjs';
 import { makeConductor, runExperiment } from '../src/runner.mjs';
 import { openStore } from '../src/store.mjs';
+import { tuiCommand } from '../src/tui/app.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const USAGE = `Uso: pi-here-bench import codegolf|polyglot
      pi-here-bench run <experimento.json> [--results <carpeta>]
      pi-here-bench pause <nombre> [--results <carpeta>]
      pi-here-bench report <nombre> [--results <carpeta>] [--publish <carpeta nueva>]
+     pi-here-bench tui
      pi-here-bench compare <nombre>... [--results <carpeta>] [--out <archivo.html>] [--analyses a,b] [--open]
 
 Ensayo con un Ollama falso (nunca el real; omite las comprobaciones de GPU,
@@ -189,6 +191,18 @@ async function main(argv) {
   if (publish !== undefined && command !== 'report') {
     console.error(USAGE);
     return 2;
+  }
+  if (command === 'tui') {
+    if (argument || results !== undefined || rehearsalUpstream !== undefined || publish !== undefined) {
+      console.error(USAGE);
+      return 2;
+    }
+    try {
+      return await tuiCommand({ root: ROOT, bin: fileURLToPath(import.meta.url), results: defaultResults(false), baseUrl: DEFAULT_BASE_URL });
+    } catch (error) {
+      console.error(`Error: ${error.message}`);
+      return 1;
+    }
   }
   if (command === 'compare') {
     const analyses = values.analyses === undefined ? ANALYSES : values.analyses.split(',');
