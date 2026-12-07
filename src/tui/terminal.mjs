@@ -17,6 +17,7 @@ export async function runTui({ ctx, stdin, stdout, handlers = {} }) {
   let state = initial(ctx);
   let restored = false;
   const draw = () => {
+    if (restored) return; // events from a child that outlives the screen must not paint the shell
     stdout.write(CLEAR + render(state, { width: stdout.columns ?? 80, height: stdout.rows ?? 24 }));
   };
   const restore = () => {
@@ -40,6 +41,7 @@ export async function runTui({ ctx, stdin, stdout, handlers = {} }) {
       else resolve();
     };
     const event = (payload) => {
+      if (restored) return;
       try {
         state = apply(state, payload);
         draw();

@@ -6,6 +6,7 @@
 // An effect is data (`launch`, `compare`, `pause`, `exit`): the caller does it.
 import { ANALYSES } from '../compare/html.mjs';
 import { buildExperiments, DEFAULTS } from './experiments.mjs';
+import { basename } from 'node:path';
 import { bold, dim, fit, list, renderList } from './widgets.mjs';
 
 const MIN_WIDTH = 40;
@@ -56,13 +57,16 @@ const runsIn = (state, ctx) => state.picks.suites
   .reduce((total, suite) => total + (ctx.suites.find((one) => one.id === suite.id)?.taskCount ?? 0), 0) * state.picks.models.length * state.settings.reps;
 
 export function reduce(state, key, ctx) {
+  if (state.screen === 'confirm-exit') {
+    // Ctrl-C again is not a yes: only `s` leaves.
+    if (typeof key === 'object' && ['s', 'y'].includes(key.char?.toLowerCase())) {
+      return { state: { ...state, screen: 'stopping' }, effect: { type: 'exit', stop: true } };
+    }
+    return { state: { ...back(state), chain: 'running' } };
+  }
   if (key === 'ctrl-c') {
     if (state.screen === 'progress' && state.chain === 'running') return { state: { ...state, screen: 'confirm-exit', stack: [...state.stack, { screen: 'progress', list: state.list, picks: state.picks }] } };
     return { state, effect: { type: 'exit' } };
-  }
-  if (state.screen === 'confirm-exit') {
-    if (typeof key === 'object' && ['s', 'y'].includes(key.char?.toLowerCase())) return { state, effect: { type: 'exit', stop: true } };
-    return { state: { ...back(state), chain: 'running' } };
   }
   if (key === 'esc' && state.screen !== 'progress' && state.screen !== 'working') {
     return { state: back(state) };
@@ -80,7 +84,12 @@ export function reduce(state, key, ctx) {
     case 'settings': return settings(state, key, ctx);
     case 'confirm':
       if (key === 'enter') {
-        const experiments = experimentsOf(state);
+        let experiments;
+        try {
+          experiments = experimentsOf(state);
+        } catch (error) {
+          return { state: { ...state, message: error.message } };
+        }
         return { state: go(state, 'progress', { chain: 'running', lines: [], names: experiments.map((item) => item.name) }), effect: { type: 'launch', experiments } };
       }
       return { state };
@@ -156,13 +165,14 @@ function analyses(state, key) {
 export function apply(state, event) {
   if (event.type === 'line') return { ...state, lines: [...(state.lines ?? []), event.text].slice(-200) };
   if (event.type === 'chain-done') return { ...state, screen: 'done', chain: 'idle', results: event.results, paused: event.paused, message: '' };
+  if (event.type === 'failed') return { ...state, screen: 'done', chain: 'idle', message: event.message };
   if (event.type === 'compared') return { ...state, screen: 'done', message: event.message };
   return state;
 }
 
 const TITLES = {
   menu: 'pi-here-bench', models: 'Modelos (espacio marca, Enter sigue, Esc vuelve)', suites: 'Suites', settings: 'Ajustes (← → cambian)',
-  confirm: 'Confirmar', progress: 'En marcha', 'pick-results': 'Series a comparar', analyses: 'Análisis del informe', working: 'Generando', done: 'Listo',
+  confirm: 'Confirmar', progress: 'En marcha', 'pick-results': 'Series a comparar', analyses: 'Análisis del informe', working: 'Generando', done: 'Listo', stopping: 'Saliendo', 'confirm-exit': 'Salir',
 };
 
 const progressOf = (lines) => {
@@ -191,11 +201,18 @@ function body(state, { width, height }) {
     case 'progress':
       return [`Ahora: ${progressOf(state.lines ?? [])}`, '', ...(state.lines ?? []).slice(-Math.max(1, room - 3)), '', dim('p pausa · Ctrl-C sale (pide confirmación)')];
     case 'confirm-exit':
-      return ['Hay una serie en marcha. ¿Seguro que quieres salir? (s/n)', 'Salir no detiene el experimento si pausas antes; si sales, se detiene.'];
+      return ['Hay una serie en marcha. ¿Seguro que quieres salir? (s/n)',
+        'Salir espera a que termine la corrida en curso (puede tardar minutos) y deja la serie lista para reanudar con `run`.'];
+    case 'stopping':
+      return ['Deteniendo… esperando a que termine la corrida en curso.', dim('El terminal se libera al acabar.')];
     case 'working': return ['Generando el informe…'];
-    case 'done':
-      return [state.message || (state.paused ? 'Cadena pausada.' : 'Terminado.'),
-        ...(state.results ?? []).map((one) => `${one.file}: ${one.code === 0 ? 'bien' : `código ${one.code}`}`), 'Enter vuelve al menú'];
+    case 'done': {
+      const results = state.results ?? [];
+      const failed = results.some((one) => one.code !== 0);
+      const head = state.message || (failed ? 'La cadena se detuvo: una serie terminó con error.' : state.paused ? 'Cadena pausada.' : 'Terminado.');
+      const why = failed ? ['', 'Últimas líneas:', ...(state.lines ?? []).slice(-5)] : [];
+      return [head, ...results.map((one) => `${basename(one.file, '.json')}: ${one.code === 0 ? 'bien' : `código ${one.code}`}`), ...why, '', 'Enter vuelve al menú'];
+    }
     default:
       return renderList(state.list, { width, height: Math.max(1, room) });
   }

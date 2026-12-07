@@ -5,14 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { alignSeries, loadSeries } from '../src/compare/load.mjs';
 
-const manifestOf = (name, tasks, { suite = 'polyglot-js', hash = 'h1', prompt = 1, model = 'ollama/m:q8', values = ['bare'], extra = {}, rehearsal } = {}) => ({
+const manifestOf = (name, tasks, { suite = 'polyglot-js', hash = 'h1', prompt = 1, variant, model = 'ollama/m:q8', values = ['bare'], extra = {}, rehearsal } = {}) => ({
   experiment: {
     name, suites: [{ id: suite, tasks }], reps: 1, timeLimitSec: 900,
     fixed: { model, thinking: 'medium', autoReply: false, commandTimeoutSec: 600, ...extra },
     variable: 'preset', values, reference: values[0], presets: {},
   },
   suites: [{ id: suite, hash }],
-  prompt: { version: prompt },
+  prompt: { version: prompt, ...(variant ? { variant } : {}) },
   ...(rehearsal ? { rehearsal } : {}),
 });
 
@@ -101,4 +101,11 @@ test('carpeta sin manifest: error que nombra la carpeta', (t) => {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'compare-load-')));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   assert.throws(() => loadSeries([join(base, 'nada')]), /nada/);
+});
+
+test('enunciados con otra variante (solve contra el de golf): se niega', (t) => {
+  const golf = folder(t, 'a', { tasks: ['x'] });
+  const solve = folder(t, 'b', { tasks: ['x'], variant: 'solve' });
+  assert.throws(() => alignSeries(loadSeries([golf, solve])), /enunciado/i);
+  assert.doesNotThrow(() => alignSeries(loadSeries([solve, folder(t, 'c', { tasks: ['x'], variant: 'solve' })])));
 });

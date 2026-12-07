@@ -48,7 +48,8 @@ function ofSeries(series) {
     tokPerSec: stat(finished
       .filter((record) => record.metrics.modelMs > 0)
       .map((record) => record.metrics.tokensOut / (record.metrics.modelMs / 1000))),
-    wastedSec: stat(wins.map((record) => Math.max(0, record.wallMs - (record.firstPassMs ?? record.wallMs)) / 1000)),
+    // Only what ran on after solving: to the limit, or to a final file that fails.
+    wastedSec: stat(wins.filter((record) => record.end === TIMED_OUT || record.finalPass === false).map((record) => Math.max(0, record.wallMs - (record.firstPassMs ?? record.wallMs)) / 1000)),
     tokensOut: stat(withTokens.map((record) => record.metrics.tokensOut)),
     tokensIn: stat(withTokens.map((record) => record.metrics.tokensIn)),
     tokensCache: stat(withTokens.map((record) => record.metrics.tokensCache)),

@@ -78,9 +78,11 @@ test('--analyses limita las secciones', async (t) => {
   assert.equal((html.match(/<section id="/g) ?? []).length, 2);
 });
 
-test('un nombre con ruta se rechaza', async (t) => {
+test('un nombre con ruta se rechaza con un mensaje, sin lanzar', async (t) => {
   const base = results(t, [{ name: 'a' }]);
-  await assert.rejects(() => compareCommand(['../a'], { results: base, log: quiet }));
+  const lines = [];
+  assert.equal(await compareCommand(['../a'], { results: base, log: (l) => lines.push(l) }), 1);
+  assert.match(lines.join('\n'), /no sirve como nombre/);
 });
 
 test('bin: compare sin argumentos da el uso y código 2', () => {

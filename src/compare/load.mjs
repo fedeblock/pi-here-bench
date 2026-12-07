@@ -24,6 +24,7 @@ export function loadSeries(dirs) {
         suite: suite.id,
         suiteHash: suite.hash,
         promptVersion: manifest.prompt?.version,
+        promptVariant: manifest.prompt?.variant ?? null,
         model: modelName(experiment.fixed.model),
         arm,
         records: own,
@@ -55,6 +56,10 @@ export function alignSeries(series) {
   if (rehearsal) throw new Error(`\`${rehearsal.id}\` es un ensayo contra un Ollama falso: sus resultados no valen`);
   const other = series.find((one) => one.suite !== first.suite);
   if (other) throw new Error(`Las series son de suites distintas (${first.suite} y ${other.suite}): no se pueden comparar`);
+  const reworded = series.find((one) => one.promptVariant !== first.promptVariant);
+  if (reworded) {
+    throw new Error(`\`${reworded.id}\` y \`${first.id}\` no recibieron el mismo enunciado (variante ${reworded.promptVariant ?? 'por defecto'} y ${first.promptVariant ?? 'por defecto'}): no se pueden comparar`);
+  }
   const changed = series.find((one) => one.suiteHash !== first.suiteHash || one.promptVersion !== first.promptVersion);
   if (changed) {
     throw new Error(`\`${changed.id}\` y \`${first.id}\` no tienen la misma huella de suite ni la misma versión del enunciado: no se pueden comparar`);

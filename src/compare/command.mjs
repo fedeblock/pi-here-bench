@@ -18,9 +18,9 @@ function defaultOpen(path) {
 
 /** Exit code. Names are folders of `results`; throws on a name that is not one. */
 export async function compareCommand(names, { results, out, analyses = ANALYSES, open = false, openFn = defaultOpen, log = console.log } = {}) {
-  for (const name of names) safeSegment(name, 'El experimento');
   let html;
   try {
+    for (const name of names) safeSegment(name, 'El experimento');
     const aligned = alignSeries(loadSeries(names.map((name) => join(results, name))));
     html = renderReport(computeMetrics(aligned), { analyses });
   } catch (error) {

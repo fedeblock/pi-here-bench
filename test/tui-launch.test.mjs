@@ -181,3 +181,70 @@ test('gatherSeries ofrece las carpetas con manifiesto y se salta lo demás', asy
   assert.deepEqual(gatherSeries(base), [{ name: 'a', suite: 'polyglot-js', model: 'm:q8', status: 'parcial' }]);
   assert.deepEqual(gatherSeries(join(base, 'no-existe')), []);
 });
+
+test('después de salir no se pinta más, aunque lleguen eventos', async () => {
+  const { stdin, stdout, key } = fakeTerminal();
+  let emit;
+  const done = runTui({ ctx: CTX, stdin, stdout, handlers: { launch: (effect, { event }) => { emit = event; } } });
+  await tick();
+  for (const text of ['\r', ' ', '\r', ' ', '\r', '\r', '\r']) await key(text);
+  await key('\x03');
+  await key('s');
+  await done;
+  const before = stdout.written;
+  emit({ type: 'line', text: 'tarde' });
+  emit({ type: 'chain-done', results: [], paused: false });
+  assert.equal(stdout.written, before);
+});
+
+test('el terminal no se restaura hasta que el manejador de salida termina', async () => {
+  const { stdin, stdout, key } = fakeTerminal();
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const handlers = { launch: () => {}, exit: () => gate };
+  const done = runTui({ ctx: CTX, stdin, stdout, handlers });
+  await tick();
+  for (const text of ['\r', ' ', '\r', ' ', '\r', '\r', '\r']) await key(text);
+  await key('\x03');
+  await key('s');
+  assert.deepEqual(stdin.raw, [true], 'sigue en modo raw mientras espera');
+  assert.match(stdout.written, /Deteniendo/);
+  release();
+  await done;
+  assert.deepEqual(stdin.raw, [true, false]);
+});
+
+test('gatherSeries no ofrece carpetas con nombre que comparar no aceptaría', async (t) => {
+  const { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { gatherSeries } = await import('../src/tui/app.mjs');
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'tui-app-')));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  mkdirSync(join(base, 'mis series'));
+  writeFileSync(join(base, 'mis series', 'manifest.json'), JSON.stringify({ manifest: {
+    experiment: { name: 'a', suites: [{ id: 'polyglot-js', tasks: ['x'] }], reps: 1, timeLimitSec: 9, fixed: { model: 'ollama/m:q8' }, values: ['bare'] },
+    suites: [{ id: 'polyglot-js', hash: 'h' }], prompt: { version: 1 },
+  }, fingerprint: 'f' }));
+  assert.deepEqual(gatherSeries(base), []);
+});
+
+test('lanzar con un experimento ya escrito y distinto avisa en vez de lanzar', async (t) => {
+  const { mkdtempSync, realpathSync, rmSync, mkdirSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { makeHandlers } = await import('../src/tui/app.mjs');
+  const { buildExperiments, DEFAULTS } = await import('../src/tui/experiments.mjs');
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'tui-root-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const experiments = buildExperiments({ models: ['m:q8'], suites: [{ id: 'polyglot-js', tasks: 'default' }], settings: DEFAULTS });
+  mkdirSync(join(root, 'experiments', 'generados'), { recursive: true });
+  writeFileSync(join(root, 'experiments', 'generados', `${experiments[0].name}.json`), '{"otro":1}');
+  const events = [];
+  let started = 0;
+  const handlers = makeHandlers({ root, bin: '/bin.mjs', results: root, runChainFn: () => { started += 1; return { done: new Promise(() => {}) }; } });
+  await handlers.launch({ experiments }, { event: (e) => events.push(e) });
+  assert.equal(started, 0);
+  assert.equal(events[0].type, 'failed');
+  assert.match(events[0].message, /ya existe/);
+});

@@ -121,3 +121,44 @@ test('render no lanza con una terminal minúscula y avisa', () => {
   const t = render(initial(ctx()), { width: 20, height: 5 });
   assert.match(t, /pequeñ/i);
 });
+
+const launchedState = () => press(press(press(press(initial(ctx()), ['enter', 'space', 'enter']).state, ['space', 'enter']).state, ['enter']).state, ['enter']).state;
+
+test('un segundo ctrl-c en la confirmación no sale: cancela y vuelve al progreso', () => {
+  const asked = press(launchedState(), ['ctrl-c']).state;
+  const second = press(asked, ['ctrl-c']);
+  assert.equal(second.effect, undefined);
+  assert.equal(second.state.screen, 'progress');
+});
+
+test('salir pide esperar a la corrida en curso y lo dice', () => {
+  const asked = press(launchedState(), ['ctrl-c']).state;
+  assert.match(text(asked), /termine la corrida/i);
+  const { state, effect } = press(asked, [{ char: 's' }]);
+  assert.equal(effect.type, 'exit');
+  assert.equal(effect.stop, true);
+  assert.match(text(state), /Deteniendo/);
+});
+
+test('una cadena que falla no se ve como un éxito y enseña el motivo', () => {
+  let s = apply(launchedState(), { type: 'line', text: 'Error: ya hay un banco corriendo (experimento x)' });
+  s = apply(s, { type: 'chain-done', results: [{ file: '/ruta/larga/que/no/importa/polyglot-js-m.json', code: 1 }], paused: false });
+  const t = text(s);
+  assert.doesNotMatch(t, /Terminado\./);
+  assert.match(t, /polyglot-js-m: código 1/);
+  assert.match(t, /ya hay un banco corriendo/);
+});
+
+test('modelos que chocan al confirmar dan un mensaje y no tiran el TUI', () => {
+  const c = ctx({ models: [{ name: 'a-bench:1', bench: true }, { name: 'a-bench-1', bench: true }] });
+  const { state } = press(initial(c), ['enter', 'space', 'down', 'space', 'enter', 'space', 'enter', 'enter', 'enter'], c);
+  assert.equal(state.screen, 'confirm');
+  assert.match(text(state), /mismo nombre/);
+});
+
+test('un fallo de preparación enseña el mensaje y vuelve a estar libre', () => {
+  const s = apply(launchedState(), { type: 'failed', message: 'ya existe y es distinto' });
+  assert.equal(s.screen, 'done');
+  assert.match(text(s), /ya existe y es distinto/);
+  assert.notEqual(s.chain, 'running');
+});

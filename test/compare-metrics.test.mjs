@@ -111,7 +111,12 @@ test('14 y 13 de 48: la nota dice que los intervalos se solapan', () => {
   assert.equal(m.perSeries[0].rate.value, 14 / 48);
 });
 
-test('tiempo perdido tras resolver: wallMs - firstPassMs de las resueltas', () => {
-  const [a] = computeMetrics(aligned([serie('a', [rec('t1', { firstPassMs: 5000, wallMs: 20000 })])])).perSeries;
-  assert.equal(a.wastedSec.median, 15);
+test('tiempo perdido: solo las resueltas que llegaron al límite o cuyo archivo final falla', () => {
+  const [a] = computeMetrics(aligned([serie('a', [
+    rec('t1', { firstPassMs: 5000, wallMs: 20000 }), // terminó bien: no cuenta
+    rec('t2', { firstPassMs: 5000, wallMs: 900000, end: 'sin_tiempo' }),
+    rec('t3', { firstPassMs: 10000, wallMs: 40000, finalPass: false }),
+  ])])).perSeries;
+  assert.equal(a.wastedSec.n, 2);
+  assert.equal(a.wastedSec.median, (895 + 30) / 2);
 });
