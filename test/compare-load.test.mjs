@@ -109,3 +109,123 @@ test('enunciados con otra variante (solve contra el de golf): se niega', (t) => 
   assert.throws(() => alignSeries(loadSeries([golf, solve])), /enunciado/i);
   assert.doesNotThrow(() => alignSeries(loadSeries([solve, folder(t, 'c', { tasks: ['x'], variant: 'solve' })])));
 });
+
+// ---- varias suites, configuración y grupos ----
+import { alignGroups, groupSeries } from '../src/compare/load.mjs';
+
+function multi(t, name, { suites, arms = [{ id: 'bare' }], manifestExtra = {}, skip = [] }) {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'compare-multi-')));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const dir = join(base, name);
+  mkdirSync(dir, { recursive: true });
+  const manifest = {
+    experiment: {
+      name, suites: suites.map((s) => ({ id: s.id, tasks: s.tasks })), reps: 1, timeLimitSec: 900,
+      fixed: { model: 'ollama/m:q8', thinking: 'medium', autoReply: false, commandTimeoutSec: 600 },
+      variable: 'preset', values: arms.map((a) => a.id), reference: arms[0].id, presets: {},
+    },
+    suites: suites.map((s) => ({ id: s.id, hash: s.hash ?? `h-${s.id}` })),
+    prompt: { version: 1 },
+    ...manifestExtra,
+  };
+  if (manifestExtra.arms === undefined && arms.some((a) => a.preset)) manifest.arms = arms;
+  writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ manifest, fingerprint: 'f' }));
+  for (const s of suites) {
+    for (const task of s.tasks) {
+      if (skip.includes(`${s.id}/${task}`)) continue;
+      for (const arm of arms) {
+        const run = join(dir, 'runs', s.id, task, 'r1', arm.id);
+        mkdirSync(run, { recursive: true });
+        writeFileSync(join(run, 'record.json'), JSON.stringify(record(s.id, task, arm.id)));
+      }
+    }
+  }
+  return dir;
+}
+
+const TWO = [{ id: 'polyglot-js', tasks: ['x', 'y'] }, { id: 'codegolf-js', tasks: ['01', '02'] }];
+
+test('una carpeta con dos suites da una serie por suite, con sus registros', (t) => {
+  const dir = multi(t, 'mix', { suites: TWO, skip: ['codegolf-js/02'] });
+  const series = loadSeries([dir]);
+  assert.deepEqual(series.map((s) => s.id).sort(), ['mix/codegolf-js', 'mix/polyglot-js']);
+  const golf = series.find((s) => s.suite === 'codegolf-js');
+  const poly = series.find((s) => s.suite === 'polyglot-js');
+  assert.equal(golf.records.length, 1);
+  assert.equal(poly.records.length, 2);
+  assert.equal(golf.partial, true);
+  assert.equal(poly.partial, false);
+  assert.ok(golf.records.every((r) => r.suite === 'codegolf-js'));
+});
+
+test('una carpeta de una suite y un brazo conserva su id de siempre', (t) => {
+  const [one] = loadSeries([multi(t, 'solo', { suites: [TWO[0]] })]);
+  assert.equal(one.id, 'solo');
+});
+
+test('config trae versiones y huellas y nada de rutas', (t) => {
+  const dir = multi(t, 'sp', {
+    suites: [TWO[0]],
+    arms: [{
+      id: 'bare', preset: 'bare', thinking: 'medium', autoReply: false, tools: ['read'],
+      piArgs: ['--extension', '~/.pi/x'],
+      extensions: [{ path: '~/.pi/x', package: '@tsubus/pi-superpowers', version: '7.0.2', hash: 'abc' }],
+      skills: [{ name: 'brainstorming', path: '~/.pi/y', hash: 'def' }],
+    }],
+    manifestExtra: { pi: { version: '1.7.0' }, ollama: { version: '0.40', server: ['--x /Users/a'] }, node: { version: 'v24' }, bench: { commit: 'c0ffee', dirty: false }, model: { name: 'ollama/m:q8', digest: 'd1', quantization: 'Q8_0', contextLength: 65536, parameters: ['temperature 1'], piEntry: { x: '/Users/a' } } },
+  });
+  const [one] = loadSeries([dir]);
+  const text = JSON.stringify(one.config);
+  assert.ok(!text.includes('~/') && !text.includes('/Users/') && !text.includes('piArgs'));
+  assert.ok(text.includes('7.0.2'));
+  assert.equal(one.config.armInfo.extensions[0].package, '@tsubus/pi-superpowers');
+  assert.equal(one.config.armInfo.skills[0].name, 'brainstorming');
+  assert.equal(one.config.pi, '1.7.0');
+  assert.equal(one.config.model.digest, 'd1');
+});
+
+test('config con un manifiesto antiguo no lanza', (t) => {
+  const [one] = loadSeries([multi(t, 'old', { suites: [TWO[0]] })]);
+  assert.equal(one.config.pi, undefined);
+  assert.equal(one.config.model.digest, undefined);
+  assert.deepEqual(one.config.armInfo.extensions, []);
+  assert.deepEqual(one.config.armInfo.skills, []);
+});
+
+test('groupSeries separa por suite, huella, versión y variante', (t) => {
+  const series = [
+    ...loadSeries([multi(t, 'a', { suites: [TWO[0]] })]),
+    ...loadSeries([multi(t, 'b', { suites: [TWO[0]] })]),
+    ...loadSeries([multi(t, 'c', { suites: [{ ...TWO[0], hash: 'otra' }] })]),
+    ...loadSeries([multi(t, 'd', { suites: [TWO[1]] })]),
+  ];
+  const groups = groupSeries(series);
+  assert.equal(groups.length, 3);
+  assert.deepEqual(groups.map((g) => g.series.length).sort(), [1, 1, 2]);
+  const labels = groups.map((g) => g.label);
+  assert.equal(new Set(labels).size, 3);
+  assert.ok(labels.some((l) => /huella/.test(l)));
+  assert.ok(labels.some((l) => /codegolf-js · enunciado por defecto/.test(l)));
+});
+
+test('alignGroups alinea cada grupo por separado', (t) => {
+  const dir = multi(t, 'mix', { suites: TWO, skip: ['polyglot-js/y'] });
+  const other = multi(t, 'otro', { suites: [TWO[0]] });
+  const { groups } = alignGroups(loadSeries([dir, other]));
+  assert.equal(groups.length, 2);
+  const poly = groups.find((g) => g.suite === 'polyglot-js');
+  const golf = groups.find((g) => g.suite === 'codegolf-js');
+  assert.equal(poly.series.length, 2);
+  assert.deepEqual(poly.tasks, ['x/r1']);
+  assert.deepEqual(golf.tasks, ['01/r1', '02/r1']);
+  assert.ok(poly.label && golf.label);
+});
+
+test('alignGroups: un grupo sin tareas comunes lanza, y un ensayo también', (t) => {
+  const a = multi(t, 'a', { suites: [{ id: 'polyglot-js', tasks: ['x'] }] });
+  const b = multi(t, 'b', { suites: [{ id: 'polyglot-js', tasks: ['y'] }] });
+  assert.throws(() => alignGroups(loadSeries([a, b])), /en común/);
+  const r = multi(t, 'r', { suites: [TWO[0]], manifestExtra: { rehearsal: { upstream: 'falso' } } });
+  assert.throws(() => alignGroups(loadSeries([r])), /ensayo/);
+  assert.throws(() => alignGroups([]), /No hay series/);
+});
