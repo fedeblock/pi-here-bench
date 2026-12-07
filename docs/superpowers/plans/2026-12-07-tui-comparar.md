@@ -55,7 +55,7 @@
 **Interfaces:**
 - Produce: `wilson(successes, n, z = 1.96) → {low, high} | null` (null si `n === 0`), `median(values) → number | null` (mediana, promedio de los dos centrales), `sum(values) → number`.
 
-- [ ] **Paso 1: tests.** `wilson(0,0)` es `null`. `wilson(0,48)` tiene `low === 0` y `high ≈ 0.0741` (tolerancia 1e-3). `wilson(14,48)` ≈ `{0.1824, 0.4223}` (tol 1e-3). `wilson(48,48).high === 1`. `wilson(13,48)` y `wilson(14,48)` se solapan. `median([])` es `null`, `median([3,1,2]) === 2`, `median([1,2,3,4]) === 2.5`. `sum([]) === 0`.
+- [ ] **Paso 1: tests.** `wilson(0,0)` es `null`. `wilson(0,48)` tiene `low === 0` y `high ≈ 0.0741` (tolerancia 1e-3). `wilson(14,48)` ≈ `{0.1824, 0.4318}` (tol 1e-3). `wilson(48,48).high === 1`. `wilson(13,48)` y `wilson(14,48)` se solapan. `median([])` es `null`, `median([3,1,2]) === 2`, `median([1,2,3,4]) === 2.5`. `sum([]) === 0`.
 - [ ] **Paso 2:** `node --test test/compare-stats.test.mjs`. Esperado: FALLA (módulo no existe).
 - [ ] **Paso 3:** implementar `src/compare/stats.mjs` con la fórmula de Wilson (centro `(p + z²/2n)/(1 + z²/n)`, margen `z·√(p(1−p)/n + z²/4n²)/(1 + z²/n)`), acotando a `[0,1]`.
 - [ ] **Paso 4:** mismo comando. Esperado: PASA.

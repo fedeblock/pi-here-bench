@@ -17,7 +17,7 @@ test('wilson: cero éxitos de 48', () => {
 test('wilson: 14 de 48', () => {
   const { low, high } = wilson(14, 48);
   near(low, 0.1824);
-  near(high, 0.4223);
+  near(high, 0.4318);
 });
 
 test('wilson: todos de 48 llega a 1', () => {

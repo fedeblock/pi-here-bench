@@ -1,0 +1,175 @@
+{
+  "fingerprint": "06cc8aefd2f79a4b738d442a26d1da2bb63662bc71950a22be9eb91f4ad90b7a",
+  "manifest": {
+    "experiment": {
+      "name": "qwen4-bare",
+      "suites": [
+        {
+          "id": "codegolf-js",
+          "tasks": [
+            "02",
+            "05",
+            "10",
+            "20",
+            "22",
+            "25",
+            "27",
+            "28",
+            "29",
+            "31"
+          ]
+        }
+      ],
+      "reps": 3,
+      "timeLimitSec": 1800,
+      "fixed": {
+        "model": "ollama/qwen4-bench:35b-a3b-nvfp4",
+        "thinking": "medium",
+        "autoReply": false
+      },
+      "variable": "preset",
+      "values": [
+        "bare"
+      ],
+      "reference": "bare"
+    },
+    "bench": {
+      "commit": "d2ff9738ee0b3ff10bbac2f247670693df2c335c",
+      "dirty": false,
+      "source": "a9c8c9216da1f79875de87c7aefa7602cf32a36a1ae98252dade8d1315b4aa73"
+    },
+    "pi": {
+      "version": "1.7.0"
+    },
+    "ollama": {
+      "version": "0.40.21",
+      "server": [
+        "--ctx-size 65536"
+      ]
+    },
+    "node": {
+      "version": "v24.18.0"
+    },
+    "model": {
+      "name": "ollama/qwen4-bench:35b-a3b-nvfp4",
+      "digest": "9e39e8371f2b6d626818eb47865cfc5a0a948d91e0f40e7ffee32535d285be37",
+      "quantization": "nvfp4",
+      "parameters": [
+        "min_p 0",
+        "num_ctx 65536",
+        "presence_penalty 0",
+        "repeat_penalty 1",
+        "temperature 1",
+        "top_k 20",
+        "top_p 0.95"
+      ],
+      "contextLength": 65536,
+      "maxOutputTokens": {
+        "value": 16384,
+        "source": "valor por defecto de pi"
+      },
+      "piEntry": {
+        "id": "qwen4-bench:35b-a3b-nvfp4",
+        "reasoning": true,
+        "input": [
+          "text"
+        ]
+      },
+      "piProvider": {
+        "api": "openai-completions"
+      }
+    },
+    "piSettings": {
+      "compaction": {
+        "enabled": true,
+        "keepRecentTokens": 20000,
+        "reserveTokens": 16000
+      },
+      "httpIdleTimeoutMs": 0,
+      "enableInstallTelemetry": false
+    },
+    "suites": [
+      {
+        "id": "codegolf-js",
+        "hash": "8c9a80b413d26e91698610af1cc78a517260a64c464fb8c18f141a5f9a9e86dc"
+      }
+    ],
+    "prompt": {
+      "version": 1
+    },
+    "grader": {
+      "harness": "6047b25be3e797434bc030c61b2eceebc2b92ecbfd2f44a78f151f1a13aa3041",
+      "java": "java version \"1.8.0_471\"",
+      "rhino": {
+        "1.7R4": {
+          "sha256": "eb4cbd05a48ee4448825da229e94115e68adc6c5638d29022914e1178c60a6c4",
+          "argv": [
+            "java",
+            "-Xss64m",
+            "-XX:-UsePerfData",
+            "-Djava.util.Arrays.useLegacyMergeSort=true",
+            "-Djava.awt.headless=true",
+            "-cp",
+            "rhino.jar",
+            "org.mozilla.javascript.tools.shell.Main",
+            "-opt",
+            "-1",
+            "-version",
+            "170"
+          ]
+        },
+        "1.7.7": {
+          "sha256": "73b8d6bbbd1a6a3a87ea0eea301996deac83f8d40b404518a10afd4d320b5b31",
+          "argv": [
+            "java",
+            "-Xss64m",
+            "-XX:-UsePerfData",
+            "-Djava.util.Arrays.useLegacyMergeSort=true",
+            "-Djava.awt.headless=true",
+            "-cp",
+            "rhino.jar",
+            "org.mozilla.javascript.tools.shell.Main",
+            "-opt",
+            "9",
+            "-version",
+            "200"
+          ]
+        }
+      }
+    },
+    "arms": [
+      {
+        "id": "bare",
+        "preset": "bare",
+        "thinking": "medium",
+        "autoReply": false,
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "piArgs": [
+          "--model",
+          "ollama/qwen4-bench:35b-a3b-nvfp4",
+          "--thinking",
+          "medium",
+          "--tools",
+          "read,bash,edit,write",
+          "--no-extensions",
+          "--no-skills",
+          "--no-context-files",
+          "--no-prompt-templates",
+          "--no-mcp"
+        ],
+        "extensions": [],
+        "skills": []
+      }
+    ],
+    "machine": {
+      "chip": "Apple M1 Ultra",
+      "memoryBytes": 68719476736,
+      "macOS": "26.6.2 (25G83)"
+    }
+  }
+}
