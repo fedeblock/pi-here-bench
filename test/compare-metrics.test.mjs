@@ -126,3 +126,9 @@ test('perSeries lleva arm y suite de la serie', () => {
   assert.equal(a.arm, 'superpowers');
   assert.equal(a.suite, 'polyglot-js');
 });
+
+test('la matriz solo acepta números en passed y total', () => {
+  const forged = serie('a', [fail('t1', { testsPassed: '<img src=x onerror=1>', testsTotal: { x: 1 } })]);
+  const { matrix } = computeMetrics(aligned([forged]));
+  assert.deepEqual([matrix[0].cells[0].passed, matrix[0].cells[0].total], [0, 0]);
+});

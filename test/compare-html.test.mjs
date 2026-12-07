@@ -262,3 +262,12 @@ test('configuracion: valores hostiles salen ocultos y sin el an√°lisis la secci√
   assert.doesNotMatch(renderReport(report, { analyses: ['configuracion'] }), /<script>x/);
   assert.doesNotMatch(renderReport(report, { analyses: ['capacidad'] }), /id="configuracion"/);
 });
+
+test('los tests pasados de una tarea se escapan aunque el registro traiga texto', (t) => {
+  const dir = suitesWith(t, 'polyglot-js', { t1: polyTask('x', ['a']), t2: polyTask('y', ['b']) });
+  const report = oneGroup(dir);
+  report.groups[0].matrix[0].cells[0].passed = '<img src=x onerror=1>';
+  report.groups[0].matrix[0].cells[0].total = '<b>';
+  const html = renderReport(report, { analyses: ['por-tarea'] });
+  assert.doesNotMatch(html, /<img src=x|<b>/);
+});

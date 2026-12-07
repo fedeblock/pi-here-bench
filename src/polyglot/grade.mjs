@@ -149,7 +149,7 @@ export async function grade(solutionPath, task, { suiteDir, timeLimitMs = DEFAUL
     const names = Array.isArray(report.testResults) ? report.testResults : [];
     const believed = run.code === 0 && report.success === true && report.numFailedTests === 0 && report.numPassedTests === total
       && names.length === 1 && typeof names[0]?.name === 'string' && names[0].name.endsWith(`/${task.specFile}`);
-    return result(believed, report.numPassedTests, total);
+    return result(believed, Number.isInteger(report.numPassedTests) ? report.numPassedTests : 0, total);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

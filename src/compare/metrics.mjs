@@ -11,6 +11,7 @@ const solved = (record) => record.deliverable === 'pasa';
 const blockOf = (record) => `${record.task}/r${record.rep}`;
 const stat = (values) => ({ median: median(values), n: values.length });
 const orNull = (value) => (Number.isFinite(value) ? value : null);
+const count = (value) => (Number.isFinite(value) ? value : 0);
 
 function failureBuckets(records) {
   const buckets = { timeoutUnsolved: 0, finalFails: 0, partial: 0, zero: 0, modelError: 0 };
@@ -68,7 +69,7 @@ function cellOf(series, task) {
   if (solved(record)) state = 'pasa';
   else if (record.end === TIMED_OUT) state = 'cortada';
   else if (record.testsPassed > 0) state = 'parcial';
-  return { id: series.id, state, passed: record.testsPassed ?? 0, total: record.testsTotal ?? 0 };
+  return { id: series.id, state, passed: count(record.testsPassed), total: count(record.testsTotal) };
 }
 
 const percent = (value) => `${Math.round(value * 100)} %`;

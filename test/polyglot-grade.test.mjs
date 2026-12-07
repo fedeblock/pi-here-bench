@@ -30,6 +30,7 @@ else if (/CRASH/.test(solution)) process.exit(1);
 else if (/FORGED-EXIT/.test(solution)) { out({ numPassedTests: 5, numTotalTests: 5 }); process.exitCode = 1; }
 else if (/FORGED-SUCCESS/.test(solution)) out({ numPassedTests: 5, numTotalTests: 5, success: false });
 else if (/FORGED-NAME/.test(solution)) out({ numPassedTests: 5, numTotalTests: 5, testResults: [{ name: '/elsewhere/other.spec.js' }] });
+else if (/FORGED-STRING/.test(solution)) out({ numPassedTests: '<img src=x onerror=1>', numTotalTests: 5, success: false });
 else if (/FORGED-TWO/.test(solution)) out({ numPassedTests: 5, numTotalTests: 5, testResults: [{ name: process.cwd() + '/bob.spec.js' }, { name: 'x' }] });
 else if (/ESCAPE/.test(solution)) {
   const marker = fs.readFileSync('marker.txt', 'utf8');
@@ -102,6 +103,13 @@ test('a report that does not hold up is not believed: wrong exit code, success f
     const result = await grade(solution(text), task, { suiteDir: dir });
     assert.equal(result.pass, false, text);
   }
+});
+
+test('a forged report with a non-numeric count never reaches the record as text', async (t) => {
+  const { dir, solution, task } = suite(t);
+  const result = await grade(solution('// FORGED-STRING'), task, { suiteDir: dir });
+  assert.equal(result.pass, false);
+  assert.ok(Number.isInteger(result.testsPassed), `testsPassed = ${JSON.stringify(result.testsPassed)}`);
 });
 
 test('a process that leaves the process group and keeps the pipes open cannot hold the grading, and is killed', async (t) => {

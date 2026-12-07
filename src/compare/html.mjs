@@ -17,6 +17,7 @@ const taskName = (value) => {
 };
 
 const finite = (value) => typeof value === 'number' && Number.isFinite(value);
+const whole = (value) => (finite(value) ? value : 0);
 const num = (value, digits = 0) => (finite(value) ? value.toLocaleString('es-ES', { maximumFractionDigits: digits }) : NONE);
 const pct = (value) => (finite(value) ? `${num(value * 100, 1)} %` : NONE);
 const secs = (value) => {
@@ -151,7 +152,7 @@ const STATE_MARK = { pasa: '✓', parcial: '~', no_pasa: '✗', cortada: '⏱' }
 function matrix(m) {
   const head = m.perSeries.map((one) => `<th>${esc(idName(one.id))}</th>`).join('');
   const rows = m.matrix.map((row) => `<tr><td>${esc(taskName(row.task))}</td>${row.cells.map((cell) => {
-    const detail = cell.state === 'parcial' ? ` ${cell.passed}/${cell.total}` : '';
+    const detail = cell.state === 'parcial' ? ` ${whole(cell.passed)}/${whole(cell.total)}` : '';
     return `<td class="cell ${cell.state}" title="${esc(cell.state)}${esc(detail)}">${STATE_MARK[cell.state]}${esc(detail)}</td>`;
   }).join('')}</tr>`).join('');
   return `<table><tr><th>Tarea</th>${head}</tr>${rows}</table>`;
@@ -185,7 +186,7 @@ function taskDetails(m) {
     const ref = reference.byTask[block.replace(/\/r\d+$/, '')];
     const title = taskName(block);
     if (!ref) return `<details class="task"><summary>${esc(title)} · sin referencia</summary></details>`;
-    const results = row.cells.map((cell) => `${esc(idName(cell.id))} ${cell.total ? `${cell.passed}/${cell.total}` : '—'}`).join(' · ');
+    const results = row.cells.map((cell) => `${esc(idName(cell.id))} ${whole(cell.total) ? `${whole(cell.passed)}/${whole(cell.total)}` : '—'}`).join(' · ');
     return `<details class="task"><summary>${esc(title)} · ${esc(clipText(String(ref.name), 80))}</summary>`
       + `<pre>${esc(clipText(String(ref.text), MAX_TEXT))}</pre>${testsHtml(ref.tests)}<p class="note">Tests pasados: ${results}</p></details>`;
   }).join('');
