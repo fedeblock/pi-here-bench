@@ -61,7 +61,7 @@ const section = (id, title, what, svg, tableHtml, note) => `<section id="${id}">
 /** Horizontal bars, one per series; `whisker` rows draw a low-high interval. */
 function hbars(rows, { max, format }) {
   const left = 210;
-  const width = 480;
+  const width = 300; // the rest of the row is for the value text
   const height = rows.length * 30 + 24;
   const top = 8;
   const scale = finite(max) && max > 0 ? width / max : 0;
@@ -89,16 +89,26 @@ function hbars(rows, { max, format }) {
 function scatter(points) {
   const [left, top, width, height] = [60, 10, 600, 280];
   const xmax = Math.max(...points.map((p) => p.x), 1) * 1.15;
+  const top100 = Math.max(...points.map((p) => (finite(p.high) ? p.high : p.y)), 0.1);
+  const ymax = Math.min(1, Math.ceil(top100 * 10) / 10 + 0.05);
   const x = (value) => left + (value / xmax) * width;
-  const y = (value) => top + (1 - value) * height;
-  const yticks = [0, 0.25, 0.5, 0.75, 1].map((t) => `<line class="grid" x1="${left}" x2="${left + width}" y1="${y(t)}" y2="${y(t)}"/>`
+  const y = (value) => top + (1 - value / ymax) * height;
+  const yticks = [0, 0.25, 0.5, 0.75, 1].map((t) => t * ymax).map((t) => `<line class="grid" x1="${left}" x2="${left + width}" y1="${y(t)}" y2="${y(t)}"/>`
     + `<text class="m" x="${left - 6}" y="${y(t) + 4}" text-anchor="end">${esc(pct(t))}</text>`).join('');
   const xticks = [0, 0.5, 1].map((t) => `<text class="m" x="${x(t * xmax)}" y="${top + height + 18}" text-anchor="middle">${esc(num(t * xmax))}</text>`).join('');
-  const dots = points.map((p) => {
+  // Labels that would land on each other are moved down, one line each.
+  const placed = [];
+  const labelY = (p) => {
+    let at = y(p.y) + 4;
+    while (placed.some((other) => Math.abs(other.x - x(p.x)) < 220 && Math.abs(other.y - at) < 14)) at += 14;
+    placed.push({ x: x(p.x), y: at });
+    return at;
+  };
+  const dots = [...points].sort((a, b) => a.x - b.x).map((p) => {
     const whisk = finite(p.low) && finite(p.high) ? `<line class="axis" x1="${x(p.x)}" x2="${x(p.x)}" y1="${y(p.low)}" y2="${y(p.high)}"/>` : '';
     return `<g><title>${esc(p.label)}: ${esc(pct(p.y))} resueltas, ${esc(num(p.x))} tokens por solución</title>${whisk}`
       + `<circle cx="${x(p.x)}" cy="${y(p.y)}" r="6" fill="${p.color}" stroke="var(--surface)" stroke-width="2"/>`
-      + `<text x="${x(p.x) + 10}" y="${y(p.y) + 4}">${esc(p.label)}</text></g>`;
+      + `<text x="${x(p.x) + 10}" y="${labelY(p)}">${esc(p.label)}</text></g>`;
   }).join('');
   return `<svg viewBox="0 0 720 ${top + height + 40}" role="img">${yticks}${xticks}`
     + `<text class="m" x="${left + width / 2}" y="${top + height + 36}" text-anchor="middle">tokens de salida por solución</text>${dots}</svg>`;

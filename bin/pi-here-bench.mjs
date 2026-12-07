@@ -13,6 +13,7 @@ import { acquireLock } from '../src/lock.mjs';
 import { DEFAULT_BASE_URL, ollamaVersion, otherModels, warm } from '../src/ollama.mjs';
 import { piVersion, preflight } from '../src/preflight.mjs';
 import { startProxy } from '../src/proxy.mjs';
+import { ANALYSES, compareCommand } from '../src/compare/command.mjs';
 import { publishReport, readResults, summaryMarkdown, toCsv } from '../src/report.mjs';
 import { DEFAULT_ROOT } from '../src/runenv.mjs';
 import { makeConductor, runExperiment } from '../src/runner.mjs';
@@ -23,6 +24,7 @@ const USAGE = `Uso: pi-here-bench import codegolf|polyglot
      pi-here-bench run <experimento.json> [--results <carpeta>]
      pi-here-bench pause <nombre> [--results <carpeta>]
      pi-here-bench report <nombre> [--results <carpeta>] [--publish <carpeta nueva>]
+     pi-here-bench compare <nombre>... [--results <carpeta>] [--out <archivo.html>] [--analyses a,b] [--open]
 
 Ensayo con un Ollama falso (nunca el real; omite las comprobaciones de GPU,
 Songe y otras sesiones de pi, y lo deja escrito en el manifiesto):
@@ -167,19 +169,43 @@ async function main(argv) {
   try {
     parsed = parseArgs({
       args: argv, allowPositionals: true,
-      options: { results: { type: 'string' }, 'rehearsal-upstream': { type: 'string' }, publish: { type: 'string' } },
+      options: {
+        results: { type: 'string' }, 'rehearsal-upstream': { type: 'string' }, publish: { type: 'string' },
+        out: { type: 'string' }, analyses: { type: 'string' }, open: { type: 'boolean' },
+      },
     });
   } catch (error) {
     console.error(`${error.message}\n\n${USAGE}`);
     return 2;
   }
   const { positionals: [command, argument, ...rest], values } = parsed;
+  if ((values.out !== undefined || values.analyses !== undefined || values.open) && command !== 'compare') {
+    console.error(USAGE);
+    return 2;
+  }
   const results = values.results === undefined ? undefined : resolve(values.results);
   const rehearsalUpstream = values['rehearsal-upstream'];
   const publish = values.publish === undefined ? undefined : resolve(values.publish);
   if (publish !== undefined && command !== 'report') {
     console.error(USAGE);
     return 2;
+  }
+  if (command === 'compare') {
+    const analyses = values.analyses === undefined ? ANALYSES : values.analyses.split(',');
+    const unknown = analyses.find((one) => !ANALYSES.includes(one));
+    if (!argument || rehearsalUpstream !== undefined || publish !== undefined || unknown !== undefined) {
+      if (unknown !== undefined) console.error(`Análisis desconocido \`${unknown}\`: los válidos son ${ANALYSES.join(', ')}\n`);
+      console.error(USAGE);
+      return 2;
+    }
+    try {
+      return await compareCommand([argument, ...rest], {
+        results: results ?? defaultResults(false), out: values.out === undefined ? undefined : resolve(values.out), analyses, open: Boolean(values.open),
+      });
+    } catch (error) {
+      console.error(`Error: ${error.message}`);
+      return 1;
+    }
   }
   try {
     if (command === 'import' && Object.hasOwn(IMPORTERS, argument) && !rest.length && results === undefined && rehearsalUpstream === undefined) {
