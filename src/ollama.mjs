@@ -58,6 +58,16 @@ export async function loadedModels({ baseUrl } = {}) {
   return models.filter(isObject).map(({ name, digest, context_length }) => ({ name, digest, context_length }));
 }
 
+/** `/api/tags`: the installed models, `[{name, bench}]` sorted by name. `bench` marks the `-bench` variants (fixed context). */
+export async function listModels({ baseUrl } = {}) {
+  const { models } = await call('api/tags', { baseUrl });
+  if (!Array.isArray(models)) throw new BenchBreakdown('Ollama no devolvió la lista `models` en /api/tags');
+  return models
+    .filter((model) => isObject(model) && typeof model.name === 'string' && model.name)
+    .map(({ name }) => ({ name, bench: name.split(':')[0].endsWith('-bench') }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 const namesBut = (models, name) => models.map((model) => model.name).filter((other) => other !== name);
 
 /** The names of the loaded models other than `name`. */

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { BenchBreakdown } from '../src/errors.mjs';
-import { loadedModels, ollamaVersion, otherModels, otherModelsMessage, showModel, warm } from '../src/ollama.mjs';
+import { listModels, loadedModels, ollamaVersion, otherModels, otherModelsMessage, showModel, warm } from '../src/ollama.mjs';
 import { startFakeOllama } from './fake-ollama.mjs';
 
 const MODEL = 'qwen-test:q8_0';
@@ -105,4 +105,21 @@ test('an unreachable server is a bench breakdown', async () => {
 test('the base URL may end with a slash', async () => {
   const server = await fake();
   assert.deepEqual(await loadedModels({ baseUrl: `${server.url}/` }), []);
+});
+
+test('listModels lists the models of /api/tags, sorted, and marks the bench variants', async () => {
+  const { baseUrl, seen } = await fixed(200, JSON.stringify({ models: [
+    { name: 'qwen4-bench:q8_0' }, { name: 'llama3:8b' }, { name: 'inkling-bench:26b-a5b' }, { nombre: 'sin-name' },
+  ] }));
+  assert.deepEqual(await listModels({ baseUrl }), [
+    { name: 'inkling-bench:26b-a5b', bench: true },
+    { name: 'llama3:8b', bench: false },
+    { name: 'qwen4-bench:q8_0', bench: true },
+  ]);
+  assert.deepEqual(seen, ['GET /api/tags']);
+});
+
+test('listModels rejects an answer without a `models` list', async () => {
+  const { baseUrl } = await fixed(200, JSON.stringify({ otra: 1 }));
+  await assert.rejects(() => listModels({ baseUrl }), BenchBreakdown);
 });
