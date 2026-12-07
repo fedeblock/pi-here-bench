@@ -194,6 +194,21 @@ Shows `done/total` and a table per arm, and writes `results/<name>/corridas.csv`
 
 The summary uses only the blocks (one task in one repetition) that already have every arm; the CSV has every run.
 
+## Comparing series and the TUI
+
+```
+node bin/pi-here-bench.mjs compare <name> <name>... [--out <file.html>] [--analyses capacidad,tiempo] [--open]
+node bin/pi-here-bench.mjs tui
+```
+
+`compare` reads the results of several series of **the same suite** and writes an HTML report (one file, works offline, SVG charts) to `results/_comparaciones/`. It only reads, so it is safe while a series runs. Analyses, all on by default: `capacidad` (tasks solved with a 95 % interval), `tiempo` (to the first passing solution, over the solved runs only; duration; tok/s), `tokens` (per run and per solution), `eficiencia` (capability against tokens per solution), `fallos` (a mechanical classification) and `por-tarea` (model × task matrix).
+
+Only the tasks every series did count; the report says which it drops. It refuses different suites, suite hashes or prompt versions, and rehearsals, and warns when the time limit, thinking, command limit or repetitions differ. It does not rank or choose: each chart says what cannot be concluded with that many tasks. The HTML is local and private: model, series and task names and numbers, never paths, dialog titles or session text.
+
+`tui` is a dependency-free terminal menu for the same: **Lanzar series** (pick Ollama models and suites; it writes one experiment per model and suite to `experiments/generados/` and runs them one after another with `run`; `p` pauses) and **Comparar series** (pick series and analyses; the report opens in the browser). A model that is not `-bench` can be chosen, with a warning. It needs an interactive terminal. It cannot launch while another bench runs, and the GPU must stay free meanwhile.
+
+Not there yet: analysing sessions with a model, and your own experiment sets.
+
 ## Publish
 
 ```

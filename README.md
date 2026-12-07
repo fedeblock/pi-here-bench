@@ -194,6 +194,21 @@ Muestra `hechas/total` y una tabla por brazo, y escribe `results/<nombre>/corrid
 
 El resumen usa solo los bloques (una tarea en una repetición) que ya tienen todos los brazos; el CSV tiene todas las corridas.
 
+## Comparar series y el TUI
+
+```
+node bin/pi-here-bench.mjs compare <nombre> <nombre>... [--out <archivo.html>] [--analyses capacidad,tiempo] [--open]
+node bin/pi-here-bench.mjs tui
+```
+
+`compare` lee los resultados de varias series de **la misma suite** y escribe un informe HTML (un solo archivo, sin conexión, con gráficas SVG) en `results/_comparaciones/`. Solo lee, así que se puede usar mientras corre una serie. Análisis disponibles, todos por defecto: `capacidad` (tareas resueltas con su intervalo del 95 %), `tiempo` (hasta la primera solución que pasa, solo sobre las resueltas; duración; tok/s), `tokens` (por corrida y por solución), `eficiencia` (capacidad contra tokens por solución), `fallos` (clasificación mecánica) y `por-tarea` (matriz modelo × tarea).
+
+Solo cuentan las tareas hechas por todas las series; el informe dice cuáles descarta. Se niega a comparar suites, huellas de suite o versiones del enunciado distintas, y ensayos. Avisa si difieren el límite de tiempo, el razonamiento, el límite de comandos o las repeticiones. No ordena ni elige: cada gráfica dice qué no se puede concluir con ese número de tareas. El HTML es local y privado: lleva nombres de modelo, de serie y de tarea, y números, nunca rutas, títulos de diálogo ni texto de las sesiones.
+
+`tui` es un menú de terminal sin dependencias para lo mismo: **Lanzar series** (elige modelos de Ollama y suites; escribe un experimento por modelo y suite en `experiments/generados/` y los lanza uno tras otro con `run`; `p` pausa) y **Comparar series** (elige series y análisis y abre el informe en el navegador). Un modelo que no sea `-bench` se puede elegir, con aviso. Necesita una terminal interactiva. No se puede lanzar mientras otro banco corre, y no hay que usar la GPU mientras tanto.
+
+Aún no existe: analizar las sesiones con un modelo, ni sets de experimentos propios.
+
 ## Publicar
 
 ```
