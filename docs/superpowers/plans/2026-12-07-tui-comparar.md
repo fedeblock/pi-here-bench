@@ -48,7 +48,7 @@
 
 ---
 
-### Tarea 1: Estadística
+### Task 1: Estadística
 
 **Archivos:** Crear `src/compare/stats.mjs`; Test `test/compare-stats.test.mjs`.
 
@@ -63,7 +63,7 @@
 
 ---
 
-### Tarea 2: Cargar series y comprobar comparabilidad
+### Task 2: Cargar series y comprobar comparabilidad
 
 **Archivos:** Crear `src/compare/load.mjs`; Test `test/compare-load.test.mjs`.
 
@@ -90,7 +90,7 @@
 
 ---
 
-### Tarea 3: Métricas
+### Task 3: Métricas
 
 **Archivos:** Crear `src/compare/metrics.mjs`; Test `test/compare-metrics.test.mjs`.
 
@@ -140,7 +140,7 @@
 
 ---
 
-### Tarea 4: Informe HTML
+### Task 4: Informe HTML
 
 **Archivos:** Crear `src/compare/html.mjs`; Test `test/compare-html.test.mjs`.
 
@@ -166,7 +166,7 @@
 
 ---
 
-### Tarea 5: Comando `compare`
+### Task 5: Comando `compare`
 
 **Archivos:** Crear `src/compare/command.mjs`; Modificar `bin/pi-here-bench.mjs`; Test `test/compare-command.test.mjs`.
 
@@ -189,7 +189,7 @@
 
 ---
 
-### Tarea 6: Experimentos generados y lista de modelos
+### Task 6: Experimentos generados y lista de modelos
 
 **Archivos:** Modificar `src/ollama.mjs`; Crear `src/tui/experiments.mjs`; Test `test/tui-experiments.test.mjs` y ampliar `test/ollama.test.mjs`.
 
@@ -209,7 +209,7 @@
 
 ---
 
-### Tarea 7: Widgets y pantallas puras del TUI
+### Task 7: Widgets y pantallas puras del TUI
 
 **Archivos:** Crear `src/tui/widgets.mjs`, `src/tui/screens.mjs`; Test `test/tui-widgets.test.mjs`, `test/tui-screens.test.mjs`.
 
@@ -236,7 +236,7 @@
 
 ---
 
-### Tarea 8: Lanzador, terminal y comando `tui`
+### Task 8: Lanzador, terminal y comando `tui`
 
 **Archivos:** Crear `src/tui/launch.mjs`, `src/tui/terminal.mjs`; Modificar `bin/pi-here-bench.mjs`; Test `test/tui-launch.test.mjs`.
 
@@ -260,7 +260,7 @@
 
 ---
 
-### Tarea 9: Documentación y cierre
+### Task 9: Documentación y cierre
 
 **Archivos:** Modificar `README.md`, `README.en.md`.
 
