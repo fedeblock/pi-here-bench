@@ -1,0 +1,211 @@
+// The screens of the TUI as pure functions:
+//   initial(ctx)            -> state
+//   reduce(state, key, ctx) -> {state, effect?}   (a key the user pressed)
+//   apply(state, event)     -> state              (something that happened outside)
+//   render(state, {width, height}) -> string
+// An effect is data (`launch`, `compare`, `pause`, `exit`): the caller does it.
+import { ANALYSES } from '../compare/html.mjs';
+import { buildExperiments, DEFAULTS } from './experiments.mjs';
+import { bold, dim, fit, list, renderList } from './widgets.mjs';
+
+const MIN_WIDTH = 40;
+const MIN_HEIGHT = 8;
+
+const SETTING_OPTIONS = {
+  reps: [1, 2, 3, 5],
+  timeLimitSec: [300, 600, 900, 1800],
+  thinking: ['off', 'low', 'medium'],
+  commandTimeoutSec: [300, 600, 1200],
+};
+const SETTING_LABELS = {
+  reps: 'Repeticiones por tarea', timeLimitSec: 'Límite por corrida (s)', thinking: 'Razonamiento', commandTimeoutSec: 'Límite de cada comando (s)',
+};
+
+const menuItems = (ctx) => [
+  { label: ctx.ollamaOk ? 'Lanzar series' : 'Lanzar series (Ollama no responde)', disabled: !ctx.ollamaOk },
+  { label: 'Comparar series' },
+  { label: 'Salir' },
+];
+const multi = (items) => ({ items, multi: true, cursor: 0, selected: [] });
+const single = (items) => ({ items, multi: false, cursor: 0, selected: [] });
+const picked = (state) => state.list.selected.map((index) => state.list.items[index]);
+
+export function initial(ctx) {
+  return { screen: 'menu', list: single(menuItems(ctx)), stack: [], message: '', picks: {}, settings: { ...DEFAULTS } };
+}
+
+// Goes to another screen, remembering where we were so `esc` can come back.
+const go = (state, screen, patch = {}) => ({ ...state, ...patch, screen, message: '', stack: [...state.stack, { screen: state.screen, list: state.list, picks: state.picks }] });
+const back = (state) => {
+  const previous = state.stack.at(-1);
+  if (!previous) return state;
+  return { ...state, ...previous, stack: state.stack.slice(0, -1), message: '' };
+};
+
+function modelsScreen(state, ctx) {
+  return go(state, 'models', {
+    list: multi(ctx.models.map((model) => ({ label: model.bench ? model.name : `${model.name}  ⚠ sin -bench`, value: model }))),
+  });
+}
+
+function experimentsOf(state) {
+  return buildExperiments({ models: state.picks.models, suites: state.picks.suites, settings: state.settings });
+}
+
+const runsIn = (state, ctx) => state.picks.suites
+  .reduce((total, suite) => total + (ctx.suites.find((one) => one.id === suite.id)?.taskCount ?? 0), 0) * state.picks.models.length * state.settings.reps;
+
+export function reduce(state, key, ctx) {
+  if (key === 'ctrl-c') {
+    if (state.screen === 'progress' && state.chain === 'running') return { state: { ...state, screen: 'confirm-exit', stack: [...state.stack, { screen: 'progress', list: state.list, picks: state.picks }] } };
+    return { state, effect: { type: 'exit' } };
+  }
+  if (state.screen === 'confirm-exit') {
+    if (typeof key === 'object' && ['s', 'y'].includes(key.char?.toLowerCase())) return { state, effect: { type: 'exit', stop: true } };
+    return { state: { ...back(state), chain: 'running' } };
+  }
+  if (key === 'esc' && state.screen !== 'progress' && state.screen !== 'working') {
+    return { state: back(state) };
+  }
+  switch (state.screen) {
+    case 'menu': return menu(state, key, ctx);
+    case 'models': return choose(state, key, 'models', 'Elige al menos un modelo', (s) => go(s, 'suites', {
+      picks: { ...s.picks, models: picked(s).map((item) => item.value.name) },
+      list: multi(ctx.suites.map((suite) => ({ label: `${suite.id}  (${suite.taskCount} tareas)`, value: suite }))),
+    }));
+    case 'suites': return choose(state, key, 'suites', 'Elige al menos una suite', (s) => go(s, 'settings', {
+      picks: { ...s.picks, suites: picked(s).map((item) => ({ id: item.value.id, tasks: 'default' })) },
+      list: single(Object.keys(SETTING_OPTIONS).map((name) => ({ label: name, value: name }))),
+    }));
+    case 'settings': return settings(state, key, ctx);
+    case 'confirm':
+      if (key === 'enter') {
+        const experiments = experimentsOf(state);
+        return { state: go(state, 'progress', { chain: 'running', lines: [], names: experiments.map((item) => item.name) }), effect: { type: 'launch', experiments } };
+      }
+      return { state };
+    case 'progress':
+      if (typeof key === 'object' && key.char === 'p' && state.chain === 'running') return { state, effect: { type: 'pause' } };
+      return { state };
+    case 'pick-results': return pickResults(state, key, ctx);
+    case 'analyses': return analyses(state, key);
+    case 'done':
+      if (key === 'enter' || key === 'esc') return { state: { ...initial(ctx) } };
+      return { state };
+    default: return { state };
+  }
+}
+
+function menu(state, key, ctx) {
+  const next = list(state.list, key);
+  if (key !== 'enter') return { state: { ...state, list: next } };
+  const item = next.items[next.cursor].label;
+  if (item.startsWith('Lanzar')) return { state: next.items[next.cursor].disabled ? { ...state, list: next, message: 'Ollama no responde: no se pueden lanzar series' } : modelsScreen(state, ctx) };
+  if (item.startsWith('Comparar')) return { state: pickResultsScreen(state, ctx) };
+  return { state, effect: { type: 'exit' } };
+}
+
+function choose(state, key, _name, emptyMessage, advance) {
+  const next = { ...state, list: list(state.list, key) };
+  if (key !== 'enter') return { state: next };
+  if (!next.list.selected.length) return { state: { ...next, message: emptyMessage } };
+  return { state: advance(next) };
+}
+
+function settings(state, key, ctx) {
+  const next = { ...state, list: list(state.list, key) };
+  const name = next.list.items[next.list.cursor].value;
+  if (key === 'left' || key === 'right') {
+    const options = SETTING_OPTIONS[name];
+    const at = options.indexOf(next.settings[name]);
+    const to = options[Math.max(0, Math.min(options.length - 1, at + (key === 'right' ? 1 : -1)))];
+    return { state: { ...next, settings: { ...next.settings, [name]: to } } };
+  }
+  if (key === 'enter') return { state: go(next, 'confirm', { runs: runsIn(next, ctx) }) };
+  return { state: next };
+}
+
+function pickResultsScreen(state, ctx) {
+  const series = [...ctx.series].sort((a, b) => a.suite.localeCompare(b.suite) || a.name.localeCompare(b.name));
+  return go(state, 'pick-results', {
+    list: multi(series.map((one) => ({ label: `${one.suite} · ${one.name} (${one.model}) ${one.status === 'parcial' ? '· parcial' : ''}`.trimEnd(), value: one }))),
+  });
+}
+
+function pickResults(state, key) {
+  const next = { ...state, list: list(state.list, key) };
+  if (key !== 'enter') return { state: next };
+  const chosen = picked(next).map((item) => item.value);
+  if (!chosen.length) return { state: { ...next, message: 'Elige al menos una serie' } };
+  if (new Set(chosen.map((one) => one.suite)).size > 1) return { state: { ...next, message: 'Elige series de una sola suite: no se comparan suites distintas' } };
+  return { state: go(next, 'analyses', {
+    picks: { ...next.picks, names: chosen.map((one) => one.name) },
+    list: { items: ANALYSES.map((name) => ({ label: name, value: name })), multi: true, cursor: 0, selected: ANALYSES.map((_, i) => i) },
+  }) };
+}
+
+function analyses(state, key) {
+  const next = { ...state, list: list(state.list, key) };
+  if (key !== 'enter') return { state: next };
+  const chosen = picked(next).map((item) => item.value);
+  if (!chosen.length) return { state: { ...next, message: 'Elige al menos un análisis' } };
+  return { state: { ...next, screen: 'working', message: '' }, effect: { type: 'compare', names: next.picks.names, analyses: chosen } };
+}
+
+/** Something that happened outside the screens: a line of the running experiment, the end of a chain, a report made. */
+export function apply(state, event) {
+  if (event.type === 'line') return { ...state, lines: [...(state.lines ?? []), event.text].slice(-200) };
+  if (event.type === 'chain-done') return { ...state, screen: 'done', chain: 'idle', results: event.results, paused: event.paused, message: '' };
+  if (event.type === 'compared') return { ...state, screen: 'done', message: event.message };
+  return state;
+}
+
+const TITLES = {
+  menu: 'pi-here-bench', models: 'Modelos (espacio marca, Enter sigue, Esc vuelve)', suites: 'Suites', settings: 'Ajustes (← → cambian)',
+  confirm: 'Confirmar', progress: 'En marcha', 'pick-results': 'Series a comparar', analyses: 'Análisis del informe', working: 'Generando', done: 'Listo',
+};
+
+const progressOf = (lines) => {
+  const found = [...lines].reverse().map((line) => /\[(\d+)\/(\d+)\] (.+)$/.exec(line)).find(Boolean);
+  return found ? `${found[1]}/${found[2]} · ${found[3]}` : 'arrancando…';
+};
+
+function body(state, { width, height }) {
+  const room = height - 5;
+  switch (state.screen) {
+    case 'settings':
+      return state.list.items.map((item, index) => `${index === state.list.cursor ? '> ' : '  '}${SETTING_LABELS[item.value]}: ${bold(String(state.settings[item.value]))}`);
+    case 'confirm': {
+      const unmarked = state.picks.models.filter((name) => !ctxBench(state, name));
+      const lines = [
+        `${state.names?.length ?? state.picks.models.length * state.picks.suites.length} experimentos, ${state.runs} corridas como mínimo.`,
+        `Modelos: ${state.picks.models.join(', ')}`,
+        `Suites: ${state.picks.suites.map((suite) => suite.id).join(', ')}`,
+        ...Object.keys(SETTING_OPTIONS).map((name) => `${SETTING_LABELS[name]}: ${state.settings[name]}`),
+        'La duración depende de los modelos: no se puede anticipar.',
+        'Enter lanza · Esc vuelve',
+      ];
+      if (unmarked.length) lines.push(`⚠ ${unmarked.join(', ')}: sin -bench, el contexto lo decide el servidor y puede no ser comparable.`);
+      return lines;
+    }
+    case 'progress':
+      return [`Ahora: ${progressOf(state.lines ?? [])}`, '', ...(state.lines ?? []).slice(-Math.max(1, room - 3)), '', dim('p pausa · Ctrl-C sale (pide confirmación)')];
+    case 'confirm-exit':
+      return ['Hay una serie en marcha. ¿Seguro que quieres salir? (s/n)', 'Salir no detiene el experimento si pausas antes; si sales, se detiene.'];
+    case 'working': return ['Generando el informe…'];
+    case 'done':
+      return [state.message || (state.paused ? 'Cadena pausada.' : 'Terminado.'),
+        ...(state.results ?? []).map((one) => `${one.file}: ${one.code === 0 ? 'bien' : `código ${one.code}`}`), 'Enter vuelve al menú'];
+    default:
+      return renderList(state.list, { width, height: Math.max(1, room) });
+  }
+}
+
+// Whether the model is a `-bench` variant, from the name (the choice screen marked it the same way).
+const ctxBench = (_state, name) => name.split(':')[0].endsWith('-bench');
+
+export function render(state, { width, height }) {
+  if (width < MIN_WIDTH || height < MIN_HEIGHT) return `Terminal demasiado pequeña (mínimo ${MIN_WIDTH}×${MIN_HEIGHT})`;
+  const lines = [bold(TITLES[state.screen] ?? ''), '', ...body(state, { width, height }), ...(state.message ? ['', state.message] : [])];
+  return lines.slice(0, height).map((line) => fit(line, width)).join('\n');
+}
