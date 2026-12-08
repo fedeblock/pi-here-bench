@@ -9,9 +9,9 @@
 1. Detén todo lo que use la GPU: otras peticiones a Ollama, otras aplicaciones con modelos, vídeo, juegos.
 2. Si tienes Songe, `songe pause` (y `songe resume` al terminar).
 3. Cierra todas las sesiones de `pi`.
-4. Deja el equipo enchufado. El banco evita que se duerma por inactividad; si aun así duerme, esa corrida se repite.
+4. Deja el equipo enchufado. El bench evita que se duerma por inactividad; si aun así duerme, esa run se repite.
 
-Al arrancar, el banco comprueba los puntos 1 a 3 y se niega a correr si alguno falla.
+Al arrancar, el bench comprueba los puntos 1 a 3 y se niega a correr si alguno falla.
 
 ## Correr
 
@@ -20,24 +20,24 @@ node bin/pi-here-bench.mjs run experiments/humo.json                    # prueba
 node bin/pi-here-bench.mjs run experiments/superpowers-contra-bare.json # 60 corridas
 ```
 
-El experimento largo puede tardar hasta unas 30 horas (60 corridas de hasta 30 minutos), más la calificación. Se puede hacer por tramos. Los resultados quedan en `results/<nombre>/`.
+El experimento largo puede tardar hasta unas 30 horas (60 runs de hasta 30 minutos), más el grading. Se puede hacer por tramos. Los resultados quedan en `results/<nombre>/`.
 
 `results/<nombre>/` es privada: guarda las sesiones de `pi`, las soluciones, la bitácora y rutas de tu equipo. Para compartir, usa solo `--publish`.
 
 ## Pausar
 
-- `Ctrl-C` una vez: deja terminar la corrida en curso (con su calificación), la guarda y sale. Si se pulsa justo cuando la corrida está acabando, puede perderse esa corrida (se repite al reanudar).
-- `Ctrl-C` otra vez: aborta la corrida en curso, que no se guarda.
-- Desde otra terminal: `node bin/pi-here-bench.mjs pause <nombre>`. Vale también mientras el banco arranca y carga el modelo.
-- Cerrar la terminal (o `kill`) aborta la corrida en curso, que no se guarda.
+- `Ctrl-C` una vez: deja terminar la run en curso (con su grading), la guarda y sale. Si se pulsa justo cuando la run está acabando, puede perderse esa run (se repite al reanudar).
+- `Ctrl-C` otra vez: aborta la run en curso, que no se guarda.
+- Desde otra terminal: `node bin/pi-here-bench.mjs pause <nombre>`. Vale también mientras el bench arranca y carga el modelo.
+- Cerrar la terminal (o `kill`) aborta la run en curso, que no se guarda.
 
-Solo corre un banco a la vez en el equipo, sea del experimento que sea: un segundo `run` se niega y dice cuál corre.
+Solo corre un bench a la vez en el equipo, sea del experimento que sea: un segundo `run` se niega y dice cuál corre.
 
 ## Reanudar
 
-Ejecuta otra vez la misma orden `run`. Las corridas guardadas no se repiten. Si cambió algo que decide los resultados, se niega y dice qué campo es distinto: o lo devuelves a como estaba, o cambias `name` en el experimento para empezar otro.
+Ejecuta otra vez la misma orden `run`. Las runs guardadas no se repiten. Si cambió algo que decide los resultados, se niega y dice qué campo es distinto: o lo devuelves a como estaba, o cambias `name` en el experimento para empezar otro.
 
-Tras una avería, antes de reintentar, el banco espera a que Ollama responda (hasta unos 10 minutos). Se detiene solo tras 3 averías seguidas en una corrida, si Ollama no vuelve, si cambia la versión de `pi` o de Ollama entre corridas, o ante un fallo que no se arregla reintentando. El motivo queda en la salida y en `results/<nombre>/bench.log`; después se puede reanudar.
+Tras una avería, antes de reintentar, el bench espera a que Ollama responda (hasta unos 10 minutos). Se detiene solo tras 3 averías seguidas en una run, si Ollama no vuelve, si cambia la versión de `pi` o de Ollama entre runs, o ante un fallo que no se arregla reintentando. El motivo queda en la salida y en `results/<nombre>/bench.log`; después se puede reanudar.
 
 ## Ver el avance
 
@@ -45,9 +45,9 @@ Tras una avería, antes de reintentar, el banco espera a que Ollama responda (ha
 node bin/pi-here-bench.mjs report <nombre>
 ```
 
-Muestra `hechas/total` y una tabla por brazo, y escribe `results/<nombre>/corridas.csv`. Solo lee los resultados, así que se puede usar mientras corre. El CSV local lleva los títulos de los diálogos y puede contener rutas: no lo publiques.
+Muestra `hechas/total` y una tabla por arm, y escribe `results/<nombre>/corridas.csv`. Solo lee los resultados, así que se puede usar mientras corre. El CSV local lleva los títulos de los diálogos y puede contener rutas: no lo publiques.
 
-El resumen usa solo los bloques (una tarea en una repetición) que ya tienen todos los brazos; el CSV tiene todas las corridas.
+El resumen usa solo los bloques (una tarea en una repetición) que ya tienen todos los arms; el CSV tiene todas las runs.
 
 ## Comparar series y el TUI
 
@@ -56,11 +56,11 @@ node bin/pi-here-bench.mjs compare <nombre> <nombre>... [--out <archivo.html>] [
 node bin/pi-here-bench.mjs tui
 ```
 
-`compare` lee los resultados de varias series, de una o de varias suites, y escribe un informe HTML (un solo archivo, sin conexión, con gráficas SVG) en `results/_comparaciones/`. Solo lee, así que se puede usar mientras corre una serie. Análisis disponibles, todos por defecto: `capacidad` (tareas resueltas con su intervalo del 95 %), `tiempo` (hasta la primera solución que pasa, solo sobre las resueltas; duración; tok/s), `tokens` (por corrida y por solución), `eficiencia` (capacidad contra tokens por solución), `fallos` (clasificación mecánica) `por-tarea` (matriz modelo × tarea y, por tarea, su enunciado y sus tests) y `configuracion` (modelo con huella, `pi`, Ollama, preset, extensiones y skills con versión y huella, y qué difiere entre series; nunca rutas).
+`compare` lee los resultados de varias series, de una o de varias suites, y escribe un informe HTML (un solo archivo, sin conexión, con gráficas SVG) en `results/_comparaciones/`. Solo lee, así que se puede usar mientras corre una serie. Análisis disponibles, todos por defecto: `capacidad` (tareas resueltas con su intervalo del 95 %), `tiempo` (hasta la primera solución que pasa, solo sobre las resueltas; duración; tok/s), `tokens` (por run y por solución), `eficiencia` (capacidad contra tokens por solución), `fallos` (clasificación mecánica) `por-tarea` (matriz modelo × tarea y, por tarea, su prompt y sus tests) y `configuracion` (modelo con hash, `pi`, Ollama, preset, extensiones y skills con versión y hash, y qué difiere entre series; nunca rutas).
 
-Las series se reparten en **grupos comparables** (misma suite, huella y enunciado); cada grupo se analiza por separado y, si hay más de uno, una vista «Por modelo» cruza los grupos con un total que es un **recuento** («27 de 78 corridas»), nunca un porcentaje, porque las suites no tienen la misma dificultad. En cada grupo solo cuentan las tareas hechas por todas sus series; el informe dice cuáles descarta. Se niega con ensayos y con un grupo sin tareas en común. La referencia de cada tarea sale de la suite importada en `data/suites/`; si falta o su huella no coincide con la corrida, la tarea sale «sin referencia». Avisa si difieren el límite de tiempo, el razonamiento, el límite de comandos o las repeticiones. No ordena ni elige: cada gráfica dice qué no se puede concluir con ese número de tareas. El HTML es local y privado: lleva nombres de modelo, de serie y de tarea, y números, nunca rutas, títulos de diálogo ni texto de las sesiones.
+Las series se reparten en **grupos comparables** (misma suite, hash y prompt); cada grupo se analiza por separado y, si hay más de uno, una vista «Por modelo» cruza los grupos con un total que es un **recuento** («27 de 78 runs»), nunca un porcentaje, porque las suites no tienen la misma dificultad. En cada grupo solo cuentan las tareas hechas por todas sus series; el informe dice cuáles descarta. Se niega con ensayos y con un grupo sin tareas en común. La referencia de cada tarea sale de la suite importada en `data/suites/`; si falta o su hash no coincide con la run, la tarea sale «sin referencia». Avisa si difieren el límite de tiempo, el razonamiento, el límite de comandos o las repeticiones. No ordena ni elige: cada gráfica dice qué no se puede concluir con ese número de tareas. El HTML es local y privado: lleva nombres de modelo, de serie y de tarea, y números, nunca rutas, títulos de diálogo ni texto de las sesiones.
 
-`tui` es un menú de terminal sin dependencias para lo mismo: **Lanzar series** (elige modelos de Ollama y suites; escribe un experimento por modelo y suite en `experiments/generados/` y los lanza uno tras otro con `run`; `p` pausa) y **Comparar series** (elige series y análisis y abre el informe en el navegador). Un modelo que no sea `-bench` se puede elegir, con aviso. Necesita una terminal interactiva. No se puede lanzar mientras otro banco corre, y no hay que usar la GPU mientras tanto.
+`tui` es un menú de terminal sin dependencias para lo mismo: **Lanzar series** (elige modelos de Ollama y suites; escribe un experimento por modelo y suite en `experiments/generados/` y los lanza uno tras otro con `run`; `p` pausa) y **Comparar series** (elige series y análisis y abre el informe en el navegador). Un modelo que no sea `-bench` se puede elegir, con aviso. Necesita una terminal interactiva. No se puede lanzar mientras otro bench corre, y no hay que usar la GPU mientras tanto.
 
 Guía paso a paso (suites, TUI, opciones, cómo leer el informe, problemas habituales): [docs/guia-de-uso.md](guia-de-uso.md).
 
@@ -72,15 +72,15 @@ Aún no existe: analizar las sesiones con un modelo, ni sets de experimentos pro
 node bin/pi-here-bench.mjs report <nombre> --publish <carpeta nueva>
 ```
 
-Antes, revisa a mano dos cosas que el banco no puede decidir (`corridas.csv` es el de `report <nombre>`, sin `--publish`):
+Antes, revisa a mano dos cosas que el bench no puede decidir (`corridas.csv` es el de `report <nombre>`, sin `--publish`):
 
-1. El último mensaje de error de cada corrida `error_modelo` (columna `end` de `corridas.csv`). Si delata una avería del banco o de Ollama y no un fallo del modelo, borra la carpeta de esa corrida y ejecuta `run` otra vez.
+1. El último mensaje de error de cada run `error_modelo` (columna `end` de `corridas.csv`). Si delata una avería del bench o de Ollama y no un fallo del modelo, borra la carpeta de esa run y ejecuta `run` otra vez.
 
    ```
    grep -o '"errorMessage":".\{0,200\}' results/<nombre>/runs/<suite>/<tarea>/r<rep>/<brazo>/session.jsonl | tail -n 1
    ```
 
-2. Que ninguna solución que pasa contenga `System.exit` o `__PHB_`: podría falsificar las marcas del calificador. Esta orden lista las copias que los contienen. Mira en el `grading.json` de esa corrida si alguna de ellas pasó: ese acierto no vale. `--publish` lo incluye igual, así que di qué corrida es junto a lo que publiques, o no publiques todavía.
+2. Que ninguna solución que pasa contenga `System.exit` o `__PHB_`: podría falsificar las marcas del grader. Esta orden lista las copias que los contienen. Mira en el `grading.json` de esa run si alguna de ellas pasó: ese acierto no vale. `--publish` lo incluye igual, así que di qué run es junto a lo que publiques, o no publiques todavía.
 
    ```
    grep -rlE 'System\.exit|__PHB_' results/<nombre>/runs/*/*/*/*/snapshots
@@ -88,22 +88,22 @@ Antes, revisa a mano dos cosas que el banco no puede decidir (`corridas.csv` es 
 
 La carpeta no debe existir o debe estar vacía. Escribe:
 
-- `resumen.md`: hechas/total, tabla por brazo, tabla por corrida y datos para reproducir.
-- `corridas.csv`: una fila por corrida, con recuentos en lugar del texto de diálogos y errores.
+- `resumen.md`: hechas/total, tabla por arm, tabla por run y datos para reproducir.
+- `corridas.csv`: una fila por run, con recuentos en lugar del texto de diálogos y errores.
 - `manifest.json`: todo lo que se fijó para el experimento.
 
 Se niega con resultados de un ensayo, y si algún archivo fuera a contener una ruta personal, tu usuario o el nombre del equipo. Un experimento incompleto se publica marcado como parcial. Aun así, lee los tres archivos antes de compartirlos: incluyen texto que tú escribiste (por ejemplo `--append-system-prompt` de un preset, en `manifest.json`).
 
 ## Qué no debe cambiar durante un experimento
 
-Desde la primera corrida hasta la última:
+Desde la primera run hasta la última:
 
 - No actualices `pi`, Ollama ni los plugins (extensiones y skills) de los presets.
 - `pi` y la aplicación de Ollama pueden actualizarse, y cualquier actualización detiene el experimento. No ejecutes `pi update` ni `ollama launch pi` (también puede actualizar `pi`) y no aceptes actualizaciones. En los ajustes de la aplicación de Ollama, desactiva «Auto-download updates».
-- No cambies de versión de Node (por ejemplo con `nvm`): forma parte de la huella del experimento.
+- No cambies de versión de Node (por ejemplo con `nvm`): forma parte de el hash del experimento.
 - `ollama launch pi` puede reescribir `~/.pi/agent/models.json` entre una sesión de trabajo y otra: no lo ejecutes hasta terminar.
-- En Ollama solo puede estar cargado el modelo del experimento. Si hay otro, el banco se niega a arrancar o se detiene; `ollama ps` los lista y `ollama stop <nombre>` lo descarga.
-- No cambies el modelo, sus parámetros, el contexto, los ajustes de `pi`, el archivo del experimento ni el código del banco (`src/`, `bin/`, dependencias).
+- En Ollama solo puede estar cargado el modelo del experimento. Si hay otro, el bench se niega a arrancar o se detiene; `ollama ps` los lista y `ollama stop <nombre>` lo descarga.
+- No cambies el modelo, sus parámetros, el contexto, los ajustes de `pi`, el archivo del experimento ni el código del bench (`src/`, `bin/`, dependencias).
 - No actualices macOS ni Java.
 
 ## Ensayo sin el modelo real

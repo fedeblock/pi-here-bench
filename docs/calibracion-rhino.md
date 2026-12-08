@@ -1,4 +1,4 @@
-# Calibración del calificador Rhino
+# Calibración del grader Rhino
 
 **Español** · [English](calibracion-rhino.en.md)
 
@@ -42,7 +42,7 @@ El juez público da 20 s por ejecución. Aquí: mediana 0,28 s, percentil 95 de 
 
 **Decisión:** límite local de 150 s por ejecución; las que superan 20 s se marcan como lentas. Un Java más moderno probablemente permitiría acercarse al límite del juez; no está instalado ni probado.
 
-## Ejecución completa sobre el calificador final (2026-11-28)
+## Ejecución completa sobre el grader final (2026-11-28)
 
 **704 de 704** pasan, en 1757 s. Por solución: mediana 0,62 s, percentil 95 de 7,98 s, percentil 99 de 27,90 s. 6 marcadas como lentas. La más lenta sumó 253,8 s entre sus dos ejecuciones, con el equipo cargado (cerca del doble de las cifras de arriba); el límite de 150 s se aplica a cada ejecución.
 

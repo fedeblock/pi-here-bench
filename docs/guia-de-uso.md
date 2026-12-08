@@ -17,7 +17,7 @@ pi --version
 npm test              # opcional: las pruebas no usan el modelo real
 ```
 
-Antes de correr, el banco comprueba que no haya otra cosa usando la GPU, ni sesiones de `pi` abiertas, ni otro banco corriendo. Si falla, lo dice y no arranca.
+Antes de correr, el bench comprueba que no haya otra cosa usando la GPU, ni sesiones de `pi` abiertas, ni otro bench corriendo. Si falla, lo dice y no arranca.
 
 ## 2. Importar las suites
 
@@ -28,7 +28,7 @@ Una suite es un conjunto de tareas con sus tests. Hay dos:
 | `codegolf-js` | Problemas de código mínimo en JavaScript (go-codegolf-benchmark). Cada tarea se prueba contra casos de entrada y salida. | `pi-here-bench import codegolf` |
 | `polyglot-js` | Ejercicios de Exercism de Aider Polyglot, en JavaScript. Cada tarea trae un archivo de tests de Jest. | `pi-here-bench import polyglot` |
 
-Se importan una sola vez y quedan en `data/suites/`. El informe lee de ahí el enunciado y los tests de cada tarea, así que **no borres esa carpeta** si quieres la referencia en tus informes.
+Se importan una sola vez y quedan en `data/suites/`. El informe lee de ahí el prompt y los tests de cada tarea, así que **no borres esa carpeta** si quieres la referencia en tus informes.
 
 ## 3. Lanzar series
 
@@ -48,14 +48,14 @@ Flujo de «Lanzar series»:
 2. **Suites**: marca `codegolf-js`, `polyglot-js` o ambas.
 3. **Ajustes** (← → cambian el valor):
    - Repeticiones por tarea: 1, 2, 3 o 5.
-   - Límite por corrida: 300, 600, 900 o 1800 s.
+   - Límite por run: 300, 600, 900 o 1800 s.
    - Razonamiento: `off`, `low` o `medium`.
    - Límite de cada comando: 300, 600 o 1200 s.
-4. **Confirmar**: muestra cuántos experimentos y cuántas corridas como mínimo. La duración no se puede anticipar.
+4. **Confirmar**: muestra cuántos experimentos y cuántas runs como mínimo. La duración no se puede anticipar.
 
-El TUI escribe **un experimento por modelo y suite** en `experiments/generados/` y los lanza uno tras otro con `run`. Pulsa **p** para pausar la cadena: termina la corrida en curso y se detiene. Al acabar, **Enter** vuelve al menú.
+El TUI escribe **un experimento por modelo y suite** en `experiments/generados/` y los lanza uno tras otro con `run`. Pulsa **p** para pausar la cadena: termina la run en curso y se detiene. Al acabar, **Enter** vuelve al menú.
 
-No se puede lanzar mientras otro banco corre. Si Ollama no responde, la opción aparece desactivada.
+No se puede lanzar mientras otro bench corre. Si Ollama no responde, la opción aparece desactivada.
 
 ### 3b. A mano
 
@@ -83,8 +83,8 @@ Un experimento es un JSON. Los de `experiments/` sirven de modelo. Este es uno m
 - `name`: nombre de la serie; los resultados quedan en `results/<name>/`.
 - `suites`: una o varias suites.
 - `variable` y `values`: lo que se compara dentro del experimento (por ejemplo `preset` con `bare` y `superpowers`). Con un solo valor, es una serie simple.
-- `fixed`: lo que no cambia: modelo, razonamiento, enunciado, límite de comandos.
-- `fixed.prompt`: la variante del enunciado. En `codegolf-js`: `golf` (lo más corto posible), `solve` (solo que sea correcto) y `solve-tmp`. En `polyglot-js`: `solve` y `solve-tmp`. `solve-tmp` es `solve` más una línea que manda los archivos temporales a `$TMPDIR` y no a `/tmp`, que el sandbox niega; ahorra turnos. Las series con variantes distintas se comparan en grupos separados.
+- `fixed`: lo que no cambia: modelo, razonamiento, prompt, límite de comandos.
+- `fixed.prompt`: la variante del prompt. En `codegolf-js`: `golf` (lo más corto posible), `solve` (solo que sea correcto) y `solve-tmp`. En `polyglot-js`: `solve` y `solve-tmp`. `solve-tmp` es `solve` más una línea que manda los archivos temporales a `$TMPDIR` y no a `/tmp`, que el sandbox niega; ahorra turnos. Las series con variantes distintas se comparan en grupos separados.
 
 Para otro modelo, copia un experimento y cambia `name` y `fixed.model`. Si el modelo no razona, pon `fixed.thinking` en `"off"`. El modelo debe estar declarado en `models.json`.
 
@@ -92,7 +92,7 @@ Para otro modelo, copia un experimento y cambia `name` y `fixed.model`. Si el mo
 pi-here-bench run experiments/resuelve-qwen4.json
 ```
 
-Guarda cada corrida al terminar. Para pausar: `Ctrl-C` una vez (termina la corrida en curso) o, desde otra terminal, `pi-here-bench pause resuelve-qwen4`. Para reanudar, repite la misma orden `run`. Los detalles de pausa y reanudación están en el [README](operacion.md#pausar).
+Guarda cada run al terminar. Para pausar: `Ctrl-C` una vez (termina la run en curso) o, desde otra terminal, `pi-here-bench pause resuelve-qwen4`. Para reanudar, repite la misma orden `run`. Los detalles de pausa y reanudación están en el [README](operacion.md#pausar).
 
 ## 4. Ver el avance
 
@@ -100,7 +100,7 @@ Guarda cada corrida al terminar. Para pausar: `Ctrl-C` una vez (termina la corri
 pi-here-bench report resuelve-qwen4
 ```
 
-Muestra `hechas/total` por brazo y escribe `results/<nombre>/corridas.csv`. Solo lee, así que se puede usar mientras corre. El CSV es privado: puede llevar rutas y títulos de diálogos.
+Muestra `hechas/total` por arm y escribe `results/<nombre>/corridas.csv`. Solo lee, así que se puede usar mientras corre. El CSV es privado: puede llevar rutas y títulos de diálogos.
 
 ## 5. Comparar
 
@@ -112,7 +112,7 @@ Opciones:
 
 | Opción | Qué hace |
 |---|---|
-| `--out <archivo.html>` | Dónde escribir el informe. Por defecto: `results/_comparaciones/<nombres unidos con +>.html`. Si el nombre pasa de 120 caracteres, se acorta y lleva 8 caracteres de huella. **Un informe con el mismo nombre se sobrescribe sin avisar.** |
+| `--out <archivo.html>` | Dónde escribir el informe. Por defecto: `results/_comparaciones/<nombres unidos con +>.html`. Si el nombre pasa de 120 caracteres, se acorta y lleva 8 caracteres de hash. **Un informe con el mismo nombre se sobrescribe sin avisar.** |
 | `--analyses a,b` | Solo esos análisis. Por defecto, todos. |
 | `--open` | Abre el informe en el navegador al terminar. |
 | `--results <carpeta>` | Otra carpeta de resultados. |
@@ -125,23 +125,23 @@ Opciones:
 |---|---|
 | `capacidad` | Tareas resueltas por serie, con intervalo del 95 %. |
 | `tiempo` | Tiempo hasta la primera solución que pasa (solo sobre las resueltas), duración total y tok/s. |
-| `tokens` | Tokens por corrida y por solución. |
+| `tokens` | Tokens por run y por solución. |
 | `eficiencia` | Capacidad frente a tokens por solución. |
-| `fallos` | Clasificación mecánica de por qué falló cada corrida. |
-| `por-tarea` | Matriz modelo × tarea y, por tarea, su enunciado y sus tests. |
-| `configuracion` | Modelo con huella, `pi`, Ollama, preset, extensiones y skills con versión y huella, y qué difiere entre series. |
+| `fallos` | Clasificación mecánica de por qué falló cada run. |
+| `por-tarea` | Matriz modelo × tarea y, por tarea, su prompt y sus tests. |
+| `configuracion` | Modelo con hash, `pi`, Ollama, preset, extensiones y skills con versión y hash, y qué difiere entre series. |
 
 ## 6. Leer el informe
 
-**Grupos comparables.** Las series se reparten en grupos: misma suite, misma huella de la suite, mismo enunciado. Cada grupo se analiza por separado. Dentro de un grupo solo cuentan las tareas hechas por todas sus series; el informe dice cuáles descarta.
+**Grupos comparables.** Las series se reparten en grupos: misma suite, mismo hash de la suite, mismo prompt. Cada grupo se analiza por separado. Dentro de un grupo solo cuentan las tareas hechas por todas sus series; el informe dice cuáles descarta.
 
-**Vista «Por modelo».** Si hay más de un grupo, esta sección cruza los grupos de cada modelo. El total es un **recuento de corridas** («27 de 78 corridas»), nunca un porcentaje: las suites no tienen la misma dificultad ni las mismas repeticiones (golf: 3 repeticiones de 10 tareas; Polyglot: 1 de 48). Solo hay total para un modelo y brazo presente en al menos dos grupos con una sola serie en cada uno. Si el mismo nombre de modelo tiene huellas distintas, avisa.
+**Vista «Por modelo».** Si hay más de un grupo, esta sección cruza los grupos de cada modelo. El total es un **recuento de runs** («27 de 78 runs»), nunca un porcentaje: las suites no tienen la misma dificultad ni las mismas repeticiones (golf: 3 repeticiones de 10 tareas; Polyglot: 1 de 48). Solo hay total para un modelo y arm presente en al menos dos grupos con una sola serie en cada uno. Si el mismo nombre de modelo tiene digests distintos, avisa.
 
-**Referencia de cada tarea.** En `por-tarea`, cada tarea se despliega con su enunciado y sus tests. En Polyglot salen los títulos de los tests de Jest; en golf, el número de casos y tres ejemplos. Los textos largos se cortan en 4000 caracteres. La fuente (Exercism/Aider o go-codegolf-benchmark, con su commit) va en la cabecera.
+**Referencia de cada tarea.** En `por-tarea`, cada tarea se despliega con su prompt y sus tests. En Polyglot salen los títulos de los tests de Jest; en golf, el número de casos y tres ejemplos. Los textos largos se cortan en 4000 caracteres. La fuente (Exercism/Aider o go-codegolf-benchmark, con su commit) va en la cabecera.
 
 **Configuración.** Una tabla con una columna por serie y una marca ≠ donde los valores difieren. Sirve para ver qué skills o extensiones tenía cada serie (por ejemplo, `superpowers` frente a `bare`). Nunca lleva rutas.
 
-**Qué no dice el informe.** No ordena ni elige. Cada gráfica indica qué no se puede concluir con ese número de tareas. Una huella igual significa mismo archivo, no mismo comportamiento, y que dos series difieran en un campo no dice cuál causó la diferencia.
+**Qué no dice el informe.** No ordena ni elige. Cada gráfica indica qué no se puede concluir con ese número de tareas. Un hash igual significa mismo archivo, no mismo comportamiento, y que dos series difieran en un campo no dice cuál causó la diferencia.
 
 **Privacidad.** El HTML lleva nombres de modelo, de serie y de tarea y números; no lleva rutas, títulos de diálogos ni texto de las sesiones. Aun así, antes de publicarlo, ábrelo y revísalo.
 
@@ -150,12 +150,12 @@ Opciones:
 | Mensaje o síntoma | Causa y salida |
 |---|---|
 | `Las series no tienen ninguna tarea en común` | Ningún grupo tiene tareas hechas por todas sus series. Espera a que terminen o compara menos series. |
-| `<grupo>: sin corridas todavía, se deja fuera` | Una suite de la carpeta aún no tiene corridas. El resto se compara. |
-| Una tarea sale «sin referencia» | Falta `data/suites/<suite>/` o su huella no coincide con la de la corrida. Reimporta la suite; si cambió, las corridas viejas ya no coinciden y se ven sin referencia. |
-| `es un ensayo contra un Ollama falso` | La serie es un ensayo del banco; sus resultados no valen y `compare` se niega. |
+| `<grupo>: sin corridas todavía, se deja fuera` | Una suite de la carpeta aún no tiene runs. El resto se compara. |
+| Una tarea sale «sin referencia» | Falta `data/suites/<suite>/` o su hash no coincide con el de la run. Reimporta la suite; si cambió, las runs viejas ya no coinciden y se ven sin referencia. |
+| `es un ensayo contra un Ollama falso` | La serie es un ensayo del bench; sus resultados no valen y `compare` se niega. |
 | Aviso «difieren en `<campo>`» | Las series difieren en límite de tiempo, razonamiento, límite de comandos o repeticiones. Compáralas sabiendo eso. |
-| Aviso de huellas distintas para un mismo modelo | El modelo cambió de archivo entre series. No son comparables sin reservas. |
-| `run` se niega: otro banco corre | Solo corre uno a la vez. Espera o pausa el otro con `pause`. |
+| Aviso de digests distintos para un mismo modelo | El modelo cambió de archivo entre series. No son comparables sin reservas. |
+| `run` se niega: otro bench corre | Solo corre uno a la vez. Espera o pausa el otro con `pause`. |
 | `run` se niega: algo decide los resultados y cambió | Devuelve el campo a como estaba o cambia `name` para empezar otra serie. |
 | El TUI no abre | Necesita una terminal interactiva. |
 | La opción «Lanzar series» está desactivada | Ollama no responde. Arráncalo y reabre el TUI. |
@@ -174,4 +174,4 @@ Los nombres de las series son los de la carpeta en `results/` (o los de los arch
 
 ## Aún no existe
 
-Analizar las sesiones de las corridas con un modelo, y sets de experimentos propios en un formato definido por ti.
+Analizar las sesiones de las runs con un modelo, y sets de experimentos propios en un formato definido por ti.

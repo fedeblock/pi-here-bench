@@ -14,7 +14,7 @@
 
 Cuatro pasos, una sola vez. Los dos experimentos incluidos (`humo` y `superpowers-contra-bare`) necesitan los cuatro.
 
-### 1. El banco y `pi-here`
+### 1. El bench y `pi-here`
 
 Las dos carpetas van una al lado de la otra:
 
@@ -50,7 +50,7 @@ y créalo:
 ollama create qwen3.8-pi-adapted:q8_0 -f Modelfile
 ```
 
-Comprobado el 30 de noviembre de 2026 con Ollama 0.40.19: con este `Modelfile` y un archivo con esa huella, `ollama list` muestra el ID `947288dddd3b`, el mismo modelo con el que se corrieron los resultados.
+Comprobado el 30 de noviembre de 2026 con Ollama 0.40.19: con este `Modelfile` y un archivo con ese hash, `ollama list` muestra el ID `947288dddd3b`, el mismo modelo con el que se corrieron los resultados.
 
 ### 3. El modelo en `pi`
 
@@ -109,7 +109,7 @@ y define el preset en `~/.config/pi-here/config.json` (si ya tienes presets, añ
 }
 ```
 
-El preset `bare` viene incluido en el banco.
+El preset `bare` viene incluido en el bench.
 
 ### Con otro modelo
 
@@ -123,4 +123,4 @@ node bin/pi-here-bench.mjs import codegolf
 
 La suite de Aider Polyglot (JavaScript) se importa con `node bin/pi-here-bench.mjs import polyglot`: descarga un commit fijo y ejecuta `npm install` una vez; después no hace falta internet.
 
-Una sola vez. Descarga de internet las tareas y las deja en `data/`. La primera corrida descarga además los dos jar de Rhino.
+Una sola vez. Descarga de internet las tareas y las deja en `data/`. La primera run descarga además los dos jar de Rhino.
