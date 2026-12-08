@@ -18,9 +18,11 @@ import { publishReport, readResults, summaryMarkdown, toCsv } from '../src/repor
 import { DEFAULT_ROOT } from '../src/runenv.mjs';
 import { makeConductor, runExperiment } from '../src/runner.mjs';
 import { openStore } from '../src/store.mjs';
+import { configureSets, suiteDirOf } from '../src/suites.mjs';
 import { tuiCommand } from '../src/tui/app.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
+configureSets(join(ROOT, 'sets'));
 const USAGE = `Uso: pi-here-bench import codegolf|polyglot
      pi-here-bench run <experimento.json> [--results <carpeta>]
      pi-here-bench pause <nombre> [--results <carpeta>]
@@ -155,7 +157,7 @@ async function runLocked(experiment, { results, rehearsal, baseUrl }) {
         // A new one (a new port) for each attempt.
         openProxy: () => startProxy({ model: name, upstream: baseUrl }),
         jarDir: join(ROOT, 'data', 'rhino'), log,
-        suiteDirs: Object.fromEntries(experiment.suites.map(({ id }) => [id, join(ROOT, 'data', 'suites', id)])),
+        suiteDirs: Object.fromEntries(experiment.suites.map(({ id }) => [id, suiteDirOf(ROOT, id)])),
       }),
     });
     log(`Estado: ${outcome.status}${outcome.interrupted ? ' (ejecución interrumpida)' : ''}, ${outcome.done}/${outcome.total} hechas`);

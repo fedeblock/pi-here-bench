@@ -13,6 +13,8 @@
 //   prepareWork       puts in the work folder what the model starts with
 //   readAllow         extra folders a run may read
 //   prompts           the prompt variants `fixed.prompt` may name
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { BenchBreakdown } from './errors.mjs';
 import { grade } from './codegolf/grade.mjs';
 import { hashSuite, loadTask } from './codegolf/import.mjs';
@@ -23,6 +25,7 @@ import { grade as gradePolyglot } from './polyglot/grade.mjs';
 import { prepareWork as preparePolyglotWork, readAllow as polyglotReadAllow } from './polyglot/work.mjs';
 import { buildPrompt as buildPolyglotPrompt, PROMPT_VERSION as POLYGLOT_PROMPT_VERSION } from './polyglot/prompt.mjs';
 import { TASKS as POLYGLOT_TASKS } from './polyglot/tasks.mjs';
+import { makeSetSuite } from './sets/suite.mjs';
 
 export const SUITES = {
   'codegolf-js': {
@@ -56,9 +59,49 @@ SUITES['polyglot-js'] = {
   prompts: ['solve', 'solve-tmp'],
 };
 
+// Custom sets live in `sets/<id>/`; the folder is told once, at start-up. A set can
+// never take the id of a built-in suite.
+let setsDir = null;
+const SET_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+export function configureSets(dir) {
+  setsDir = dir;
+}
+
+export function findSuite(id) {
+  if (Object.hasOwn(SUITES, id)) return SUITES[id];
+  if (setsDir === null || typeof id !== 'string' || !SET_ID.test(id)) return undefined;
+  const dir = join(setsDir, id);
+  if (!existsSync(join(dir, 'set.json'))) return undefined;
+  return makeSetSuite(dir);
+}
+
 export function getSuite(id) {
-  if (!Object.hasOwn(SUITES, id)) {
-    throw new BenchBreakdown(`Suite desconocida \`${id}\`: solo están ${Object.keys(SUITES).join(', ')}`);
+  const suite = findSuite(id);
+  if (!suite) {
+    throw new BenchBreakdown(`Suite desconocida \`${id}\`: solo están ${Object.keys(SUITES).join(', ')} y los sets de sets/ (cada uno con su set.json)`);
   }
-  return SUITES[id];
+  return suite;
+}
+
+/** Where a suite's files are: `data/suites/<id>` for the imported ones, `sets/<id>` for a set. */
+export function suiteDirOf(root, id) {
+  return Object.hasOwn(SUITES, id) ? join(root, 'data', 'suites', id) : join(root, 'sets', id);
+}
+
+/** Every suite and set the bench knows, for menus. A broken set is listed with `error`. */
+export function listSuites() {
+  const list = Object.entries(SUITES).map(([id, suite]) => ({ id, kind: 'suite', taskCount: suite.defaultTasks.length }));
+  if (setsDir === null || !existsSync(setsDir)) return list;
+  for (const entry of readdirSync(setsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || Object.hasOwn(SUITES, entry.name)) continue;
+    const suite = findSuite(entry.name);
+    if (!suite) continue;
+    try {
+      list.push({ id: entry.name, kind: 'set', taskCount: suite.defaultTasks.length, public: suite.public });
+    } catch (error) {
+      list.push({ id: entry.name, kind: 'set', taskCount: 0, error: error.message });
+    }
+  }
+  return list;
 }

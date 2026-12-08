@@ -1,6 +1,6 @@
 import { ExperimentError } from './errors.mjs';
 import { DEFAULT_TASKS } from './codegolf/tasks.mjs';
-import { SUITES } from './suites.mjs';
+import { findSuite } from './suites.mjs';
 
 export { ExperimentError };
 
@@ -32,8 +32,9 @@ function parseSuite(suite) {
   checkKeys(suite, SUITE_KEYS, 'una suite');
   check(isText(suite.id), 'cada elemento de `suites` necesita un `id`');
   if (suite.tasks === 'default') {
-    check(Object.hasOwn(SUITES, suite.id), `suite ${suite.id}: desconocida, no se sabe cuáles son sus tareas por defecto`);
-    return { id: suite.id, tasks: [...SUITES[suite.id].defaultTasks] };
+    const known = findSuite(suite.id);
+    check(known !== undefined, `suite ${suite.id}: desconocida, no se sabe cuáles son sus tareas por defecto`);
+    return { id: suite.id, tasks: [...known.defaultTasks] };
   }
   check(Array.isArray(suite.tasks) && suite.tasks.length > 0 && suite.tasks.every(isText),
     `suite ${suite.id}: \`tasks\` debe ser "default" o una lista de identificadores`);
@@ -65,7 +66,7 @@ function parseFixed(fixed, variable, suites) {
   const { prompt, commandTimeoutSec } = fixed;
   if (prompt !== undefined) {
     for (const { id } of suites) {
-      const offered = SUITES[id]?.prompts ?? ['golf', 'solve'];
+      const offered = findSuite(id)?.prompts ?? ['golf', 'solve'];
       check(offered.includes(prompt), `\`fixed.prompt\` debe ser uno de: ${offered.join(', ')} (suite ${id})`);
     }
     parsed.prompt = prompt;

@@ -13,7 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { resolveArms } from './arm.mjs';
 import { BenchBreakdown } from './errors.mjs';
-import { getSuite } from './suites.mjs';
+import { getSuite, suiteDirOf } from './suites.mjs';
 import * as ollamaApi from './ollama.mjs';
 import { fetchJars as downloadJars, resolveJava, RHINO, rhinoArgv, verifiedJar } from './rhino.mjs';
 import { prepareRun } from './runenv.mjs';
@@ -89,21 +89,30 @@ function loadSuites(experiment, root) {
     } catch (error) {
       throw fatal(error.message);
     }
-    const dir = join(root, 'data', 'suites', id);
+    const dir = suiteDirOf(root, id);
     let hash;
-    try {
-      ({ hash } = JSON.parse(readFileSync(join(dir, 'suite.json'), 'utf8')));
-    } catch {
-      // reported below
-    }
-    if (typeof hash !== 'string' || !hash) {
-      throw fatal(`La suite \`${id}\` no está importada: ejecuta \`node bin/pi-here-bench.mjs import ${suite.importName}\``);
-    }
-    // Recomputed: suite.json is only what the importer saw then.
-    const now = suite.hashSuite(dir);
-    if (now !== hash) {
-      throw fatal(`La suite \`${id}\` cambió desde que se importó (hash ${now}, suite.json dice ${hash}): `
-        + `vuelve a importarla con \`node bin/pi-here-bench.mjs import ${suite.importName}\``);
+    if (suite.kind === 'set') {
+      // A set has no importer: its hash is the one of its files, now.
+      try {
+        hash = suite.hashSuite(dir);
+      } catch (error) {
+        throw fatal(`El set \`${id}\` no se puede leer: ${error.message}`);
+      }
+    } else {
+      try {
+        ({ hash } = JSON.parse(readFileSync(join(dir, 'suite.json'), 'utf8')));
+      } catch {
+        // reported below
+      }
+      if (typeof hash !== 'string' || !hash) {
+        throw fatal(`La suite \`${id}\` no está importada: ejecuta \`node bin/pi-here-bench.mjs import ${suite.importName}\``);
+      }
+      // Recomputed: suite.json is only what the importer saw then.
+      const now = suite.hashSuite(dir);
+      if (now !== hash) {
+        throw fatal(`La suite \`${id}\` cambió desde que se importó (hash ${now}, suite.json dice ${hash}): `
+          + `vuelve a importarla con \`node bin/pi-here-bench.mjs import ${suite.importName}\``);
+      }
     }
     tasks[id] = {};
     for (const task of ids) {
@@ -437,7 +446,7 @@ export async function preflight(experiment, {
   const pi = piVersion(home);
   const task = Object.values(tasks[suites[0].id])[0];
   const given = rehearse(arms, {
-    task, suite: getSuite(suites[0].id), suiteDir: join(root, 'data', 'suites', suites[0].id), home, jarDir, runsRoot,
+    task, suite: getSuite(suites[0].id), suiteDir: suiteDirOf(root, suites[0].id), home, jarDir, runsRoot,
   });
   // Read before the model is loaded: a failure here must not cost the load.
   const described = {
