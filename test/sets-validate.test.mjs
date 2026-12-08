@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -182,4 +182,12 @@ test('el CLI devuelve 1 con errores y 0 con solo avisos', async (t) => {
   assert.equal(bin.status, 0, bin.stderr);
   assert.match(bin.stdout, /Avisos/);
   assert.equal(spawnSync(process.execPath, [BIN, 'validate-set', 'mi-set', '--sets', broken.sets], { encoding: 'utf8' }).status, 1);
+});
+
+test('un enlace simbólico dentro del set es un error de validate-set (la ejecución lo rechazaría)', async (t) => {
+  const { dir, put } = makeSet(t);
+  put('tasks/t-1/files/datos.txt', 'x');
+  symlinkSync('/etc/hosts', join(dir, 'tasks', 't-1', 'files', 'enlace.txt'));
+  const result = await validateSet(dir);
+  assert.ok(mentions(result.errors, /enlaces simbólicos.*enlace\.txt/), result.errors.join('\n'));
 });
