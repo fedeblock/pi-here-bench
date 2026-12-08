@@ -72,6 +72,8 @@ Aún no existe: analizar las sesiones con un modelo, ni sets de experimentos pro
 node bin/pi-here-bench.mjs report <nombre> --publish <carpeta nueva>
 ```
 
+Si la serie usa un set propio, `--publish` solo funciona cuando su `set.json` dice `"public": true`; con un set privado o borrado se niega (ver [Diseña tu propio set](disena-tu-set.md#privacidad)).
+
 Antes, revisa a mano dos cosas que el banco no puede decidir (`corridas.csv` es el de `report <nombre>`, sin `--publish`):
 
 1. El último mensaje de error de cada ejecución `error_modelo` (columna `end` de `corridas.csv`). Si delata una avería del banco o de Ollama y no un fallo del modelo, borra la carpeta de esa ejecución y ejecuta `run` otra vez.

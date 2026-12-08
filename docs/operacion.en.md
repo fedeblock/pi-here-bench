@@ -72,6 +72,8 @@ Step-by-step guide (suites, TUI, options, reading the report, troubleshooting): 
 node bin/pi-here-bench.mjs report <name> --publish <new folder>
 ```
 
+If the series uses your own set, `--publish` only works when its `set.json` says `"public": true`; with a private or deleted set it refuses (see [Design your own set](disena-tu-set.en.md#privacy)).
+
 First check two things by hand that the benchmark cannot decide (`corridas.csv` is the one from `report <name>`, without `--publish`):
 
 1. The last error message of every `error_modelo` (model error) run (column `end` of `corridas.csv`). If it reveals a failure of the benchmark or of Ollama rather than of the model, delete that run's folder and execute `run` again.

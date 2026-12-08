@@ -84,6 +84,8 @@ A full Polyglot series is 48 tasks per repetition; how long it takes depends on 
 
 **Status: experimental.** Tested on a single machine: Apple M1 Ultra with 64 GB, macOS 26.6.2, Node 24.18.0, `pi` 1.7.0, Ollama 0.40.19 and Java 1.8. **The program's messages are in Spanish.**
 
+New (2026-12-08): your own task sets, with correction rules or scripts, templates, validation and privacy by default ([Design your own set](docs/disena-tu-set.en.md)).
+
 What is tested and what was deferred: [status of phases 0–2](docs/estado-fases-0-2.en.md) and [technical debt](docs/deuda-tecnica.md).
 
 Questions, bugs and ideas: [issues](https://github.com/fedeblock/pi-here-bench/issues). Tests run with `npm test`; they do not use the real model.

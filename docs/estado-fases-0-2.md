@@ -12,7 +12,7 @@ Las 14 tareas del plan están construidas y **el primer experimento completo est
 
 `pi-here-bench` ejecuta problemas de code golf (suite `codegolf-js`) con `pi` y un modelo local de Ollama, una ejecución a la vez, dentro de `sandbox-exec`, sin internet y con límite de tiempo. Califica con Rhino, permite pausar y reanudar, y genera un informe descriptivo y una carpeta publicable. No declara ganadores ni diferencias (eso es de la fase 3).
 
-Órdenes: `import codegolf`, `run <experimento>`, `pause <nombre>`, `report <nombre> [--publish <carpeta>]`.
+Órdenes: `import codegolf`, `run <experimento>`, `pause <nombre>`, `report <nombre> [--publish <carpeta>]`. Desde 2026-12-08 también `new-set`, `validate-set`, `compare` y `tui`, con sets de tareas propios ([guía](disena-tu-set.md)).
 
 Experimentos definidos:
 

@@ -84,6 +84,8 @@ Una serie completa de Polyglot son 48 tareas por repetición; su duración depen
 
 **Estado: experimental.** Probado en un solo equipo: Apple M1 Ultra con 64 GB, macOS 26.6.2, Node 24.18.0, `pi` 1.7.0, Ollama 0.40.19 y Java 1.8. Los mensajes del programa están en español.
 
+Novedad (2026-12-08): sets de tareas propios, con reglas o scripts de corrección, plantillas, validación y privacidad por defecto ([Diseña tu propio set](docs/disena-tu-set.md)).
+
 Qué está probado y qué se aplazó: [estado de las fases 0–2](docs/estado-fases-0-2.md) y [deuda técnica](docs/deuda-tecnica.md).
 
 Dudas, fallos e ideas: [issues](https://github.com/fedeblock/pi-here-bench/issues). Las pruebas se corren con `npm test`; no usan el modelo real.
