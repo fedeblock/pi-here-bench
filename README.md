@@ -17,7 +17,7 @@
 | Quiero saber… | Dónde |
 |---|---|
 | Qué mide y por qué importa medir modelos locales | [Para qué sirve](#para-qué-sirve) |
-| Un resultado real | [Ejemplo real, arriba](#pi-here-bench) · [superpowers contra bare](docs/resultados/superpowers-contra-bare/README.md) · [qwen4 en bare](docs/resultados/qwen4-bare/README.md) |
+| Un resultado real | [Ejemplo real, arriba](#pi-here-bench) · [superpowers contra bare](docs/resultados/superpowers-contra-bare/README.md) · [qwen4 en bare](docs/resultados/qwen4-bare/README.md) · [cuatro modelos locales en code golf y Polyglot](docs/resultados/modelos-locales/README.md) |
 | Qué cubre hoy y qué no | [Estado y hoja de ruta](#estado-y-hoja-de-ruta) |
 
 **Por qué: ¿puedo fiarme de los números?**

@@ -17,7 +17,7 @@
 | I want to know… | Where |
 |---|---|
 | What it measures and why measuring local models matters | [What it is for](#what-it-is-for) |
-| A real result | [Real example, above](#pi-here-bench) · [superpowers against bare](docs/resultados/superpowers-contra-bare/README.en.md) · [qwen4 on bare](docs/resultados/qwen4-bare/README.en.md) |
+| A real result | [Real example, above](#pi-here-bench) · [superpowers against bare](docs/resultados/superpowers-contra-bare/README.en.md) · [qwen4 on bare](docs/resultados/qwen4-bare/README.en.md) · [four local models on code golf and Polyglot](docs/resultados/modelos-locales/README.en.md) |
 | What it covers today and what it does not | [Status and roadmap](#status-and-roadmap) |
 
 **Rationale: can I trust the numbers?**
