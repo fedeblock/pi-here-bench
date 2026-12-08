@@ -1,0 +1,176 @@
+# Usage guide
+
+[Español](guia-de-uso.md) · **English**
+
+What the tool is for (measuring what local models can do on code and, in the future, RAG, translation, sensitive documents or medical information) and what it measures today: [README, "What it is for"](../README.en.md#what-it-is-for).
+
+This guide takes you from zero to a comparison report. Installing the model and `pi` is in the [README](../README.en.md#setting-up); here we assume it is done.
+
+Every command is run from the `pi-here-bench` folder. We abbreviate `node bin/pi-here-bench.mjs` as `pi-here-bench`. **The program's messages are in Spanish.**
+
+## 1. Check that everything is ready
+
+```
+node --version        # 20.12 or later
+ollama list           # the experiment's model must be listed
+pi --version
+npm test              # optional: the tests do not use the real model
+```
+
+Before running, the bench checks that nothing else is using the GPU, that no `pi` sessions are open and that no other bench is running. If a check fails it says so and does not start.
+
+## 2. Import the suites
+
+A suite is a set of tasks with their tests. There are two:
+
+| Suite | What it is | Import |
+|---|---|---|
+| `codegolf-js` | Minimal-code problems in JavaScript (go-codegolf-benchmark). Each task is checked against input/output cases. | `pi-here-bench import codegolf` |
+| `polyglot-js` | Exercism exercises from Aider Polyglot, in JavaScript. Each task ships a Jest test file. | `pi-here-bench import polyglot` |
+
+Import once; they stay in `data/suites/`. The report reads each task's statement and tests from there, so **do not delete that folder** if you want the reference in your reports.
+
+## 3. Launch series
+
+Two ways: the TUI (menu) or the experiment file by hand.
+
+### 3a. With the TUI
+
+```
+pi-here-bench tui
+```
+
+It needs an interactive terminal. Keys: arrows to move, **space** marks or unmarks, **Enter** continues, **Esc** goes back, **Ctrl-C** quits (it asks for confirmation if a series is running).
+
+The "Lanzar series" (launch series) flow:
+
+1. **Models**: those in your Ollama. Mark one or several. A model without the `-bench` suffix can be chosen, with a warning: the server decides the context and it may not be comparable.
+2. **Suites**: mark `codegolf-js`, `polyglot-js` or both.
+3. **Settings** (← → change the value):
+   - Repetitions per task: 1, 2, 3 or 5.
+   - Limit per run: 300, 600, 900 or 1800 s.
+   - Thinking: `off`, `low` or `medium`.
+   - Limit of each command: 300, 600 or 1200 s.
+4. **Confirm**: shows how many experiments and at least how many runs. The duration cannot be predicted.
+
+The TUI writes **one experiment per model and suite** to `experiments/generados/` and runs them one after another with `run`. Press **p** to pause the chain: it finishes the current run and stops. When done, **Enter** returns to the menu.
+
+It cannot launch while another bench is running. If Ollama does not respond, the option appears disabled.
+
+### 3b. By hand
+
+An experiment is a JSON file. Those in `experiments/` work as models. This is a minimal `codegolf-js` one:
+
+```json
+{
+  "name": "resuelve-qwen4",
+  "suites": [{ "id": "codegolf-js", "tasks": "default" }],
+  "reps": 3,
+  "timeLimitSec": 1800,
+  "fixed": {
+    "model": "ollama/qwen4-bench:35b-a3b-nvfp4",
+    "thinking": "medium",
+    "autoReply": false,
+    "prompt": "solve",
+    "commandTimeoutSec": 600
+  },
+  "variable": "preset",
+  "values": ["bare"],
+  "reference": "bare"
+}
+```
+
+- `name`: the series name; results go to `results/<name>/`.
+- `suites`: one or several suites.
+- `variable` and `values`: what is compared inside the experiment (for example `preset` with `bare` and `superpowers`). With a single value it is a plain series.
+- `fixed`: what does not change: model, thinking, statement, command limit.
+
+For another model, copy an experiment and change `name` and `fixed.model`. If the model does not reason, set `fixed.thinking` to `"off"`. The model must be declared in `models.json`.
+
+```
+pi-here-bench run experiments/resuelve-qwen4.json
+```
+
+Each run is saved when it ends. To pause: `Ctrl-C` once (it finishes the current run) or, from another terminal, `pi-here-bench pause resuelve-qwen4`. To resume, run the same `run` command again. Pause and resume details are in the [README](../README.en.md#pause).
+
+## 4. Follow progress
+
+```
+pi-here-bench report resuelve-qwen4
+```
+
+Shows `done/total` per arm and writes `results/<name>/corridas.csv`. It only reads, so it is safe while a series runs. The CSV is private: it may hold paths and dialog titles.
+
+## 5. Compare
+
+```
+pi-here-bench compare resuelve-qwen4 polyglot-qwen4 resuelve-inkling polyglot-inkling --open
+```
+
+Options:
+
+| Option | What it does |
+|---|---|
+| `--out <file.html>` | Where to write the report. Default: `results/_comparaciones/<names joined with +>.html`. If the name exceeds 120 characters it is shortened and carries 8 characters of hash. **A report with the same name is overwritten without warning.** |
+| `--analyses a,b` | Only those analyses. Default: all. |
+| `--open` | Open the report in the browser when done. |
+| `--results <folder>` | Another results folder. |
+
+`compare` only reads: it is safe while a series runs. You can ask for a series of one suite, of several, or mix series from different models and suites.
+
+### Available analyses
+
+| Analysis | What it shows |
+|---|---|
+| `capacidad` | Tasks solved per series, with a 95 % interval. |
+| `tiempo` | Time to the first passing solution (only over solved ones), total duration and tok/s. |
+| `tokens` | Tokens per run and per solution. |
+| `eficiencia` | Capability against tokens per solution. |
+| `fallos` | Mechanical classification of why each run failed. |
+| `por-tarea` | Model × task matrix and, per task, its statement and tests. |
+| `configuracion` | Model with fingerprint, `pi`, Ollama, preset, extensions and skills with version and fingerprint, and what differs between series. |
+
+## 6. Reading the report
+
+**Comparable groups.** Series are split into groups: same suite, same suite hash, same statement. Each group is analysed on its own. Within a group only the tasks every series did count; the report says which it drops.
+
+**"Por modelo" view.** With more than one group, this section crosses each model's groups. The total is a **count of runs** ("27 of 78 runs"), never a percentage: suites differ in difficulty and in repetitions (golf: 3 repetitions of 10 tasks; Polyglot: 1 of 48). There is a total only for a model and arm present in at least two groups with a single series in each. If the same model name has different fingerprints, it warns.
+
+**Per-task reference.** In `por-tarea`, each task unfolds with its statement and tests. For Polyglot, the Jest test titles; for golf, the number of cases and three examples. Long texts are cut at 4000 characters. The source (Exercism/Aider or go-codegolf-benchmark, with its commit) is in the header.
+
+**Configuration.** A table with one column per series and a ≠ mark where values differ. Use it to see which skills or extensions each series had (for example `superpowers` against `bare`). It never carries paths.
+
+**What the report does not say.** It does not rank or choose. Each chart states what cannot be concluded with that many tasks. An equal fingerprint means the same file, not the same behaviour, and two series differing in a field does not say which one caused a difference in results.
+
+**Privacy.** The HTML carries model, series and task names and numbers; it carries no paths, dialog titles or session text. Even so, open and check it before publishing.
+
+## 7. Common problems
+
+| Message or symptom | Cause and way out |
+|---|---|
+| `Las series no tienen ninguna tarea en común` (the series have no task in common) | No group has tasks done by all its series. Wait for them to finish or compare fewer series. |
+| `<group>: sin corridas todavía, se deja fuera` (no runs yet, left out) | A suite in the folder has no runs yet. The rest is compared. |
+| A task shows "sin referencia" | `data/suites/<suite>/` is missing or its hash does not match the run's. Re-import the suite; if it changed, old runs no longer match and show no reference. |
+| `es un ensayo contra un Ollama falso` (it is a rehearsal against a fake Ollama) | The series is a bench rehearsal; its results are worthless and `compare` refuses it. |
+| Warning "difieren en `<field>`" (differ in) | The series differ in time limit, thinking, command limit or repetitions. Compare them knowing that. |
+| Different-fingerprint warning for one model | The model file changed between series. They are not comparable without reservations. |
+| `run` refuses: another bench is running | Only one runs at a time. Wait or pause the other with `pause`. |
+| `run` refuses: something that decides results changed | Put the field back as it was or change `name` to start another series. |
+| The TUI does not open | It needs an interactive terminal. |
+| "Lanzar series" is disabled | Ollama does not respond. Start it and reopen the TUI. |
+
+## 8. Full recipe: two models, two suites
+
+```
+pi-here-bench import codegolf
+pi-here-bench import polyglot
+pi-here-bench tui                       # Lanzar series: two models, two suites
+pi-here-bench report resuelve-qwen4     # follow progress (also from another terminal)
+pi-here-bench compare resuelve-qwen4 polyglot-qwen4 resuelve-inkling polyglot-inkling --open
+```
+
+Series names are the folder names in `results/` (or those of the files the TUI left in `experiments/generados/`).
+
+## Not there yet
+
+Analysing the runs' sessions with a model, and your own experiment sets in a format you define.

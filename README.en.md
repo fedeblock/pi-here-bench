@@ -6,7 +6,23 @@
 
 Does the thing I add to my coding agent really help? `pi-here-bench` runs the same tasks with [`pi`](https://pi.dev) and a local [Ollama](https://ollama.com) model, changing a single thing between arms (the [`pi-here`](https://github.com/fedeblock/pi-here) preset or the automatic reply), and measures how many pass, how long they take and how big the solution is.
 
-Today it has one suite: [JavaScript code golf](https://bjin.github.io/go-codegolf-benchmark/) problems. Reports are descriptive: they do not compare the arms or choose between them.
+Today it has two programming suites: [JavaScript code golf](https://bjin.github.io/go-codegolf-benchmark/) problems and [Aider Polyglot](https://github.com/Aider-AI/polyglot-benchmark) (JavaScript). Reports are descriptive: they do not compare the arms or choose between them.
+
+## What it is for
+
+When the model runs on your machine, the useful question is not "which model tops a ranking?" but "what can **this** model do, on **my** machine, under **my** conditions?". Public rankings measure cloud models under other settings; the same model name, quantised and with another context window, performs differently. This tool measures the real combination: the model with its fingerprint, quantisation, context, `pi`, extensions and skills, and writes it into the report.
+
+That matters most where local handling is a requirement, not a preference:
+
+- **Code**: what it measures today (see below).
+- **RAG over your own documents**: whether the model answers well on your corpus without it leaving the machine.
+- **Translation**: quality per language pair on texts that cannot be sent to an external service.
+- **Sensitive document handling**: contracts, case files or correspondence that cannot leave the organisation.
+- **Medical information**: interpreting reports or clinical notes where patient privacy rules out an external API.
+
+In all of them the question is the same: how far does a local model get on this task, how long does it take, how many tokens does it spend and where does it fail? The reports answer with counts, intervals and a classification of failures, never a single score, and they show when the available tasks do not allow a conclusion.
+
+**What it does today and what it does not.** Today there are only **programming** suites (code golf and Aider Polyglot, in JavaScript), with correctness checked automatically by tests. RAG, translation, sensitive documents and medical information are **not there yet**: they need task sets of their own, with correctness criteria that depend on each domain (and, in medicine, human review). Support for custom sets is planned (see [Not yet](#comparing-series-and-the-tui)); until then, what the tool offers for those uses is the method and the infrastructure (same conditions, same metrics, comparable report), not the results. Nothing it measures should be taken as evidence that a model is fit for clinical or legal use.
 
 > **Warning: it runs model-written code on your machine.** The model writes and launches commands inside `sandbox-exec`, without internet and with the isolation designed so that it only writes in the run's folder. It is not a virtual machine or a container:
 >
@@ -208,6 +224,8 @@ Series are split into **comparable groups** (same suite, hash and prompt); each 
 `tui` is a dependency-free terminal menu for the same: **Lanzar series** (pick Ollama models and suites; it writes one experiment per model and suite to `experiments/generados/` and runs them one after another with `run`; `p` pauses) and **Comparar series** (pick series and analyses; the report opens in the browser). A model that is not `-bench` can be chosen, with a warning. It needs an interactive terminal. It cannot launch while another bench runs, and the GPU must stay free meanwhile.
 
 Not there yet: analysing sessions with a model, and your own experiment sets.
+
+Step-by-step guide (suites, TUI, options, reading the report, troubleshooting): [docs/guia-de-uso.en.md](docs/guia-de-uso.en.md).
 
 ## Publish
 

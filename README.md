@@ -6,7 +6,23 @@
 
 ¿Esto que le añado a mi agente de código me ayuda de verdad? `pi-here-bench` corre las mismas tareas con [`pi`](https://pi.dev) y un modelo local de [Ollama](https://ollama.com), cambiando una sola cosa entre brazos (el preset de [`pi-here`](https://github.com/fedeblock/pi-here) o la respuesta automática), y mide cuántas pasan, cuánto tardan y qué tamaño tiene la solución.
 
-Hoy trae una suite: problemas de [code golf en JavaScript](https://bjin.github.io/go-codegolf-benchmark/). Los informes son descriptivos: no comparan los brazos ni eligen entre ellos.
+Hoy trae dos suites de programación: problemas de [code golf en JavaScript](https://bjin.github.io/go-codegolf-benchmark/) y [Aider Polyglot](https://github.com/Aider-AI/polyglot-benchmark) (JavaScript). Los informes son descriptivos: no comparan los brazos ni eligen entre ellos.
+
+## Para qué sirve
+
+Cuando el modelo corre en tu equipo, la pregunta útil no es «¿qué modelo gana un ranking?» sino «¿qué puede hacer **este** modelo, en **mi** equipo, con **mis** condiciones?». Los rankings públicos miden modelos en la nube con otras configuraciones; el mismo nombre de modelo, cuantizado y con otro contexto, rinde distinto. Esta herramienta mide el conjunto real: modelo con su huella, cuantización, contexto, `pi`, extensiones y skills, y lo deja escrito en el informe.
+
+Eso importa sobre todo donde la gestión local es una condición y no una preferencia:
+
+- **Código**: lo que mide hoy (ver abajo).
+- **RAG sobre documentos propios**: si el modelo responde bien con tu corpus sin que este salga de la máquina.
+- **Traducción**: calidad por par de idiomas con textos que no pueden subirse a un servicio externo.
+- **Gestión documental sensible**: contratos, expedientes o correspondencia que no pueden salir de la organización.
+- **Información médica**: interpretar informes o notas clínicas donde la privacidad del paciente impide usar una API externa.
+
+En todos ellos la pregunta es la misma: ¿hasta dónde llega un modelo local en esta tarea, cuánto tarda, cuántos tokens gasta y en qué falla? Los informes responden con recuentos, intervalos y la clasificación de los fallos, nunca con una nota única, y dejan ver cuándo con las tareas que hay no se puede concluir.
+
+**Qué hace hoy y qué no.** Hoy solo hay suites de **programación** (code golf y Aider Polyglot, en JavaScript), con corrección comprobada automáticamente por tests. RAG, traducción, documentos sensibles e información médica **todavía no están**: necesitan sets de tareas propios, con criterios de corrección que dependen de cada dominio (y, en medicina, de revisión humana). El soporte para sets propios está previsto (ver [Aún no existe](#comparar-series-y-el-tui)); hasta entonces, lo que esta herramienta da para esos usos es el método y la infraestructura —mismas condiciones, mismas métricas, informe comparable—, no los resultados. Nada de lo que mida debe tomarse como evidencia de que un modelo sea apto para uso clínico o legal.
 
 > **Aviso: ejecuta código escrito por un modelo en tu equipo.** El modelo escribe y lanza comandos dentro de `sandbox-exec`, sin internet y con el aislamiento pensado para que solo escriba en la carpeta de la corrida. No es una máquina virtual ni un contenedor:
 >
@@ -206,6 +222,8 @@ node bin/pi-here-bench.mjs tui
 Las series se reparten en **grupos comparables** (misma suite, huella y enunciado); cada grupo se analiza por separado y, si hay más de uno, una vista «Por modelo» cruza los grupos con un total que es un **recuento** («27 de 78 corridas»), nunca un porcentaje, porque las suites no tienen la misma dificultad. En cada grupo solo cuentan las tareas hechas por todas sus series; el informe dice cuáles descarta. Se niega con ensayos y con un grupo sin tareas en común. La referencia de cada tarea sale de la suite importada en `data/suites/`; si falta o su huella no coincide con la corrida, la tarea sale «sin referencia». Avisa si difieren el límite de tiempo, el razonamiento, el límite de comandos o las repeticiones. No ordena ni elige: cada gráfica dice qué no se puede concluir con ese número de tareas. El HTML es local y privado: lleva nombres de modelo, de serie y de tarea, y números, nunca rutas, títulos de diálogo ni texto de las sesiones.
 
 `tui` es un menú de terminal sin dependencias para lo mismo: **Lanzar series** (elige modelos de Ollama y suites; escribe un experimento por modelo y suite en `experiments/generados/` y los lanza uno tras otro con `run`; `p` pausa) y **Comparar series** (elige series y análisis y abre el informe en el navegador). Un modelo que no sea `-bench` se puede elegir, con aviso. Necesita una terminal interactiva. No se puede lanzar mientras otro banco corre, y no hay que usar la GPU mientras tanto.
+
+Guía paso a paso (suites, TUI, opciones, cómo leer el informe, problemas habituales): [docs/guia-de-uso.md](docs/guia-de-uso.md).
 
 Aún no existe: analizar las sesiones con un modelo, ni sets de experimentos propios.
 

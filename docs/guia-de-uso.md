@@ -1,0 +1,176 @@
+# Guía de uso
+
+**Español** · [English](guia-de-uso.en.md)
+
+Para qué sirve la herramienta (capacidad de modelos locales en código y, a futuro, RAG, traducción, documentos sensibles o información médica) y qué mide hoy: [README, «Para qué sirve»](../README.md#para-qué-sirve).
+
+Esta guía lleva de cero a un informe comparativo. La instalación del modelo y de `pi` está en el [README](../README.md#preparar); aquí se parte de que ya está hecha.
+
+Todas las órdenes se ejecutan desde la carpeta `pi-here-bench`. Abreviamos `node bin/pi-here-bench.mjs` como `pi-here-bench`.
+
+## 1. Comprobar que todo está listo
+
+```
+node --version        # 20.12 o posterior
+ollama list           # debe verse el modelo del experimento
+pi --version
+npm test              # opcional: las pruebas no usan el modelo real
+```
+
+Antes de correr, el banco comprueba que no haya otra cosa usando la GPU, ni sesiones de `pi` abiertas, ni otro banco corriendo. Si falla, lo dice y no arranca.
+
+## 2. Importar las suites
+
+Una suite es un conjunto de tareas con sus tests. Hay dos:
+
+| Suite | Qué es | Importar |
+|---|---|---|
+| `codegolf-js` | Problemas de código mínimo en JavaScript (go-codegolf-benchmark). Cada tarea se prueba contra casos de entrada y salida. | `pi-here-bench import codegolf` |
+| `polyglot-js` | Ejercicios de Exercism de Aider Polyglot, en JavaScript. Cada tarea trae un archivo de tests de Jest. | `pi-here-bench import polyglot` |
+
+Se importan una sola vez y quedan en `data/suites/`. El informe lee de ahí el enunciado y los tests de cada tarea, así que **no borres esa carpeta** si quieres la referencia en tus informes.
+
+## 3. Lanzar series
+
+Hay dos caminos: el TUI (menú) o el archivo de experimento a mano.
+
+### 3a. Con el TUI
+
+```
+pi-here-bench tui
+```
+
+Necesita una terminal interactiva. Teclas: flechas para moverse, **espacio** marca o desmarca, **Enter** sigue, **Esc** vuelve, **Ctrl-C** sale (pide confirmación si hay una serie en marcha).
+
+Flujo de «Lanzar series»:
+
+1. **Modelos**: los de tu Ollama. Marca uno o varios. Un modelo sin sufijo `-bench` se puede elegir, pero avisa: el contexto lo decide el servidor y puede no ser comparable.
+2. **Suites**: marca `codegolf-js`, `polyglot-js` o ambas.
+3. **Ajustes** (← → cambian el valor):
+   - Repeticiones por tarea: 1, 2, 3 o 5.
+   - Límite por corrida: 300, 600, 900 o 1800 s.
+   - Razonamiento: `off`, `low` o `medium`.
+   - Límite de cada comando: 300, 600 o 1200 s.
+4. **Confirmar**: muestra cuántos experimentos y cuántas corridas como mínimo. La duración no se puede anticipar.
+
+El TUI escribe **un experimento por modelo y suite** en `experiments/generados/` y los lanza uno tras otro con `run`. Pulsa **p** para pausar la cadena: termina la corrida en curso y se detiene. Al acabar, **Enter** vuelve al menú.
+
+No se puede lanzar mientras otro banco corre. Si Ollama no responde, la opción aparece desactivada.
+
+### 3b. A mano
+
+Un experimento es un JSON. Los de `experiments/` sirven de modelo. Este es uno mínimo de `codegolf-js`:
+
+```json
+{
+  "name": "resuelve-qwen4",
+  "suites": [{ "id": "codegolf-js", "tasks": "default" }],
+  "reps": 3,
+  "timeLimitSec": 1800,
+  "fixed": {
+    "model": "ollama/qwen4-bench:35b-a3b-nvfp4",
+    "thinking": "medium",
+    "autoReply": false,
+    "prompt": "solve",
+    "commandTimeoutSec": 600
+  },
+  "variable": "preset",
+  "values": ["bare"],
+  "reference": "bare"
+}
+```
+
+- `name`: nombre de la serie; los resultados quedan en `results/<name>/`.
+- `suites`: una o varias suites.
+- `variable` y `values`: lo que se compara dentro del experimento (por ejemplo `preset` con `bare` y `superpowers`). Con un solo valor, es una serie simple.
+- `fixed`: lo que no cambia: modelo, razonamiento, enunciado, límite de comandos.
+
+Para otro modelo, copia un experimento y cambia `name` y `fixed.model`. Si el modelo no razona, pon `fixed.thinking` en `"off"`. El modelo debe estar declarado en `models.json`.
+
+```
+pi-here-bench run experiments/resuelve-qwen4.json
+```
+
+Guarda cada corrida al terminar. Para pausar: `Ctrl-C` una vez (termina la corrida en curso) o, desde otra terminal, `pi-here-bench pause resuelve-qwen4`. Para reanudar, repite la misma orden `run`. Los detalles de pausa y reanudación están en el [README](../README.md#pausar).
+
+## 4. Ver el avance
+
+```
+pi-here-bench report resuelve-qwen4
+```
+
+Muestra `hechas/total` por brazo y escribe `results/<nombre>/corridas.csv`. Solo lee, así que se puede usar mientras corre. El CSV es privado: puede llevar rutas y títulos de diálogos.
+
+## 5. Comparar
+
+```
+pi-here-bench compare resuelve-qwen4 polyglot-qwen4 resuelve-inkling polyglot-inkling --open
+```
+
+Opciones:
+
+| Opción | Qué hace |
+|---|---|
+| `--out <archivo.html>` | Dónde escribir el informe. Por defecto: `results/_comparaciones/<nombres unidos con +>.html`. Si el nombre pasa de 120 caracteres, se acorta y lleva 8 caracteres de huella. **Un informe con el mismo nombre se sobrescribe sin avisar.** |
+| `--analyses a,b` | Solo esos análisis. Por defecto, todos. |
+| `--open` | Abre el informe en el navegador al terminar. |
+| `--results <carpeta>` | Otra carpeta de resultados. |
+
+`compare` solo lee: se puede usar con una serie corriendo. Se puede pedir una serie de una sola suite, de varias, o mezclar series de modelos y suites distintos.
+
+### Análisis disponibles
+
+| Análisis | Qué muestra |
+|---|---|
+| `capacidad` | Tareas resueltas por serie, con intervalo del 95 %. |
+| `tiempo` | Tiempo hasta la primera solución que pasa (solo sobre las resueltas), duración total y tok/s. |
+| `tokens` | Tokens por corrida y por solución. |
+| `eficiencia` | Capacidad frente a tokens por solución. |
+| `fallos` | Clasificación mecánica de por qué falló cada corrida. |
+| `por-tarea` | Matriz modelo × tarea y, por tarea, su enunciado y sus tests. |
+| `configuracion` | Modelo con huella, `pi`, Ollama, preset, extensiones y skills con versión y huella, y qué difiere entre series. |
+
+## 6. Leer el informe
+
+**Grupos comparables.** Las series se reparten en grupos: misma suite, misma huella de la suite, mismo enunciado. Cada grupo se analiza por separado. Dentro de un grupo solo cuentan las tareas hechas por todas sus series; el informe dice cuáles descarta.
+
+**Vista «Por modelo».** Si hay más de un grupo, esta sección cruza los grupos de cada modelo. El total es un **recuento de corridas** («27 de 78 corridas»), nunca un porcentaje: las suites no tienen la misma dificultad ni las mismas repeticiones (golf: 3 repeticiones de 10 tareas; Polyglot: 1 de 48). Solo hay total para un modelo y brazo presente en al menos dos grupos con una sola serie en cada uno. Si el mismo nombre de modelo tiene huellas distintas, avisa.
+
+**Referencia de cada tarea.** En `por-tarea`, cada tarea se despliega con su enunciado y sus tests. En Polyglot salen los títulos de los tests de Jest; en golf, el número de casos y tres ejemplos. Los textos largos se cortan en 4000 caracteres. La fuente (Exercism/Aider o go-codegolf-benchmark, con su commit) va en la cabecera.
+
+**Configuración.** Una tabla con una columna por serie y una marca ≠ donde los valores difieren. Sirve para ver qué skills o extensiones tenía cada serie (por ejemplo, `superpowers` frente a `bare`). Nunca lleva rutas.
+
+**Qué no dice el informe.** No ordena ni elige. Cada gráfica indica qué no se puede concluir con ese número de tareas. Una huella igual significa mismo archivo, no mismo comportamiento, y que dos series difieran en un campo no dice cuál causó la diferencia.
+
+**Privacidad.** El HTML lleva nombres de modelo, de serie y de tarea y números; no lleva rutas, títulos de diálogos ni texto de las sesiones. Aun así, antes de publicarlo, ábrelo y revísalo.
+
+## 7. Problemas habituales
+
+| Mensaje o síntoma | Causa y salida |
+|---|---|
+| `Las series no tienen ninguna tarea en común` | Ningún grupo tiene tareas hechas por todas sus series. Espera a que terminen o compara menos series. |
+| `<grupo>: sin corridas todavía, se deja fuera` | Una suite de la carpeta aún no tiene corridas. El resto se compara. |
+| Una tarea sale «sin referencia» | Falta `data/suites/<suite>/` o su huella no coincide con la de la corrida. Reimporta la suite; si cambió, las corridas viejas ya no coinciden y se ven sin referencia. |
+| `es un ensayo contra un Ollama falso` | La serie es un ensayo del banco; sus resultados no valen y `compare` se niega. |
+| Aviso «difieren en `<campo>`» | Las series difieren en límite de tiempo, razonamiento, límite de comandos o repeticiones. Compáralas sabiendo eso. |
+| Aviso de huellas distintas para un mismo modelo | El modelo cambió de archivo entre series. No son comparables sin reservas. |
+| `run` se niega: otro banco corre | Solo corre uno a la vez. Espera o pausa el otro con `pause`. |
+| `run` se niega: algo decide los resultados y cambió | Devuelve el campo a como estaba o cambia `name` para empezar otra serie. |
+| El TUI no abre | Necesita una terminal interactiva. |
+| La opción «Lanzar series» está desactivada | Ollama no responde. Arráncalo y reabre el TUI. |
+
+## 8. Receta completa: dos modelos, dos suites
+
+```
+pi-here-bench import codegolf
+pi-here-bench import polyglot
+pi-here-bench tui                       # Lanzar series: dos modelos, dos suites
+pi-here-bench report resuelve-qwen4     # seguir el avance (también en otra terminal)
+pi-here-bench compare resuelve-qwen4 polyglot-qwen4 resuelve-inkling polyglot-inkling --open
+```
+
+Los nombres de las series son los de la carpeta en `results/` (o los de los archivos que el TUI dejó en `experiments/generados/`).
+
+## Aún no existe
+
+Analizar las sesiones de las corridas con un modelo, y sets de experimentos propios en un formato definido por ti.
