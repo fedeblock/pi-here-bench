@@ -66,7 +66,7 @@ function forbiddenPackage(realPath) {
 }
 
 function refuseForbidden(found, fail, path) {
-  if (found) fail(`\`${path}\` carga \`${found}\`, que el bench no admite`);
+  if (found) fail(`\`${path}\` carga \`${found}\`, que el banco no admite`);
 }
 
 // ---- paths ----
@@ -220,14 +220,14 @@ function checkExtraArgs(args, { home, cwd, fail }) {
       const text = args[++i];
       if (text === undefined) refuse(arg, 'necesita un texto');
       if (statOrNull(resolvePath(text, { home, cwd }))?.isFile()) {
-        refuse(arg, 'nombra un archivo, que la run no podría leer; escribe el texto');
+        refuse(arg, 'nombra un archivo, que la ejecución no podría leer; escribe el texto');
       }
       if (couldBePath(text)) refuse(arg, `con \`${text}\`, que podría ser una ruta que pi leería; escribe una frase`);
       continue;
     }
     if (!arg.startsWith('--') || arg === '--') refuse(arg, 'no se admite: ni mensajes, ni archivos, ni opciones cortas');
     const [flag] = arg.split('=', 1);
-    if (PI_FLAGS.has(flag)) refuse(arg, 'cambiaría lo que fija o comprueba el bench');
+    if (PI_FLAGS.has(flag)) refuse(arg, 'cambiaría lo que fija o comprueba el banco');
     const next = args[i + 1];
     if (flag === arg && next !== undefined && !/^[-@]/.test(next)) i++; // the value of an extension flag
   }
@@ -250,7 +250,7 @@ function checkKeys(name, raw) {
 function checkInlineNames({ variable, values, fixed }, inline) {
   const used = variable === 'preset' ? values : [fixed.preset];
   for (const name of Object.keys(inline)) {
-    if (name === 'bare') throw new ArmError('`bare` viene incluido en el bench y no se puede redefinir');
+    if (name === 'bare') throw new ArmError('`bare` viene incluido en el banco y no se puede redefinir');
     if (!used.includes(name)) {
       throw new ArmError(`el preset \`${name}\` está definido en el experimento pero no se usa (¿una errata?)`);
     }
@@ -260,7 +260,7 @@ function checkInlineNames({ variable, values, fixed }, inline) {
 function findProfile(name, { inline, presets }) {
   const warnings = [];
   if (name === 'bare') {
-    if (Object.hasOwn(presets, name)) warnings.push('se ignora el preset `bare` de pi-here: se usa el del bench');
+    if (Object.hasOwn(presets, name)) warnings.push('se ignora el preset `bare` de pi-here: se usa el del banco');
     return { profile: inlineProfile(name, BARE), warnings };
   }
   if (Object.hasOwn(inline, name)) {

@@ -41,7 +41,7 @@ export function readResults(dir) {
       if (key.length < 4) visit(child, key);
       else {
         const record = readJson(join(child, 'record.json'));
-        if (record?.key !== key.join('/')) throw new Error(`${join(child, 'record.json')} no es de esa run`);
+        if (record?.key !== key.join('/')) throw new Error(`${join(child, 'record.json')} no es de esa ejecución`);
         records.push(record);
       }
     }
@@ -179,14 +179,14 @@ function summaryLines(manifest, records) {
   const perArm = byArm[arms[0]].n;
   const own = (arm) => counted.filter((record) => record.arm === arm);
   const figures = [
-    ['Runs hechas', (arm) => records.filter((record) => record.arm === arm).length],
-    ['Runs en el resumen', (arm) => byArm[arm].n],
+    ['Ejecuciones hechas', (arm) => records.filter((record) => record.arm === arm).length],
+    ['Ejecuciones en el resumen', (arm) => byArm[arm].n],
     ['Pasan', (arm) => (byArm[arm].n ? `${number(byArm[arm].passRate * 100, 0)} % (${own(arm).filter(passes).length} de ${byArm[arm].n})` : NONE)],
     ['Cortadas por el límite de tiempo', (arm) => byArm[arm].timedOut],
     ['Mediana hasta pasar (s)', (arm) => number(byArm[arm].medianFirstPassSec)],
     ['Mediana de tokens de salida', (arm) => `${number(byArm[arm].medianTokensOut)} (${withTokens(own(arm)).length} de ${byArm[arm].n})`],
-    ['Mediana de bytes (tareas que pasó cada arm)', (arm) => number(byArm[arm].medianBestBytes)],
-    ['Score medio', (arm) => number(byArm[arm].meanScore, 3)],
+    ['Mediana de bytes (tareas que pasó cada rama)', (arm) => number(byArm[arm].medianBestBytes)],
+    ['Puntaje medio', (arm) => number(byArm[arm].meanScore, 3)],
     ['Diálogos', (arm) => byArm[arm].dialogs],
     ['Respuestas automáticas', (arm) => byArm[arm].nudges],
   ];
@@ -195,21 +195,21 @@ function summaryLines(manifest, records) {
   if (done < total) lines.push(`**INFORME PARCIAL: hechas ${done}/${total}. El experimento no está completo.**`, '');
   lines.push(
     `# ${experiment.name}`, '',
-    `Runs hechas/total: ${done}/${total}.`, '',
-    `Resumen descriptivo, con ${plural(perArm, 'run', 'runs')} por arm de los bloques (tarea y repetición) que tienen todos los arms. `
-      + 'No compara los arms ni elige entre ellos.',
+    `Ejecuciones hechas/total: ${done}/${total}.`, '',
+    `Resumen descriptivo, con ${plural(perArm, 'ejecución', 'ejecuciones')} por rama de los bloques (tarea y repetición) que tienen todas las ramas. `
+      + 'No compara las ramas ni elige entre ellas.',
   );
-  if (outside) lines.push('', `${plural(outside, 'run', 'runs')} en bloques incompletos: fuera del resumen, dentro del CSV.`);
-  lines.push('', '## Por arm', '', ...table(['', ...arms], figures.map(([label, read]) => [label, ...arms.map(read)])), '',
+  if (outside) lines.push('', `${plural(outside, 'ejecución', 'ejecuciones')} en bloques incompletos: fuera del resumen, dentro del CSV.`);
+  lines.push('', '## Por rama', '', ...table(['', ...arms], figures.map(([label, read]) => [label, ...arms.map(read)])), '',
     '- «pasa»: alguna copia guardada pasó dentro del límite de tiempo, con todos los tests; si además pasa el '
       + 'archivo final está en la columna `final_pass` del CSV.',
-    `- Mediana hasta pasar: las runs que no pasan cuentan como el límite (${experiment.timeLimitSec} s). `
-      + 'Si solo pasa el archivo final, cuenta la duración entera de la run.',
-    '- Score: (mejor tamaño publicado / bytes)², y 0 para las que no pasan. Es aproximado respecto de la tabla pública: '
+    `- Mediana hasta pasar: las ejecuciones que no pasan cuentan como el límite (${experiment.timeLimitSec} s). `
+      + 'Si solo pasa el archivo final, cuenta la duración entera de la ejecución.',
+    '- Puntaje: (mejor tamaño publicado / bytes)², y 0 para las que no pasan. Es aproximado respecto de la tabla pública: '
       + 'el envoltorio del juez original no está publicado.',
-    '- Mediana de bytes: solo las runs que pasan, así que cada arm la calcula sobre las tareas que él pasó; '
-      + 'los arms no se pueden comparar en ella salvo que hayan pasado las mismas.',
-    `- Mediana de tokens de salida: sin las runs \`${TIMED_OUT}\` ni \`error_modelo\` (entre paréntesis, cuántas cuentan), `
+    '- Mediana de bytes: solo las ejecuciones que pasan, así que cada rama la calcula sobre las tareas que ella pasó; '
+      + 'las ramas no se pueden comparar en ella salvo que hayan pasado las mismas.',
+    `- Mediana de tokens de salida: sin las ejecuciones \`${TIMED_OUT}\` ni \`error_modelo\` (entre paréntesis, cuántas cuentan), `
       + 'que registran 0 tokens para la respuesta que falló, y no se mezclan.');
   return lines;
 }
@@ -219,8 +219,8 @@ export const summaryMarkdown = (manifest, records) => `${summaryLines(manifest, 
 
 function runLines(manifest, records) {
   const counted = new Set(completeBlocks(records, armIds(manifest.experiment)));
-  return ['## Por run', '', ...table(
-    ['Tarea', 'Rep', 'Arm', 'En el resumen', 'Fin', 'Entrega', 'Hasta pasar (s)', 'Bytes', 'Score', 'Duración (s)',
+  return ['## Por ejecución', '', ...table(
+    ['Tarea', 'Rep', 'Rama', 'En el resumen', 'Fin', 'Entrega', 'Hasta pasar (s)', 'Bytes', 'Puntaje', 'Duración (s)',
       'Grading lenta (> 20 s)', 'Tokens de salida', 'Diálogos', 'Respuestas automáticas', 'Errores de extensión', 'Intento'],
     records.map((r) => [r.task, r.rep, r.arm, counted.has(r) ? 'sí' : 'no', r.end, r.deliverable,
       number(seconds(r.firstPassMs)), r.bestBytes, number(r.score, 3), number(seconds(r.wallMs)), r.slowGrading ? 'sí' : 'no', r.metrics?.tokensOut,
@@ -231,7 +231,7 @@ function runLines(manifest, records) {
 // Every different set that the runs of an arm loaded.
 function loaded(records, arm, key) {
   const sets = records.filter((record) => record.arm === arm).map((record) => codes(safeNames(record.metrics?.[key])));
-  return sets.length ? [...new Set(sets)].join(' / ') : 'sin runs';
+  return sets.length ? [...new Set(sets)].join(' / ') : 'sin ejecuciones';
 }
 
 function reproducibilityLines(manifest, records) {
@@ -246,10 +246,10 @@ function reproducibilityLines(manifest, records) {
     `- Contexto efectivo: ${code(model.contextLength)} tokens`,
     `- Tokens de salida pedidos por respuesta: ${code(output.value)} (${output.source ?? NONE}). Ollama no lo respeta: hay respuestas más largas (ver «Límites conocidos» del README).`,
     `- Razonamiento: ${code(experiment.fixed?.thinking)}`,
-    `- Límite de tiempo por run: ${code(experiment.timeLimitSec)} s; repeticiones: ${code(experiment.reps)}`,
+    `- Límite de tiempo por ejecución: ${code(experiment.timeLimitSec)} s; repeticiones: ${code(experiment.reps)}`,
     `- pi: ${code(manifest.pi?.version)}`,
     `- Ollama: ${code(manifest.ollama?.version)}`,
-    `- Bench: código ${code(bench.source)}, commit del primer arranque ${code(bench.commit)}${bench.dirty ? ' con cambios sin confirmar' : ''}`,
+    `- Banco: código ${code(bench.source)}, commit del primer arranque ${code(bench.commit)}${bench.dirty ? ' con cambios sin confirmar' : ''}`,
     ...(manifest.suites ?? []).map((suite) => `- Suite: ${code(suite.id)}, hash ${code(suite.hash)}, tareas `
       + `${codes(experiment.suites.find((one) => one.id === suite.id)?.tasks ?? [])}`),
     `- Prompt: versión ${code(manifest.prompt?.version)}`,
@@ -262,7 +262,7 @@ function reproducibilityLines(manifest, records) {
   for (const arm of manifest.arms ?? []) {
     const extensions = (arm.extensions ?? []).map((e) => `${code(e.package ? `${e.package}@${e.version ?? '?'}` : e.path)} (hash ${code(e.hash)})`);
     const skills = (arm.skills ?? []).map((s) => `${code(s.name)} (hash ${code(s.hash)})`);
-    lines.push('', `### Arm ${code(arm.id)}`, '',
+    lines.push('', `### Rama ${code(arm.id)}`, '',
       `- Preset ${code(arm.preset)}, razonamiento ${code(arm.thinking)}, respuesta automática ${code(arm.autoReply)}`,
       `- Extensiones declaradas: ${extensions.join(', ') || 'ninguna'}`,
       `- Skills declaradas: ${skills.join(', ') || 'ninguna'}`,

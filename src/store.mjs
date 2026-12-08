@@ -60,7 +60,7 @@ function replaceDurable(path, text) {
 function keyParts(key) {
   const parts = typeof key === 'string' ? key.split('/') : [];
   if (parts.length !== KEY_DEPTH || !/^r[1-9]\d*$/.test(parts[2])) {
-    throw new BenchBreakdown(`Clave de run no válida: ${JSON.stringify(key)}`, { fatal: true });
+    throw new BenchBreakdown(`Clave de ejecución no válida: ${JSON.stringify(key)}`, { fatal: true });
   }
   try {
     return parts.map((part) => safeSegment(part, 'La parte de la clave'));
@@ -104,7 +104,7 @@ function readJson(path) {
   try {
     value = JSON.parse(readFileSync(path, 'utf8'));
   } catch (error) {
-    throw new BenchBreakdown(`No se puede leer ${path} (${error.code ?? error.message}): revísalo a mano, el bench no lo toca`, { fatal: true });
+    throw new BenchBreakdown(`No se puede leer ${path} (${error.code ?? error.message}): revísalo a mano, el banco no lo toca`, { fatal: true });
   }
   if (!isObject(value)) throw new BenchBreakdown(`${path} no contiene un objeto: revísalo a mano`, { fatal: true });
   return value;
@@ -115,7 +115,7 @@ function openManifest(dir, name, manifest, print) {
   if (!existsSync(path)) {
     // Nothing would say what the saved runs were made with.
     if (scan(join(dir, 'runs')).done.length) {
-      throw new BenchBreakdown(`Falta ${path} y ya hay runs guardadas en runs/: no se adoptan con un manifiesto nuevo. `
+      throw new BenchBreakdown(`Falta ${path} y ya hay ejecuciones guardadas en runs/: no se adoptan con un manifiesto nuevo. `
         + 'Restáuralo, o dale otro nombre al experimento', { fatal: true });
     }
     replaceDurable(path, `${JSON.stringify({ fingerprint: print, manifest }, null, 2)}\n`);
@@ -181,7 +181,7 @@ export function openStore(resultsDir, name, manifest, fingerprint, { beforeRenam
       const parent = join(runsDir, ...parts.slice(0, -1));
       const final = join(parent, parts.at(-1));
       const partial = `${final}${PARTIAL}`;
-      if (existsSync(final)) throw new BenchBreakdown(`La run ${record.key} ya está guardada: no se sobrescribe`, { fatal: true });
+      if (existsSync(final)) throw new BenchBreakdown(`La ejecución ${record.key} ya está guardada: no se sobrescribe`, { fatal: true });
       mkdirSync(parent, { recursive: true });
       rmSync(partial, { recursive: true, force: true });
       try {
@@ -195,7 +195,7 @@ export function openStore(resultsDir, name, manifest, fingerprint, { beforeRenam
       }
       beforeRename();
       // A rename onto an empty folder would succeed: checked again just before.
-      if (existsSync(final)) throw new BenchBreakdown(`La run ${record.key} ya está guardada: no se sobrescribe`, { fatal: true });
+      if (existsSync(final)) throw new BenchBreakdown(`La ejecución ${record.key} ya está guardada: no se sobrescribe`, { fatal: true });
       renameSync(partial, final);
       syncPath(parent);
       records.set(record.key, structuredClone(record));

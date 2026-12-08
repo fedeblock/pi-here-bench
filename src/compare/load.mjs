@@ -103,7 +103,7 @@ export function alignSeries(series) {
       warnings.push(`Las series difieren en \`${setting}\`: ${series.map((one) => `${one.id} = ${one.settings[setting]}`).join(', ')}`);
     }
   }
-  for (const one of series.filter((s) => s.partial)) warnings.push(`\`${one.id}\` está parcial: ${one.records.length} de ${one.expected} runs`);
+  for (const one of series.filter((s) => s.partial)) warnings.push(`\`${one.id}\` está parcial: ${one.records.length} de ${one.expected} ejecuciones`);
 
   const keep = new Set(tasks);
   return {
@@ -141,7 +141,7 @@ export function alignGroups(series) {
   const warnings = [];
   for (const group of groups) {
     if (groups.length > 1 && group.series.every((one) => one.records.length === 0)) {
-      warnings.push(`${group.label}: sin runs todavía, se deja fuera`);
+      warnings.push(`${group.label}: sin ejecuciones todavía, se deja fuera`);
       continue;
     }
     let result;

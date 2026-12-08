@@ -193,7 +193,7 @@ test('returns the arms, the tasks, the effective context and a manifest', async 
   assert.deepEqual(p.skills.map((entry) => [entry.name, entry.path]), [['tdd', '~/.pi/agent/skills/tdd']]);
   assert.match(p.skills[0].hash, /^[0-9a-f]{64}$/);
 
-  assert.equal(readdirSync(b.runsRoot).length, 0, 'las runs de ensayo se borran');
+  assert.equal(readdirSync(b.runsRoot).length, 0, 'las ejecuciones de ensayo se borran');
 });
 
 test('an output limit in models.json is the one recorded', async (t) => {

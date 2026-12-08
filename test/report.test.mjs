@@ -126,8 +126,8 @@ test('the report says it is partial, over what it counts and what it does not cl
   const text = summaryMarkdown(MANIFEST, [...fourRecords(), incomplete()]);
   assert.match(text.split('\n')[0], /PARCIAL.*5\/8/);
   assert.match(text, /descriptivo/);
-  assert.match(text, /2 runs por arm/);
-  assert.match(text, /1 run en bloques incompletos/);
+  assert.match(text, /2 ejecuciones por rama/);
+  assert.match(text, /1 ejecución en bloques incompletos/);
   assert.match(text, /sin_tiempo/);
   assert.match(text, /1 de 2/); // sp: token median over one run
   assert.doesNotMatch(text, /ganador|ENSAYO/i);
@@ -339,7 +339,7 @@ test('the published summary defines pasa, calls the score approximate and marks 
   assert.match(text, /«pasa»: alguna copia guardada pasó dentro del límite/);
   assert.match(text, /final_pass/);
   assert.match(text, /aproximado/);
-  assert.match(text, /\| Mediana de bytes \(tareas que pasó cada arm\) \|/);
+  assert.match(text, /\| Mediana de bytes \(tareas que pasó cada rama\) \|/);
   assert.match(text, /no se pueden comparar en ella salvo que hayan pasado las mismas/);
   assert.match(text, /Grading lenta \(> 20 s\)/);
   const header = text.split('\n').find((line) => line.includes('Grading lenta'));

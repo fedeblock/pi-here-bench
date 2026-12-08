@@ -108,7 +108,7 @@ test('a run that settles alone: every distinct write gives a copy, and the last 
   assert.ok(result.snapshots.every(({ atMs }) => Number.isInteger(atMs) && atMs >= 0));
   assert.equal(readFileSync(result.finalPath, 'utf8'), 'g=b=>b');
   for (const path of [result.finalPath, ...result.snapshots.map((s) => s.path)]) {
-    assert.ok(!path.startsWith(`${runEnv.dir}/`), `${path} queda fuera de la carpeta de la run`);
+    assert.ok(!path.startsWith(`${runEnv.dir}/`), `${path} queda fuera de la carpeta de la ejecución`);
     assert.ok(path.startsWith(`${holder}/`));
     assert.ok(lstatSync(path).isFile());
   }

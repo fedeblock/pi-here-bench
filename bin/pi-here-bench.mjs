@@ -57,7 +57,7 @@ function pauseCommand(name, results) {
     return 1;
   }
   writeFileSync(join(dir, 'PAUSE'), `${new Date().toISOString()}\n`);
-  console.log(`Pedida la pausa de \`${name}\`: termina la run en curso y sale. Para seguir, vuelve a ejecutar \`run\`.`);
+  console.log(`Pedida la pausa de \`${name}\`: termina la ejecución en curso y sale. Para seguir, vuelve a ejecutar \`run\`.`);
   return 0;
 }
 
@@ -135,7 +135,7 @@ async function runLocked(experiment, { results, rehearsal, baseUrl }) {
       console.error(`No se pudo escribir bench.log: ${error.message}`);
     }
   };
-  log(`${rehearsal ? 'ENSAYO' : 'Experimento'} \`${experiment.name}\` en ${store.dir}: ${store.done.size} runs ya hechas`);
+  log(`${rehearsal ? 'ENSAYO' : 'Experimento'} \`${experiment.name}\` en ${store.dir}: ${store.done.size} ejecuciones ya hechas`);
 
   const name = experiment.fixed.model.replace(/^ollama\//, '');
   const awake = keepAwake();
@@ -158,7 +158,7 @@ async function runLocked(experiment, { results, rehearsal, baseUrl }) {
         suiteDirs: Object.fromEntries(experiment.suites.map(({ id }) => [id, join(ROOT, 'data', 'suites', id)])),
       }),
     });
-    log(`Estado: ${outcome.status}${outcome.interrupted ? ' (run interrumpida)' : ''}, ${outcome.done}/${outcome.total} hechas`);
+    log(`Estado: ${outcome.status}${outcome.interrupted ? ' (ejecución interrumpida)' : ''}, ${outcome.done}/${outcome.total} hechas`);
     if (outcome.status === 'detenido') return 1;
     return outcome.interrupted ? 130 : 0;
   } finally {

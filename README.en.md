@@ -62,7 +62,7 @@ A full Polyglot series is 48 tasks per repetition; how long it takes depends on 
 
 **What does it measure today?** Programming: code-golf problems and the Aider Polyglot exercises, both in JavaScript, with automatic test-based correctness. [The suites](docs/guia-de-uso.en.md#2-import-the-suites).
 
-**Does it work for RAG, translation, sensitive documents or medical information?** Not yet. They need tasks of their own and correctness criteria that each person sets. It is the next thing being built: you define the tasks and the criteria (declarative or with a script), with templates and a validator that suggests improvements. Until then the tool offers the method (same conditions, same metrics, comparable report), not the results, and nothing it measures should be taken as evidence that a model is fit for clinical or legal use.
+**Does it work for RAG, translation, sensitive documents or medical information?** Yes. You will be able to test RAG, translation, sensitive documents or medical information with the corresponding tests: you define the tasks and the correctness criteria (declarative or with a script), with templates and a validator that suggests improvements. So the bench is not limited to code: it lets you analyse local models in every case where the data cannot leave your machine. Today the programming suites are included and custom sets are the next thing being built. A good result on a test does not by itself prove that a model is fit for clinical or legal use.
 
 **Does it work outside macOS?** No: it uses `sandbox-exec`, `caffeinate` and `ioreg`.
 

@@ -38,14 +38,14 @@ test('bare: extensiones y skills dicen ninguna', () => {
   assert.equal(row(table, 'Modelo').values[0], 'm:q8');
   assert.equal(row(table, 'Digest del modelo').values[0], 'aaaaaaaaaaaa');
   assert.equal(row(table, 'Muestreo').values[0], 'temperature 0.8, top_p 1');
-  assert.equal(row(table, 'Bench').values[0], 'c0ffee12');
+  assert.equal(row(table, 'Banco').values[0], 'c0ffee12');
 });
 
 test('un manifiesto antiguo da sin datos en lo que falta y no lanza', () => {
   const old = series('old', { known: false, pi: undefined, ollama: undefined, bench: {}, model: { digest: undefined, quantization: undefined, contextLength: undefined, parameters: undefined } });
   old.config.armInfo = { extensions: [], skills: [], known: false };
   const table = configTable([old]);
-  for (const label of ['Extensiones', 'Skills', 'Digest del modelo', 'pi', 'Ollama', 'Bench', 'Muestreo', 'Preset', 'Herramientas']) {
+  for (const label of ['Extensiones', 'Skills', 'Digest del modelo', 'pi', 'Ollama', 'Banco', 'Muestreo', 'Preset', 'Herramientas']) {
     assert.equal(row(table, label).values[0], 'sin datos', label);
   }
 });
@@ -66,7 +66,7 @@ test('valores hostiles salen <oculto>', () => {
 test('differs marca solo las filas que cambian', () => {
   const table = configTable([series('bare'), superpowers]);
   const differing = table.rows.filter((r) => r.differs).map((r) => r.label);
-  for (const label of ['Extensiones', 'Skills', 'Arm', 'Preset']) assert.ok(differing.includes(label), label);
+  for (const label of ['Extensiones', 'Skills', 'Rama', 'Preset']) assert.ok(differing.includes(label), label);
   for (const label of ['Modelo', 'Digest del modelo', 'pi', 'Límite de tiempo']) assert.ok(!differing.includes(label), label);
 });
 
@@ -79,7 +79,7 @@ test('nunca copia rutas ni piArgs aunque la configuración los traiga', () => {
   assert.ok(!/~\/|\/Users\/|piArgs/.test(text));
 });
 
-test('Razonamiento sale del arm cuando el experimento lo varía, y marca ≠', () => {
+test('Razonamiento sale de la rama cuando el experimento lo varía, y marca ≠', () => {
   const mk = (arm, thinking) => {
     const one = series(arm, { arm });
     one.settings.thinking = undefined;

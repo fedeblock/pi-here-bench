@@ -12,7 +12,7 @@ const WINDOW_MARGIN = 64;
 // (Ollama's `error parsing tool call: raw='…'`). ECONNREFUSED and ENOTFOUND
 // come after `Connection error.:`. The last form is the 502 of the bench proxy
 // when it cannot reach Ollama, as pi writes it: pi itself did connect.
-const CONNECTION_ERROR = /^(?:fetch failed|Connection error\.(?::|$))|^502: \{"message":"El bench no pudo conectar con Ollama"\}$/;
+const CONNECTION_ERROR = /^(?:fetch failed|Connection error\.(?::|$))|^502: \{"message":"El banco no pudo conectar con Ollama"\}$/;
 // Ollama's own words when the process that runs the model dies or runs out of
 // memory, anchored for the same reason: bare inside a stream already begun
 // (quoted if Ollama sends a string), after the status in an HTTP 5xx.
@@ -208,7 +208,7 @@ export function endState(entries, drive, contextWindow) {
   if (!Number.isFinite(contextWindow) || contextWindow <= 0) throw new TypeError(`contextWindow no válido: ${contextWindow}`);
   if (drive.timedOut) return 'sin_tiempo';
   const last = entries.map(messageOf).findLast((message) => message?.role === 'assistant');
-  if (!last) throw new BenchBreakdown('La run terminó sin ninguna respuesta del modelo en la sesión');
+  if (!last) throw new BenchBreakdown('La ejecución terminó sin ninguna respuesta del modelo en la sesión');
   if (last.stopReason === 'length') {
     return count(last.usage?.totalTokens) >= contextWindow - WINDOW_MARGIN ? 'contexto_agotado' : 'salida_cortada';
   }
@@ -236,5 +236,5 @@ export function checkLoaded(arm, { loadedSkills, loadedTools }) {
   ].filter(([, names]) => names.length > 0);
   if (problems.length === 0) return;
   const detail = problems.map(([what, names]) => `${what}: ${names.join(', ')}`).join('; ');
-  throw new BenchBreakdown(`pi no cargó lo que declara el arm \`${arm.id}\` (${detail})`, { fatal: true });
+  throw new BenchBreakdown(`pi no cargó lo que declara la rama \`${arm.id}\` (${detail})`, { fatal: true });
 }

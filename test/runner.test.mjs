@@ -146,7 +146,7 @@ test('a second SIGINT aborts the run, which is not saved', async (t) => {
   let seen;
   b.behaviours.push(async ({ signal }) => {
     seen = signal;
-    await new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Interrupted('Run interrumpida')), { once: true }));
+    await new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Interrupted('Ejecución interrumpida')), { once: true }));
   });
   const running = runExperiment(EXPERIMENT, b.deps());
   await until(() => seen);
@@ -430,7 +430,7 @@ test('after a hard abort nothing is saved, even a run that came back whole, and 
   const c = box(t);
   c.behaviours.push(async () => {
     c.signals.emit('SIGTERM');
-    throw new BenchBreakdown('Siguen procesos de la run, o sin su token en /x (no se matan): 4242 (sleep)');
+    throw new BenchBreakdown('Siguen procesos de la ejecución, o sin su token en /x (no se matan): 4242 (sleep)');
   });
   await runExperiment(EXPERIMENT, c.deps());
   assert.ok(c.lines.some((line) => /4242 \(sleep\)/.test(line)), c.lines.join('\n'));

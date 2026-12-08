@@ -20,7 +20,7 @@ const walk = (value, visit) => {
   if (value && typeof value === 'object') for (const inner of Object.values(value)) walk(inner, visit);
 };
 
-test('una run cortada por tiempo que sí resolvió cuenta como resuelta, con su firstPassMs', () => {
+test('una ejecución cortada por tiempo que sí resolvió cuenta como resuelta, con su firstPassMs', () => {
   const m = computeMetrics(aligned([serie('a', [rec('t1', { end: 'sin_tiempo', firstPassMs: 157146, wallMs: 900000 })])]));
   const [a] = m.perSeries;
   assert.equal(a.solved, 1);
@@ -60,7 +60,7 @@ test('tok/s es tokensOut / modelMs en segundos', () => {
   assert.equal(a.tokPerSec.median, 50);
 });
 
-test('coste por solución suma todas las runs y divide por las resueltas', () => {
+test('coste por solución suma todas las ejecuciones y divide por las resueltas', () => {
   // 2 resueltas (500 y 300 tokens) y un fallo (1200): (500+300+1200)/2 = 1000
   const [a] = computeMetrics(aligned([serie('a', [
     rec('t1', { metrics: { tokensOut: 500 } }), rec('t2', { metrics: { tokensOut: 300 } }), fail('t3', { metrics: { tokensOut: 1200 } }),
@@ -81,7 +81,7 @@ test('tokens de salida: las cortadas por tiempo y los errores del modelo no cuen
   assert.equal(a.tokensOut.median, 200);
 });
 
-test('cada run no resuelta va a una sola cubeta de fallo', () => {
+test('cada ejecución no resuelta va a una sola cubeta de fallo', () => {
   const [a] = computeMetrics(aligned([serie('a', [
     rec('t1'),
     fail('t2', { end: 'error_modelo' }),

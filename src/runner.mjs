@@ -70,14 +70,14 @@ export async function runExperiment(experiment, {
   const onInterrupt = () => {
     if (!pauseAsked) {
       pauseAsked = true;
-      log('Ctrl-C: se termina la run en curso (con su grading) y se sale. Otro Ctrl-C la aborta y no se guarda.');
+      log('Ctrl-C: se termina la ejecución en curso (con su grading) y se sale. Otro Ctrl-C la aborta y no se guarda.');
       return;
     }
-    if (!hard.signal.aborted) log('Segundo Ctrl-C: se aborta la run en curso; queda interrumpida y no se guarda.');
+    if (!hard.signal.aborted) log('Segundo Ctrl-C: se aborta la ejecución en curso; queda interrumpida y no se guarda.');
     hard.abort();
   };
   const onHard = (name) => () => {
-    if (!hard.signal.aborted) log(`${name}: se aborta la run en curso; no se guarda.`);
+    if (!hard.signal.aborted) log(`${name}: se aborta la ejecución en curso; no se guarda.`);
     hard.abort();
   };
   const hardHandlers = HARD_SIGNALS.map((name) => [name, onHard(name)]);
@@ -159,10 +159,10 @@ export async function runExperiment(experiment, {
             stop();
             beat();
           }
-          if (slept) throw new BenchBreakdown('El equipo durmió durante la run: sus tiempos no valen');
+          if (slept) throw new BenchBreakdown('El equipo durmió durante la ejecución: sus tiempos no valen');
 
           // An abort that came while the run ended: it is still not a result.
-          if (hard.signal.aborted) throw new Interrupted('Run interrumpida');
+          if (hard.signal.aborted) throw new Interrupted('Ejecución interrumpida');
           // One loaded during the run falsified its times: it is not saved.
           alone(await abortable(otherModels(), hard.signal));
           const { result } = output;
@@ -179,10 +179,10 @@ export async function runExperiment(experiment, {
             log(`${label}: interrumpida, no se guarda${error instanceof Interrupted ? '' : ` (${error.message})`}`);
             return interrupted();
           }
-          if (slept && error instanceof Interrupted) error = new BenchBreakdown('El equipo durmió durante la run: sus tiempos no valen');
-          if (!(error instanceof BenchBreakdown)) return stopped(`${run.key}: fallo del bench (${error.name}): ${error.message}`);
+          if (slept && error instanceof Interrupted) error = new BenchBreakdown('El equipo durmió durante la ejecución: sus tiempos no valen');
+          if (!(error instanceof BenchBreakdown)) return stopped(`${run.key}: fallo del banco (${error.name}): ${error.message}`);
           if (error.fatal) return stopped(`${run.key}: ${error.message}`);
-          log(`${label}: avería del bench (intento ${attempt} de ${MAX_ATTEMPTS}): ${error.message}`);
+          log(`${label}: avería del banco (intento ${attempt} de ${MAX_ATTEMPTS}): ${error.message}`);
           if (attempt >= MAX_ATTEMPTS) return stopped(`${run.key}: ${MAX_ATTEMPTS} averías seguidas; la última: ${error.message}`);
           const state = await waitForOllama();
           if (state === 'interrupted') return interrupted();
@@ -259,7 +259,7 @@ export function makeConductor({
       try {
         runEnv.destroy();
       } catch (error) {
-        log(`Aviso del bench (no afecta a la run): ${error.message}`);
+        log(`Aviso del banco (no afecta a la ejecución): ${error.message}`);
       }
       await proxy.close();
       if (failure) throw failure;

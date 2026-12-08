@@ -321,7 +321,7 @@ test('the environment is built from nothing: no keys, no other PI_ variables', (
   Object.assign(process.env, planted);
   const run = box.prepare();
   assert.match(run.token, /^[0-9a-f]{32}$/);
-  assert.notEqual(box.prepare().token, run.token, 'cada run tiene su token');
+  assert.notEqual(box.prepare().token, run.token, 'cada ejecución tiene su token');
   assert.deepEqual(run.env, {
     PATH: [join(run.dir, 'bin'), join(box.home, '.pi', 'agent', 'bin'), NODE_DIR, '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':'),
     HOME: join(run.dir, 'home'),

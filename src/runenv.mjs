@@ -57,7 +57,7 @@ function readConfig(path, { optional = false } = {}) {
 
 function runModels(path, { model, thinking }, contextWindow, proxyPort) {
   const id = /^ollama\/(.+)$/.exec(model)?.[1];
-  if (!id) throw fatal(`El modelo del arm debe ser "ollama/...", no \`${model}\``);
+  if (!id) throw fatal(`El modelo de la rama debe ser "ollama/...", no \`${model}\``);
   const provider = readConfig(path).providers?.ollama;
   const original = provider?.models?.find?.((entry) => entry?.id === id);
   if (!original) throw fatal(`El modelo \`${id}\` no está en el proveedor \`ollama\` de ${path}`);
@@ -72,13 +72,13 @@ const runSettings = (path) =>
 
 // `/private/tmp` is shared: another user could have made the folder first.
 function openRoot(root) {
-  if (!isAbsolute(root)) throw fatal(`La carpeta de runs debe ser una ruta absoluta, no \`${root}\``);
+  if (!isAbsolute(root)) throw fatal(`La carpeta de ejecuciones debe ser una ruta absoluta, no \`${root}\``);
   let stat;
   try {
     mkdirSync(root, { recursive: true, mode: 0o700 });
     stat = lstatSync(root);
   } catch (error) {
-    throw fatal(`No se puede crear la carpeta de runs ${root}: ${error.code}`);
+    throw fatal(`No se puede crear la carpeta de ejecuciones ${root}: ${error.code}`);
   }
   if (!stat.isDirectory() || stat.uid !== process.getuid() || stat.mode & 0o022) {
     throw fatal(`${root} debe ser una carpeta (no un enlace) propia y sin permiso de escritura para otros`);
@@ -148,7 +148,7 @@ function emptyOut(holder, device) {
     const folder = pending.pop();
     attempt(folder, () => {
       // Never out of the holder: no link on the way, no other volume.
-      if (realpathSync.native(folder) !== folder || lstatSync(folder).dev !== device) throw new Error('fuera de la run');
+      if (realpathSync.native(folder) !== folder || lstatSync(folder).dev !== device) throw new Error('fuera de la ejecución');
       for (const name of readdirSync(folder)) {
         const found = join(folder, name);
         attempt(found, () => {
@@ -173,14 +173,14 @@ function remove(holder, made) {
   const top = lstatSync(holder, { throwIfNoEntry: false });
   if (!top) return;
   if (!top.isDirectory() || top.dev !== made.dev || top.ino !== made.ino) {
-    throw new BenchBreakdown(`${holder} ya no es la carpeta que creó el bench: no se borra`);
+    throw new BenchBreakdown(`${holder} ya no es la carpeta que creó el banco: no se borra`);
   }
   const failures = emptyOut(holder, made.dev);
   try {
     rmdirSync(holder);
   } catch (error) {
     const cause = failures[0] ?? error.code;
-    throw new BenchBreakdown(`No se pudo borrar la carpeta de la run ${holder}; quedó ${cause}`);
+    throw new BenchBreakdown(`No se pudo borrar la carpeta de la ejecución ${holder}; quedó ${cause}`);
   }
 }
 

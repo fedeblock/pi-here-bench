@@ -38,13 +38,13 @@ const FIELDS = [
   ['pi', (s) => safe(s.config.pi, VERSION)],
   ['Ollama', (s) => safe(s.config.ollama, VERSION)],
   ['Node', (s) => safe(s.config.node, VERSION)],
-  ['Bench', (s) => {
+  ['Banco', (s) => {
     const { commit, dirty } = s.config.bench ?? {};
     if (missing(commit)) return NONE;
     const short = typeof commit === 'string' && HASH.test(commit) ? commit.slice(0, 8) : HIDDEN;
     return dirty === true ? `${short} (sucio)` : short;
   }],
-  ['Arm', (s) => safe(s.arm, NAME)],
+  ['Rama', (s) => safe(s.arm, NAME)],
   ['Preset', (s) => safe(s.config.armInfo.preset, NAME)],
   ['Razonamiento', (s) => safe(s.config.armInfo.thinking ?? s.settings.thinking, NAME)],
   ['Respuesta automática', (s) => (typeof s.config.armInfo.autoReply === 'boolean' ? (s.config.armInfo.autoReply ? 'sí' : 'no') : NONE)],

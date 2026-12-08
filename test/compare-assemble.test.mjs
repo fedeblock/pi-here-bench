@@ -46,7 +46,7 @@ test('un solo grupo: byModel es null', () => {
   assert.equal(computeReport({ groups: [only], warnings: [] }, { suitesDir: '/no/existe' }).byModel, null);
 });
 
-test('dos series del mismo modelo y arm en un grupo: sin total para ese modelo', () => {
+test('dos series del mismo modelo y rama en un grupo: sin total para ese modelo', () => {
   const g1 = group('codegolf-js', 'g1', [series('a1', 'm', [true], { suite: 'codegolf-js' }), series('a2', 'm', [true], { suite: 'codegolf-js' })]);
   const g2 = group('polyglot-js', 'g2', [series('b', 'm', [true])]);
   const { byModel } = computeReport({ groups: [g1, g2], warnings: [] }, { suitesDir: '/no/existe' });
@@ -61,7 +61,7 @@ test('mismo modelo con dos digests: aviso', () => {
   assert.ok(byModel.warnings.some((w) => /m/.test(w) && /digests/.test(w) && w.includes('aaaaaaaaaaaa') && w.includes('bbbbbbbbbbbb')));
 });
 
-test('más de 8 combinaciones de modelo y arm: lanza', () => {
+test('más de 8 combinaciones de modelo y rama: lanza', () => {
   const many = Array.from({ length: 9 }, (_, i) => series(`s${i}`, `m${i}`, [true]));
   assert.throws(() => computeReport({ groups: [group('polyglot-js', 'p', many)], warnings: [] }, { suitesDir: '/no/existe' }), /8/);
 });
@@ -89,7 +89,7 @@ test('la referencia se pide por tarea sin /rN y con la suite del grupo; la confi
   assert.deepEqual(report.warnings, ['aviso']);
 });
 
-test('dos series del mismo modelo y arm en un grupo tienen entidades distintas, y cuentan para el tope', () => {
+test('dos series del mismo modelo y rama en un grupo tienen entidades distintas, y cuentan para el tope', () => {
   const g = group('polyglot-js', 'p', [series('m1-a', 'm', [true]), series('m1-b', 'm', [true])]);
   const report = computeReport({ groups: [g], warnings: [] }, { suitesDir: '/no/existe' });
   assert.equal(report.entities.length, 2);

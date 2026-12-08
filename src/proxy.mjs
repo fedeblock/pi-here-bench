@@ -19,7 +19,7 @@ const MAX_CHATS = 4;
 const CHAT = 'POST /v1/chat/completions';
 const MODELS = 'GET /v1/models';
 
-const FORBIDDEN = 'Petición no permitida por el bench';
+const FORBIDDEN = 'Petición no permitida por el banco';
 
 function answer(res, status, message) {
   res.writeHead(status, { 'content-type': 'application/json' });
@@ -136,7 +136,7 @@ export async function startProxy({ model, upstream = 'http://127.0.0.1:11434', l
     });
     upstreamReq.on('error', () => {
       if (call.done) return;
-      if (!res.headersSent) return fail(call, 502, 'El bench no pudo conectar con Ollama');
+      if (!res.headersSent) return fail(call, 502, 'El banco no pudo conectar con Ollama');
       res.destroy();
       call.finish();
     });

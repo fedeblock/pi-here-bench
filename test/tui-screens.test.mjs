@@ -132,9 +132,9 @@ test('un segundo ctrl-c en la confirmación no sale: cancela y vuelve al progres
   assert.equal(second.state.screen, 'progress');
 });
 
-test('salir pide esperar a la run en curso y lo dice', () => {
+test('salir pide esperar a la ejecución en curso y lo dice', () => {
   const asked = press(launchedState(), ['ctrl-c']).state;
-  assert.match(text(asked), /termine la run/i);
+  assert.match(text(asked), /termine la ejecución/i);
   const { state, effect } = press(asked, [{ char: 's' }]);
   assert.equal(effect.type, 'exit');
   assert.equal(effect.stop, true);
@@ -142,12 +142,12 @@ test('salir pide esperar a la run en curso y lo dice', () => {
 });
 
 test('una cadena que falla no se ve como un éxito y enseña el motivo', () => {
-  let s = apply(launchedState(), { type: 'line', text: 'Error: ya hay un bench corriendo (experimento x)' });
+  let s = apply(launchedState(), { type: 'line', text: 'Error: ya hay un banco corriendo (experimento x)' });
   s = apply(s, { type: 'chain-done', results: [{ file: '/ruta/larga/que/no/importa/polyglot-js-m.json', code: 1 }], paused: false });
   const t = text(s);
   assert.doesNotMatch(t, /Terminado\./);
   assert.match(t, /polyglot-js-m: código 1/);
-  assert.match(t, /ya hay un bench corriendo/);
+  assert.match(t, /ya hay un banco corriendo/);
 });
 
 test('modelos que chocan al confirmar dan un mensaje y no tiran el TUI', () => {

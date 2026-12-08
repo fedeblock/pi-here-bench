@@ -125,7 +125,7 @@ function checkPiSessions(run) {
   if (result.status === 1) return;
   if (result.status !== 0) throw fatal(`No se pudo comprobar si hay sesiones de \`pi\`: pgrep terminó con ${result.status}`);
   const pids = result.stdout.trim().split('\n').join(', ');
-  throw fatal(`Hay otra sesión de \`pi\` activa (pid ${pids}): ciérrala antes de correr el bench`);
+  throw fatal(`Hay otra sesión de \`pi\` activa (pid ${pids}): ciérrala antes de correr el banco`);
 }
 
 // Songe trains and tunes models when the machine is idle. Only `status` is ever
@@ -141,7 +141,7 @@ function checkSonge(run, { home, env }) {
   const now = /^now\s+(.*)$/m.exec(text)?.[1].trim();
   if (!now?.startsWith('Paused')) {
     throw fatal(`Songe está instalado y su aprendizaje no está en pausa (\`now\`: ${now ?? 'sin dato'}): `
-      + 'ejecuta `songe pause` antes de correr el bench (y `songe resume` al terminar)');
+      + 'ejecuta `songe pause` antes de correr el banco (y `songe resume` al terminar)');
   }
 }
 
@@ -336,7 +336,7 @@ function armEntries(arms, home) {
 const CODE = ['src', 'bin', 'package-lock.json'];
 
 function benchVersion(run, codeRoot) {
-  const git = (...args) => output(run, '/usr/bin/git', ['--no-optional-locks', '-C', codeRoot, ...args], 'No se pudo leer el commit del bench').trim();
+  const git = (...args) => output(run, '/usr/bin/git', ['--no-optional-locks', '-C', codeRoot, ...args], 'No se pudo leer el commit del banco').trim();
   return {
     // Information only (see `identifying`).
     commit: git('rev-parse', 'HEAD'),

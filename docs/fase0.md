@@ -1,8 +1,8 @@
 # Fase 0: comprobaciones de extremo a extremo
 
-`scripts/probe.mjs` recorre por primera vez el camino completo: `pi --mode rpc` dentro del sandbox de la run, el proxy y Ollama. Hace dos comprobaciones:
+`scripts/probe.mjs` recorre por primera vez el camino completo: `pi --mode rpc` dentro del sandbox de la ejecución, el proxy y Ollama. Hace dos comprobaciones:
 
-- **A, `pi` en el sandbox.** Hace una run por arm del experimento `superpowers-contra-bare`, primero `bare` y después `superpowers`, con el prompt `Write the text ok to ./a.txt and stop.`.
+- **A, `pi` en el sandbox.** Hace una ejecución por rama del experimento `superpowers-contra-bare`, primero `bare` y después `superpowers`, con el prompt `Write the text ok to ./a.txt and stop.`.
 - **C, `abort` corta la generación.**
 
 La comprobación B, la equivalencia con `ollama launch pi`, queda para después de que A pase con el modelo real.
@@ -22,11 +22,11 @@ Todo queda en `results/probe/<fecha>/`, que está en `.gitignore`:
 |---|---|
 | `probe.log` | Lo que se imprimió |
 | `summary.json` | Los veredictos |
-| `<run>/argv.json` | La orden lanzada |
-| `<run>/events.jsonl` | Los eventos y las respuestas RPC |
-| `<run>/stderr.txt` | La salida de error de `pi` |
-| `<run>/proxy.jsonl` | El registro del proxy. Está fuera de la carpeta de la run, así que la run no puede escribirlo |
-| `<run>/sessions/` | Copia de la sesión de `pi`, solo archivos regulares |
+| `<ejecución>/argv.json` | La orden lanzada |
+| `<ejecución>/events.jsonl` | Los eventos y las respuestas RPC |
+| `<ejecución>/stderr.txt` | La salida de error de `pi` |
+| `<ejecución>/proxy.jsonl` | El registro del proxy. Está fuera de la carpeta de la ejecución, así que la ejecución no puede escribirlo |
+| `<ejecución>/sessions/` | Copia de la sesión de `pi`, solo archivos regulares |
 
 ## Qué hace
 
@@ -34,28 +34,28 @@ Antes de arrancar `pi`, la sonda:
 
 1. lee `/api/show`;
 2. precarga el modelo (`warm`: `/api/generate` sin prompt);
-3. toma de `/api/ps` el contexto efectivo, que pasa a la copia de `models.json` de la run.
+3. toma de `/api/ps` el contexto efectivo, que pasa a la copia de `models.json` de la ejecución.
 
 Cada arranque de `pi` tiene su propia `RunEnv`. Los diálogos `select`, `confirm`, `input` y `editor` se responden como cancelados.
 
 Al terminar cada arranque, la sonda limpia en este orden:
 
 1. Mata el grupo de procesos de `pi`.
-2. Busca con `lsof -d cwd` los procesos cuya carpeta de trabajo está dentro de la carpeta de la run, solo esos, y los mata. Así caen los hijos de `bash`, que salen del grupo de `pi`.
+2. Busca con `lsof -d cwd` los procesos cuya carpeta de trabajo está dentro de la carpeta de la ejecución, solo esos, y los mata. Así caen los hijos de `bash`, que salen del grupo de `pi`.
 3. Copia la sesión.
 4. Borra la carpeta, y solo si ya no queda ningún proceso dentro.
 
 Un `Ctrl-C` o un `SIGTERM` hace la misma limpieza, cierra el proxy y sale con 130.
 
-**A** pasa por arm si se cumplen todas estas condiciones:
+**A** pasa por rama si se cumplen todas estas condiciones:
 
 - `get_state` da el proveedor `ollama` y el modelo pedido;
-- el razonamiento es el del arm;
+- el razonamiento es el de la rama;
 - llega `agent_settled` en 10 min o menos;
 - `./a.txt` es un archivo regular con el texto `ok`;
-- las skills de `<available_skills>` son exactamente las declaradas por el arm, tanto en la sesión (repasando sus mensajes de sistema en orden) como en la primera petición que pasó por el proxy.
+- las skills de `<available_skills>` son exactamente las declaradas por la rama, tanto en la sesión (repasando sus mensajes de sistema en orden) como en la primera petición que pasó por el proxy.
 
-**C** hace la run `bare` con un prompt de respuesta larga, sin herramientas.
+**C** hace la ejecución `bare` con un prompt de respuesta larga, sin herramientas.
 
 1. A los 17 s toma una muestra de 2 s de la actividad del modelo:
    - CPU por el tiempo de CPU consumido, no por el `%CPU` de `ps`, que es un promedio con retardo;
@@ -105,13 +105,13 @@ Resultado: 14 PASS, 0 FAIL, 0 INCONCLUSIVE.
   - La GPU figura como no atribuible, porque quien escucha es `node`.
   - La limpieza mató el `sleep 300`, que estaba en su propio grupo de procesos.
 - **`Ctrl-C`:** se probó como lo envía una terminal, con la señal a todo el grupo de procesos de la sonda (`kill -INT -- -<pgid>`). Se pulsó varias veces seguidas, a los 8 s y a los 18 s de C (en este segundo caso durante la muestra de CPU), con el `sleep 300` vivo. En los dos casos la sonda salió con 130, el barrido mató el `sleep 300` y no quedaron procesos ni carpetas en `/private/tmp/pi-here-bench`. Las órdenes auxiliares (`lsof`, `ps`, `ioreg`) ignoran la señal. Si una muere de todos modos, el barrido cuenta como desconocido y la carpeta no se borra.
-- **Sandbox:** no hubo que ampliar nada. Las denegaciones del registro del sistema durante el ensayo fueron todas inocuas para la run:
+- **Sandbox:** no hubo que ampliar nada. Las denegaciones del registro del sistema durante el ensayo fueron todas inocuas para la ejecución:
   - preferencias de usuario;
   - `.CFUserTextEncoding`;
   - `/dev/dtracehelper`;
   - `.agents/skills` en las carpetas superiores;
   - `launchservicesd`;
-  - y la creación de `~/.pi/agent/install/update.lock`. Es la limpieza de la instalación gestionada que `pi` intenta al arrancar (`cleanupManagedInstall`), cuyo error ignora. Debe seguir negada: la run no escribe bajo `~/.pi`.
+  - y la creación de `~/.pi/agent/install/update.lock`. Es la limpieza de la instalación gestionada que `pi` intenta al arrancar (`cleanupManagedInstall`), cuyo error ignora. Debe seguir negada: la ejecución no escribe bajo `~/.pi`.
 - **Petición de `pi`:** este dato es de `pi`, no del modelo. Con `medium` envía `reasoning_effort: "medium"`, `max_completion_tokens: 16384`, `stream_options.include_usage` y `store: false`. No envía parámetros de muestreo.
 
 ## Qué queda por comprobar con el modelo real
@@ -139,7 +139,7 @@ cd pi-here-bench   # la carpeta del proyecto
 node scripts/probe.mjs
 ```
 
-La comprobación A con el modelo real puede tardar varios minutos por arm, y C unos 40 s. Si A falla por el sandbox, mira las denegaciones de ese momento con `log show --last 5m --style compact --predicate 'sender == "Sandbox"'`. Amplía `defaultReadAllow` con la ruta mínima de lectura y anótala aquí. Una escritura fuera de la run nunca se concede.
+La comprobación A con el modelo real puede tardar varios minutos por rama, y C unos 40 s. Si A falla por el sandbox, mira las denegaciones de ese momento con `log show --last 5m --style compact --predicate 'sender == "Sandbox"'`. Amplía `defaultReadAllow` con la ruta mínima de lectura y anótala aquí. Una escritura fuera de la ejecución nunca se concede.
 
 ## Resultados con el modelo real (2026-11-28)
 
@@ -154,7 +154,7 @@ Sonda sobre una copia del commit `a78a4a1`, con `pi` 1.6.1 y Ollama 0.40.19 (la 
 - contexto efectivo en `/api/ps`: 65536, informado con el nombre exacto del modelo;
 - digest `947288dddd3bdd547a16c77c47164fb3b3801adbb607ccbf35204685f4e2e197`.
 
-**A, `pi` en el sandbox.** Pasaron las seis comprobaciones de cada arm.
+**A, `pi` en el sandbox.** Pasaron las seis comprobaciones de cada rama.
 
 | | `bare` | `superpowers` |
 |---|---|---|
@@ -180,6 +180,6 @@ Las siete skills: using-superpowers, brainstorming, writing-plans, executing-pla
 - `max_completion_tokens: 16384`;
 - `stream: true`, `stream_options.include_usage` y `store: false`;
 - sin `temperature` ni `top_p`: se aplican los del Modelfile;
-- herramientas `read`, `bash`, `edit` y `write`, también en el arm `superpowers`.
+- herramientas `read`, `bash`, `edit` y `write`, también en la rama `superpowers`.
 
-Ollama aceptó las peticiones tal como llegaron por el proxy. La salida de error de `pi` quedó vacía en las tres runs.
+Ollama aceptó las peticiones tal como llegaron por el proxy. La salida de error de `pi` quedó vacía en las tres ejecuciones.

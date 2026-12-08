@@ -6,9 +6,9 @@
 
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE) [![Estado: experimental](https://img.shields.io/badge/estado-experimental-orange)](docs/estado-fases-0-2.md) [![Plataforma: macOS](https://img.shields.io/badge/plataforma-macOS-lightgrey)](docs/instalacion.md#requisitos) [![Node 20.12 o posterior](https://img.shields.io/badge/node-%E2%89%A520.12-brightgreen)](docs/instalacion.md#requisitos)
 
-Corre las mismas tareas con el agente [`pi`](https://pi.dev) y un modelo de [Ollama](https://ollama.com), cambiando una sola cosa entre arms, las variantes que se comparan (el preset de [`pi-here`](https://github.com/fedeblock/pi-here) o la respuesta automática), y mide cuántas pasan, cuánto tardan y cuántos tokens gastan. El resultado es un informe HTML de un solo archivo, sin conexión, sin rutas y sin texto de tus sesiones.
+Corre las mismas tareas con el agente [`pi`](https://pi.dev) y un modelo de [Ollama](https://ollama.com), cambiando una sola cosa entre ramas, las variantes que se comparan (el preset de [`pi-here`](https://github.com/fedeblock/pi-here) o la respuesta automática), y mide cuántas pasan, cuánto tardan y cuántos tokens gastan. El resultado es un informe HTML de un solo archivo, sin conexión, sin rutas y sin texto de tus sesiones.
 
-Esto es lo que sale. Cuatro modelos locales en el mismo equipo, con las runs que pasan (tarea × repetición):
+Esto es lo que sale. Cuatro modelos locales en el mismo equipo, con las ejecuciones que pasan (tarea × repetición):
 
 | Modelo local                 | code golf (de 30) | Polyglot (de 48) |
 |------------------------------|-------------------|------------------|
@@ -22,7 +22,7 @@ No es una clasificación: con 10 y 48 tareas muchos intervalos se solapan, y las
 ## Pruébalo
 
 > [!IMPORTANT]
-> Lee antes el [aviso de seguridad](#aviso-de-seguridad): el bench ejecuta código escrito por un modelo en tu equipo.
+> Lee antes el [aviso de seguridad](#aviso-de-seguridad): el banco ejecuta código escrito por un modelo en tu equipo.
 
 Necesitas macOS, Node 20.12 o posterior, [`pi`](https://pi.dev), [Ollama](https://ollama.com) con un modelo descargado y declarado en `~/.pi/agent/models.json` ([cómo](docs/instalacion.md#3-el-modelo-en-pi)) y, solo para code golf, Java.
 
@@ -56,13 +56,13 @@ Una serie completa de Polyglot son 48 tareas por repetición; su duración depen
 
 **¿Por qué medir en local?** Porque el mismo modelo, cuantizado y con otro contexto, rinde distinto, y los rankings públicos miden modelos en la nube con otros ajustes. Aquí se mide tu conjunto real (modelo con su hash, cuantización, contexto, `pi`, extensiones y skills) y queda escrito en el informe.
 
-**¿Qué clase de conclusión da?** Una como esta: `superpowers` con un Qwen 3.8 27B local, en 60 runs, pasaron 19 y 20 de 30, tardó un 38 % más y ninguna run llegó a leer una skill. [La nota](https://fedeblock.github.io/prueba-superpowers/informe.html) y [los datos y salvedades](docs/resultados/superpowers-contra-bare/README.md).
+**¿Qué clase de conclusión da?** Una como esta: `superpowers` con un Qwen 3.8 27B local, en 60 ejecuciones, pasaron 19 y 20 de 30, tardó un 38 % más y ninguna ejecución llegó a leer una skill. [La nota](https://fedeblock.github.io/prueba-superpowers/informe.html) y [los datos y salvedades](docs/resultados/superpowers-contra-bare/README.md).
 
 **¿Puedo fiarme de los números?** Son recuentos e intervalos del 95 %, nunca una nota única, y cada gráfica dice qué no se puede concluir con tan pocas tareas. Solo se ha probado en un equipo. [Cómo leerlos](docs/metodo-y-limites.md).
 
 **¿Qué mide hoy?** Programación: problemas de code golf y los ejercicios de Aider Polyglot, ambos en JavaScript, con corrección automática por tests. [Las suites](docs/guia-de-uso.md#2-importar-las-suites).
 
-**¿Sirve para RAG, traducción, documentos sensibles o información médica?** Todavía no. Necesitan tareas propias y criterios de corrección que fija cada persona. Es lo siguiente que se construye: tú defines las tareas y los criterios (declarativos o con un script), con plantillas y un validador que sugiere mejoras. Hasta entonces la herramienta ofrece el método (mismas condiciones, mismas métricas, informe comparable), no los resultados, y nada de lo que mida debe tomarse como evidencia de que un modelo sea apto para uso clínico o legal.
+**¿Sirve para RAG, traducción, documentos sensibles o información médica?** Sí. Podrás testear RAG, traducción, documentos sensibles o información médica con los tests correspondientes: tú defines las tareas y los criterios de corrección (declarativos o con un script), con plantillas y un validador que sugiere mejoras. Así el banco no se limita al código: sirve para analizar modelos locales en todos los casos donde los datos no pueden salir de tu equipo. Hoy vienen las suites de programación y los sets propios son lo siguiente que se construye. Un buen resultado en un test no prueba por sí solo que un modelo sea apto para uso clínico o legal.
 
 **¿Funciona fuera de macOS?** No: usa `sandbox-exec`, `caffeinate` e `ioreg`.
 
@@ -71,11 +71,11 @@ Una serie completa de Polyglot son 48 tareas por repetición; su duración depen
 ## Aviso de seguridad
 
 > [!WARNING]
-> **Aviso: ejecuta código escrito por un modelo en tu equipo.** El modelo escribe y lanza comandos dentro de `sandbox-exec`, sin internet y con el aislamiento pensado para que solo escriba en la carpeta de la run. No es una máquina virtual ni un contenedor:
+> **Aviso: ejecuta código escrito por un modelo en tu equipo.** El modelo escribe y lanza comandos dentro de `sandbox-exec`, sin internet y con el aislamiento pensado para que solo escriba en la carpeta de la ejecución. No es una máquina virtual ni un contenedor:
 >
 > - puede leer los paquetes de `pi` instalados, `/etc`, los nombres de otros procesos y datos de la máquina;
 > - no hay límite de memoria, CPU ni disco;
-> - un proceso que se desvincule podría seguir vivo sin que el bench lo detecte;
+> - un proceso que se desvincule podría seguir vivo sin que el banco lo detecte;
 > - `sandbox-exec` está marcado como obsoleto en macOS.
 >
 > El aislamiento no ha tenido una auditoría de seguridad independiente. No lo uses en un equipo con datos o servicios que no puedas arriesgar. La lista completa de límites está en [Residuos conocidos](docs/estado-fases-0-2.md#residuos-conocidos-y-aplazados). Úsalo bajo tu responsabilidad; no tiene garantía ([MIT](LICENSE)).

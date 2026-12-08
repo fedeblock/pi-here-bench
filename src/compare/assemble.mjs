@@ -61,7 +61,7 @@ export function computeReport({ groups, warnings }, { suitesDir }) {
     }
   }
   if (entities.length > MAX_ENTITIES) {
-    throw new Error(`Hay ${entities.length} combinaciones de modelo y arm y el informe admite como máximo ${MAX_ENTITIES}: elige menos series`);
+    throw new Error(`Hay ${entities.length} combinaciones de modelo y rama y el informe admite como máximo ${MAX_ENTITIES}: elige menos series`);
   }
   const reports = groups.map((group) => ({
     ...(() => {

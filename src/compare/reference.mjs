@@ -64,7 +64,7 @@ export function loadReference({ suite, suiteHash, tasks, suitesDir }) {
   } catch {
     return empty('sin referencia: no se pudo leer la suite importada');
   }
-  if (meta.hash !== suiteHash) return empty('sin referencia: la suite importada no coincide con la run');
+  if (meta.hash !== suiteHash) return empty('sin referencia: la suite importada no coincide con la ejecución');
   const byTask = {};
   for (const id of tasks) {
     if (!TASK_ID.test(id)) continue;

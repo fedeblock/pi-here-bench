@@ -91,7 +91,7 @@ test('ajustes distintos avisan pero no impiden', (t) => {
   assert.ok(aligned.warnings.some((w) => /thinking/.test(w)));
 });
 
-test('una carpeta con dos arms da dos series', (t) => {
+test('una carpeta con dos ramas da dos series', (t) => {
   const a = folder(t, 'a', { tasks: ['x'], arms: ['bare', 'sp'] });
   const series = loadSeries([a]);
   assert.deepEqual(series.map((s) => s.id), ['a/bare', 'a/sp']);
@@ -158,7 +158,7 @@ test('una carpeta con dos suites da una serie por suite, con sus registros', (t)
   assert.ok(golf.records.every((r) => r.suite === 'codegolf-js'));
 });
 
-test('una carpeta de una suite y un arm conserva su id de siempre', (t) => {
+test('una carpeta de una suite y una rama conserva su id de siempre', (t) => {
   const [one] = loadSeries([multi(t, 'solo', { suites: [TWO[0]] })]);
   assert.equal(one.id, 'solo');
 });
@@ -230,15 +230,15 @@ test('alignGroups: un grupo sin tareas comunes lanza, y un ensayo también', (t)
   assert.throws(() => alignGroups([]), /No hay series/);
 });
 
-test('una carpeta de dos suites a mitad de run se compara: el grupo sin runs se descarta con aviso', (t) => {
+test('una carpeta de dos suites a mitad de ejecución se compara: el grupo sin ejecuciones se descarta con aviso', (t) => {
   const dir = multi(t, 'mitad', { suites: TWO, skip: ['polyglot-js/x', 'polyglot-js/y'] });
   const { groups, warnings } = alignGroups(loadSeries([dir]));
   assert.equal(groups.length, 1);
   assert.equal(groups[0].suite, 'codegolf-js');
-  assert.ok(warnings.some((w) => /polyglot-js/.test(w) && /sin runs/.test(w)));
+  assert.ok(warnings.some((w) => /polyglot-js/.test(w) && /sin ejecuciones/.test(w)));
 });
 
-test('si ningún grupo tiene runs sigue lanzando', (t) => {
+test('si ningún grupo tiene ejecuciones sigue lanzando', (t) => {
   const dir = multi(t, 'vacia', { suites: [TWO[0]], skip: ['polyglot-js/x', 'polyglot-js/y'] });
   assert.throws(() => alignGroups(loadSeries([dir])), /en común/);
 });

@@ -272,7 +272,7 @@ test('los tests pasados de una tarea se escapan aunque el registro traiga texto'
   assert.doesNotMatch(html, /<img src=x|<b>/);
 });
 
-test('dos series del mismo modelo y arm en un grupo se distinguen por color', () => {
+test('dos series del mismo modelo y rama en un grupo se distinguen por color', () => {
   const g = mgroup('polyglot-js', 'p', [mseries('m1-a', 'm', [true], 'polyglot-js'), mseries('m1-b', 'm', [true], 'polyglot-js')]);
   const html = renderReport(computeReport({ groups: [g], warnings: [] }, { suitesDir: '/no/existe' }), { analyses: ['capacidad'] });
   const colors = [...html.matchAll(/class="sw" style="background:(var\(--s\d\))"/g)].map((m) => m[1]);
@@ -280,8 +280,8 @@ test('dos series del mismo modelo y arm en un grupo se distinguen por color', ()
   assert.notEqual(colors[0], colors[1]);
 });
 
-test('la vista por modelo habla de runs, no de tareas', () => {
+test('la vista por modelo habla de ejecuciones, no de tareas', () => {
   const html = renderReport(twoGroups());
-  assert.match(html, /27 de 78 runs/);
+  assert.match(html, /27 de 78 ejecuciones/);
   assert.doesNotMatch(html, /78 tareas/);
 });

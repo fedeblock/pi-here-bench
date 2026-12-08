@@ -44,7 +44,7 @@ export function processesIn(dir) {
 }
 
 function checkToken(token) {
-  if (typeof token !== 'string' || !/^[0-9a-f]{32}$/.test(token)) throw new TypeError(`Token de run no válido: ${JSON.stringify(token)}`);
+  if (typeof token !== 'string' || !/^[0-9a-f]{32}$/.test(token)) throw new TypeError(`Token de ejecución no válido: ${JSON.stringify(token)}`);
 }
 
 // Processes whose environment holds the token. `ps -E` prints it after the
