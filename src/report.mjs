@@ -221,7 +221,7 @@ function runLines(manifest, records) {
   const counted = new Set(completeBlocks(records, armIds(manifest.experiment)));
   return ['## Por ejecución', '', ...table(
     ['Tarea', 'Rep', 'Rama', 'En el resumen', 'Fin', 'Entrega', 'Hasta pasar (s)', 'Bytes', 'Puntaje', 'Duración (s)',
-      'Grading lenta (> 20 s)', 'Tokens de salida', 'Diálogos', 'Respuestas automáticas', 'Errores de extensión', 'Intento'],
+      'Calificación lenta (> 20 s)', 'Tokens de salida', 'Diálogos', 'Respuestas automáticas', 'Errores de extensión', 'Intento'],
     records.map((r) => [r.task, r.rep, r.arm, counted.has(r) ? 'sí' : 'no', r.end, r.deliverable,
       number(seconds(r.firstPassMs)), r.bestBytes, number(r.score, 3), number(seconds(r.wallMs)), r.slowGrading ? 'sí' : 'no', r.metrics?.tokensOut,
       r.dialogs?.length ?? 0, r.nudges, r.extensionErrors?.length ?? 0, r.attempt]),

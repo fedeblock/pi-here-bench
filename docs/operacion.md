@@ -20,13 +20,13 @@ node bin/pi-here-bench.mjs run experiments/humo.json                    # prueba
 node bin/pi-here-bench.mjs run experiments/superpowers-contra-bare.json # 60 ejecuciones
 ```
 
-El experimento largo puede tardar hasta unas 30 horas (60 ejecuciones de hasta 30 minutos), más el grading. Se puede hacer por tramos. Los resultados quedan en `results/<nombre>/`.
+El experimento largo puede tardar hasta unas 30 horas (60 ejecuciones de hasta 30 minutos), más la calificación. Se puede hacer por tramos. Los resultados quedan en `results/<nombre>/`.
 
 `results/<nombre>/` es privada: guarda las sesiones de `pi`, las soluciones, la bitácora y rutas de tu equipo. Para compartir, usa solo `--publish`.
 
 ## Pausar
 
-- `Ctrl-C` una vez: deja terminar la ejecución en curso (con su grading), la guarda y sale. Si se pulsa justo cuando la ejecución está acabando, puede perderse esa ejecución (se repite al reanudar).
+- `Ctrl-C` una vez: deja terminar la ejecución en curso (con su calificación), la guarda y sale. Si se pulsa justo cuando la ejecución está acabando, puede perderse esa ejecución (se repite al reanudar).
 - `Ctrl-C` otra vez: aborta la ejecución en curso, que no se guarda.
 - Desde otra terminal: `node bin/pi-here-bench.mjs pause <nombre>`. Vale también mientras el banco arranca y carga el modelo.
 - Cerrar la terminal (o `kill`) aborta la ejecución en curso, que no se guarda.

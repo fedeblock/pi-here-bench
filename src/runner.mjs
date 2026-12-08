@@ -70,7 +70,7 @@ export async function runExperiment(experiment, {
   const onInterrupt = () => {
     if (!pauseAsked) {
       pauseAsked = true;
-      log('Ctrl-C: se termina la ejecución en curso (con su grading) y se sale. Otro Ctrl-C la aborta y no se guarda.');
+      log('Ctrl-C: se termina la ejecución en curso (con su calificación) y se sale. Otro Ctrl-C la aborta y no se guarda.');
       return;
     }
     if (!hard.signal.aborted) log('Segundo Ctrl-C: se aborta la ejecución en curso; queda interrumpida y no se guarda.');

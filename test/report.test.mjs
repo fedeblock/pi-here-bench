@@ -341,10 +341,10 @@ test('the published summary defines pasa, calls the score approximate and marks 
   assert.match(text, /aproximado/);
   assert.match(text, /\| Mediana de bytes \(tareas que pasó cada rama\) \|/);
   assert.match(text, /no se pueden comparar en ella salvo que hayan pasado las mismas/);
-  assert.match(text, /Grading lenta \(> 20 s\)/);
-  const header = text.split('\n').find((line) => line.includes('Grading lenta'));
+  assert.match(text, /Calificación lenta \(> 20 s\)/);
+  const header = text.split('\n').find((line) => line.includes('Calificación lenta'));
   const cells = header.split('|').map((cellText) => cellText.trim());
-  const column = cells.indexOf('Grading lenta (> 20 s)');
+  const column = cells.indexOf('Calificación lenta (> 20 s)');
   const rows = text.split('\n').filter((line) => /^\| 0[25] \|/.test(line)).map((line) => line.split('|').map((c) => c.trim())[column]);
   assert.deepEqual(rows.sort(), ['no', 'no', 'no', 'sí']);
 });

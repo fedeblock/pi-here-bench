@@ -74,7 +74,7 @@ Los cálculos de este apartado se hicieron a mano, después de ver los datos. El
 - **`/tmp` negado:** el sandbox no permite usar `/tmp`, que el modelo usa por costumbre aunque se le indica `/private/tmp`. Hubo algún permiso denegado en 20 de 30 ejecuciones de cada rama (28 denegaciones en `superpowers`, 22 en `bare`; algunas por rutas inventadas por el modelo).
 - **Comandos largos:** en 4 ejecuciones por rama, las herramientas consumieron más de 10 minutos, por pruebas que escribió el propio modelo. No hay límite por comando.
 - **Tope de salida:** `pi` pide como máximo 16384 tokens por respuesta y hubo respuestas mayores (hasta 28976). `resumen.md` todavía lo presenta como «sin confirmar».
-- **Grading:** local, con Rhino. Está calibrada con 704 de 704 soluciones publicadas ([calibración](../../calibracion-rhino.md)), pero el envoltorio del juez original no está publicado. Ninguna solución que pasa tardó más de 20 s en calificarse.
+- **Calificación:** local, con Rhino. Está calibrada con 704 de 704 soluciones publicadas ([calibración](../../calibracion-rhino.md)), pero el envoltorio del juez original no está publicado. Ninguna solución que pasa tardó más de 20 s en calificarse.
 - **Revisión manual:** no se encontraron `System.exit` ni marcas del grader en las soluciones guardadas, ni lecturas de las carpetas de otras ejecuciones.
 - **Interrupción:** el experimento se pausó a propósito tras 20 ejecuciones y se reanudó siete horas después, con las mismas versiones.
 

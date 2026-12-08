@@ -41,7 +41,7 @@ function killGroup(child) {
 // killed on `signal`: nothing else would stop it if the bench leaves.
 function execute({ argv, javaPath, workDir, profilePath, timeLimitMs, signal }) {
   return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(new Interrupted('Grading interrumpida'));
+    if (signal?.aborted) return reject(new Interrupted('Calificación interrumpida'));
     const started = Date.now();
     const child = spawn('sandbox-exec', ['-f', profilePath, javaPath, ...argv.slice(1)],
       { cwd: workDir, env: ENV, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -73,7 +73,7 @@ function execute({ argv, javaPath, workDir, profilePath, timeLimitMs, signal }) 
       clearTimeout(timer);
       killGroup(child);
       signal?.removeEventListener('abort', onAbort);
-      if (signal?.aborted) return reject(new Interrupted('Grading interrumpida'));
+      if (signal?.aborted) return reject(new Interrupted('Calificación interrumpida'));
       resolve({
         stdout: Buffer.concat(chunks.stdout).toString('utf8'),
         stderr: Buffer.concat(chunks.stderr).toString('utf8'),
@@ -139,7 +139,7 @@ function normalizedStderr({ err }, order) {
 }
 
 export async function grade(solutionPath, task, { jarDir, timeLimitMs = DEFAULT_TIME_LIMIT_MS, javaPath = 'java', signal } = {}) {
-  if (signal?.aborted) throw new Interrupted('Grading interrumpida');
+  if (signal?.aborted) throw new Interrupted('Calificación interrumpida');
   const version = task.rhino;
   if (!Object.hasOwn(RHINO, version)) throw new BenchBreakdown(`Tarea ${task.id}: versión de Rhino desconocida ${JSON.stringify(version)}`);
   const jar = verifiedJar(jarDir, version);
