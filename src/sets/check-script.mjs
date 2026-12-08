@@ -5,9 +5,10 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { cpSync, copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BenchBreakdown, Interrupted } from '../errors.mjs';
+import { isIgnored } from './load.mjs';
 import { polyglotGraderProfile } from '../sandbox.mjs';
 import { RUN_TOKEN_VAR, sweep } from '../sweep.mjs';
 
@@ -106,7 +107,7 @@ export async function runCheckScript({ taskDir, answerPath, node = process.execP
     mkdirSync(workDir);
     const profilePath = join(base, 'profile.sb');
     writeFileSync(profilePath, polyglotGraderProfile(workDir, workDir, nodeReal));
-    cpSync(taskDir, join(workDir, 'task'), { recursive: true });
+    cpSync(taskDir, join(workDir, 'task'), { recursive: true, filter: (from) => from === taskDir || !isIgnored(basename(from)) });
     copyFileSync(answerPath, join(workDir, 'answer.txt'));
     copyFileSync(HARNESS, join(workDir, 'harness.mjs'));
     const token = randomBytes(16).toString('hex');

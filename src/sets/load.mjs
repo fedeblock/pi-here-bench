@@ -28,13 +28,16 @@ function checkTaskId(id) {
   return id;
 }
 
+/** Editor, system and git leftovers (.swp, ._x, .git, backups~): not part of the set, never hashed or copied. */
+export const isIgnored = (name) => name.startsWith('.') || name.endsWith('~');
+
 function filesUnder(dir, prefix = '') {
   const found = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    // Editor, system and git leftovers (.swp, .#lock, ._x, .git, backups~) are not part of the set.
-    if (entry.name.startsWith('.') || entry.name.endsWith('~')) continue;
     const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    // Before any skip: a hidden link is still a link.
     if (entry.isSymbolicLink()) throw new SetError(`El set no puede contener enlaces simbólicos (${rel})`);
+    if (isIgnored(entry.name)) continue;
     if (entry.isDirectory()) found.push(...filesUnder(join(dir, entry.name), rel));
     else if (entry.isFile()) found.push(rel);
   }

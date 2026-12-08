@@ -134,7 +134,7 @@ test('buildSetPrompt: variante desconocida lanza', (t) => {
   assert.throws(() => buildSetPrompt(task, 'golf'), /solve/);
 });
 
-test('hashSet ignora archivos de editor y de git (.swp, .#, ._, .git, copias ~) y no falla con enlaces de bloqueo', (t) => {
+test('hashSet ignora archivos de editor y de git (.swp, .#, ._, .git, copias ~) y rechaza hasta un enlace oculto', (t) => {
   const dir = makeSet(t, { tasks: { a: okTask } });
   const first = hashSet(dir);
   mkdirSync(join(dir, '.git'));
@@ -142,8 +142,11 @@ test('hashSet ignora archivos de editor y de git (.swp, .#, ._, .git, copias ~) 
   writeFileSync(join(dir, 'tasks', 'a', '.prompt.md.swp'), 'x');
   writeFileSync(join(dir, 'tasks', 'a', '._prompt.md'), 'x');
   writeFileSync(join(dir, 'tasks', 'a', 'prompt.md~'), 'x');
-  symlinkSync('usuario@equipo.123', join(dir, 'tasks', 'a', '.#prompt.md'));
   assert.equal(hashSet(dir), first);
   symlinkSync('/etc/hosts', join(dir, 'tasks', 'a', 'enlace.txt'));
   assert.throws(() => hashSet(dir), /enlaces simbólicos/);
+  rmSync(join(dir, 'tasks', 'a', 'enlace.txt'));
+  // A hidden link is still a link: it is refused, not skipped.
+  symlinkSync('/etc/hosts', join(dir, 'tasks', 'a', '.oculto'));
+  assert.throws(() => hashSet(dir), /enlaces simbólicos.*\.oculto/);
 });

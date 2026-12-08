@@ -150,3 +150,16 @@ test('un experimento con prompt "solve-tmp" y tasks "default" es válido para un
   assert.deepEqual(parseExperiment(raw('solve-tmp')).suites, [{ id: 'mi-set', tasks: ['capital', 'rio'] }]);
   assert.throws(() => parseExperiment(raw('golf')), /solve/);
 });
+
+test('prepareWork no copia archivos ocultos ni de copia (los mismos que el hash ignora)', (t) => {
+  const { dir, put } = makeRoot(t);
+  put('tasks/capital/files/.secreto', 'x');
+  put('tasks/capital/files/nota.txt~', 'x');
+  const suite = makeSetSuite(dir);
+  const work = mkdtempSync(join(tmpdir(), 'phb-swork-'));
+  t.after(() => rmSync(work, { recursive: true, force: true }));
+  suite.prepareWork(work, suite.loadTask(dir, 'capital'), dir);
+  assert.equal(existsSync(join(work, 'datos.txt')), true);
+  assert.equal(existsSync(join(work, '.secreto')), false);
+  assert.equal(existsSync(join(work, 'nota.txt~')), false);
+});

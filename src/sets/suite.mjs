@@ -1,8 +1,8 @@
 // A custom set seen as a suite: the same contract `src/suites.mjs` documents, built
 // from the files of `sets/<id>/`. Nothing here is shared between sets.
 import { cpSync, existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import { buildSetPrompt, hashSet, listSetTasks, loadSetMeta, loadSetTask, PROMPT_VERSION } from './load.mjs';
+import { basename, join } from 'node:path';
+import { buildSetPrompt, hashSet, isIgnored, listSetTasks, loadSetMeta, loadSetTask, PROMPT_VERSION } from './load.mjs';
 import { runCheckScript } from './check-script.mjs';
 import { runRules } from './rules.mjs';
 
@@ -45,7 +45,7 @@ export function makeSetSuite(dir) {
     // The inputs a task ships with; never the criterion, the reference or the statement file.
     prepareWork(workDir, task, suiteDir = dir) {
       const files = join(suiteDir, 'tasks', task.id, 'files');
-      if (existsSync(files)) cpSync(files, workDir, { recursive: true });
+      if (existsSync(files)) cpSync(files, workDir, { recursive: true, filter: (from) => from === files || !isIgnored(basename(from)) });
     },
     readAllow: () => [],
     async gradeFn(answerPath, task, opts = {}) {
