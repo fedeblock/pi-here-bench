@@ -1,6 +1,6 @@
 # Installation and setup
 
-[Español](instalacion.md) · **English** · [Index](../README.en.md#index)
+[Español](instalacion.md) · **English** · [README](../README.en.md)
 
 [← Back to the README](../README.en.md)
 

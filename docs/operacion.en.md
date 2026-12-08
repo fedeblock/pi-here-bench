@@ -1,6 +1,6 @@
 # Operation: run, compare, publish
 
-[Español](operacion.md) · **English** · [Index](../README.en.md#index)
+[Español](operacion.md) · **English** · [README](../README.en.md)
 
 [← Back to the README](../README.en.md)
 

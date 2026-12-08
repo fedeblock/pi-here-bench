@@ -1,6 +1,6 @@
 # Operación: correr, comparar, publicar
 
-**Español** · [English](operacion.en.md) · [Índice](../README.md#índice)
+**Español** · [English](operacion.en.md) · [README](../README.md)
 
 [← Volver al README](../README.md)
 

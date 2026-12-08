@@ -1,6 +1,6 @@
 # Method and limits
 
-[Español](metodo-y-limites.md) · **English** · [Index](../README.en.md#index)
+[Español](metodo-y-limites.md) · **English** · [README](../README.en.md)
 
 [← Back to the README](../README.en.md)
 

@@ -2,7 +2,7 @@
 
 [Español](guia-de-uso.md) · **English**
 
-What the tool is for (measuring what local models can do on code and, in the future, RAG, translation, sensitive documents or medical information) and what it measures today: [README, "What it is for"](../README.en.md#what-it-is-for).
+What the tool is for (measuring what local models can do on code and, in the future, RAG, translation, sensitive documents or medical information) and what it measures today: [README, "FAQ"](../README.en.md#faq).
 
 This guide takes you from zero to a comparison report. Installing the model and `pi` is in the [README](instalacion.en.md); here we assume it is done.
 

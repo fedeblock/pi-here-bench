@@ -2,7 +2,7 @@
 
 **Español** · [English](guia-de-uso.en.md)
 
-Para qué sirve la herramienta (capacidad de modelos locales en código y, a futuro, RAG, traducción, documentos sensibles o información médica) y qué mide hoy: [README, «Para qué sirve»](../README.md#para-qué-sirve).
+Para qué sirve la herramienta (capacidad de modelos locales en código y, a futuro, RAG, traducción, documentos sensibles o información médica) y qué mide hoy: [README, «Preguntas frecuentes»](../README.md#preguntas-frecuentes).
 
 Esta guía lleva de cero a un informe comparativo. La instalación del modelo y de `pi` está en el [README](instalacion.md); aquí se parte de que ya está hecha.
 

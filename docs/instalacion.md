@@ -1,6 +1,6 @@
 # Instalación y preparación
 
-**Español** · [English](instalacion.en.md) · [Índice](../README.md#índice)
+**Español** · [English](instalacion.en.md) · [README](../README.md)
 
 [← Volver al README](../README.md)
 

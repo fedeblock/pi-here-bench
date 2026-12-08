@@ -1,5 +1,5 @@
 # Documentación
 
-El índice (para qué, por qué y cómo) está en el [README](../README.md#índice).
+La navegación y las preguntas frecuentes están en el [README](../README.md).
 
 [English](README.en.md)

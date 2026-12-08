@@ -1,5 +1,5 @@
 # Documentation
 
-The index (why use it, rationale and how-to) is in the [README](../README.en.md#index).
+The navigation and the FAQ are in the [README](../README.en.md).
 
 [Español](README.md)
