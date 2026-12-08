@@ -54,7 +54,7 @@ const REVIEWED = {
   'syscall*': 'dentro de (unless *import-path*); archivos, red, servicios y procesos se comprueban aparte',
   'syscall-unix': 'llamadas concretas que necesitan dyld y libc', 'syscall-mig': 'dos rutinas de memoria virtual',
   'system-mac-syscall': 'consultas a las políticas Sandbox y vnguard', 'system-fcntl': 'fcntl concretos de dyld',
-  'system-automount': 'exige binario de plataforma y restringido: java no lo es; la corrida lo niega porque las órdenes de /bin sí',
+  'system-automount': 'exige binario de plataforma y restringido: java no lo es; la run lo niega porque las órdenes de /bin sí',
   'iokit-open-service': 'solo dentro de system-graphics, que no se invoca',
   'iokit-open-user-client': 'solo dentro de system-graphics, que no se invoca',
   'system-socket': 'solo dentro de system-network, que no se invoca',
@@ -295,7 +295,7 @@ function granted(path, home, what) {
   const secrets = [realOrPlanned(home), sessions, realOrPlanned(join(agent, 'auth.json'))]
     .flatMap((secret) => [secret, join('/System/Volumes/Data', secret)]);
   if (secrets.some((secret) => isWithin(secret, real)) || isWithin(real, sessions)) {
-    throw new BenchBreakdown(`${what}: ${path} dejaría a la corrida ver la carpeta personal, las sesiones o las credenciales`);
+    throw new BenchBreakdown(`${what}: ${path} dejaría a la run ver la carpeta personal, las sesiones o las credenciales`);
   }
   return real;
 }
@@ -317,10 +317,10 @@ export function defaultReadAllow(home) {
 // operations denied by name above. Check every change by behaviour.
 export function runProfile({ home, runDir, readAllow, port, java = resolveJava() }) {
   if (!Number.isInteger(port) || port < 1 || port > 65535 || port === OLLAMA_PORT) {
-    throw new BenchBreakdown(`Puerto del intermediario no válido: ${JSON.stringify(port)}`);
+    throw new BenchBreakdown(`Puerto del proxy no válido: ${JSON.stringify(port)}`);
   }
   const gui = guiLibraries(java).map((path) => `(literal ${quoted(path)})`).join(' ');
-  const run = granted(runDir, home, 'Carpeta de la corrida');
+  const run = granted(runDir, home, 'Carpeta de la run');
   const extra = [...readAllow.map((path) => granted(path, home, 'Lectura permitida')), java.home];
   const filters = (kind, paths) => paths.map((path) => `(${kind} ${quoted(path)})`).join(' ');
   const programs = [...TOOL_PATHS, ...extra, run];

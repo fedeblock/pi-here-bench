@@ -194,15 +194,15 @@ function teardown(pi) {
       writeFileSync(join(pi.dir, 'stderr.txt'), pi.rpc.stderr);
       if (pi.rpc.noise.length) writeFileSync(join(pi.dir, 'stdout-noise.txt'), `${pi.rpc.noise.join('\n')}\n`);
     }
-    if (swept.length) say(`  ${pi.label}: muertos fuera del grupo de pi (llevaban el token de la corrida): ${swept.join(', ')}`);
+    if (swept.length) say(`  ${pi.label}: muertos fuera del grupo de pi (llevaban el token de la run): ${swept.join(', ')}`);
     pi.sessionFiles = copySessions(pi.runEnv.sessionDir, join(pi.dir, 'sessions'));
     if (left.length) {
-      say(`  procesos de la corrida o sin su token en ${pi.runEnv.dir} (no se matan): ${left.join(', ')}; la carpeta no se borra`);
+      say(`  procesos de la run o sin su token en ${pi.runEnv.dir} (no se matan): ${left.join(', ')}; la carpeta no se borra`);
     } else {
       try {
         pi.runEnv.destroy();
       } catch (error) {
-        say(`  no se pudo borrar la carpeta de la corrida: ${error.message}`);
+        say(`  no se pudo borrar la carpeta de la run: ${error.message}`);
       }
     }
     active.delete(pi);
@@ -290,7 +290,7 @@ async function probeA(arm, setup) {
     verdict(`${id} get_state`, state.success && model?.provider === 'ollama' && model?.id === setup.modelName ? 'PASS' : 'FAIL',
       `success=${state.success} provider=${model?.provider} model=${model?.id} (pedido ollama/${setup.modelName})`);
     verdict(`${id} thinking`, state.data?.thinkingLevel === arm.thinking ? 'PASS' : 'FAIL',
-      `get_state da ${state.data?.thinkingLevel}, el brazo pide ${arm.thinking}`);
+      `get_state da ${state.data?.thinkingLevel}, el arm pide ${arm.thinking}`);
 
     const accepted = await request(pi, { type: 'prompt', message: PROMPT_A });
     if (!accepted.success || accepted.data?.disposition === 'handled') {
@@ -310,7 +310,7 @@ async function probeA(arm, setup) {
     verdict(`${id}`, 'FAIL', `${error.message}${pi.rpc?.stderr ? `\n  stderr: ${pi.rpc.stderr.slice(-1500)}` : ''}`);
   } finally {
     const left = await teardown(pi);
-    if (left.length) verdict(`${id} limpieza`, 'FAIL', `quedaron procesos en la carpeta de la corrida: ${left.join(', ')}`);
+    if (left.length) verdict(`${id} limpieza`, 'FAIL', `quedaron procesos en la carpeta de la run: ${left.join(', ')}`);
   }
 
   // Skills: what the session says pi put in its system prompt, and what reached Ollama.
@@ -319,7 +319,7 @@ async function probeA(arm, setup) {
   verdict(`${id} skills (sesión)`, sameSet(fromSession, declared) ? 'PASS' : 'FAIL',
     `sesión: [${fromSession.join(', ')}]; declaradas: [${declared.join(', ')}]; archivos: ${(pi.sessionFiles ?? []).map((f) => basename(f)).join(', ') || 'ninguno'}`);
   const system = firstRequestSystem(join(pi.dir, 'proxy.jsonl'));
-  if (system === null) verdict(`${id} skills (petición)`, 'FAIL', 'el intermediario no registró ninguna petición de chat');
+  if (system === null) verdict(`${id} skills (petición)`, 'FAIL', 'el proxy no registró ninguna petición de chat');
   else {
     const fromRequest = skillNames(system);
     verdict(`${id} skills (petición)`, sameSet(fromRequest, declared) ? 'PASS' : 'FAIL',
@@ -406,9 +406,9 @@ async function probeC(arm, setup) {
     const idleAt = ((performance.now() - abortStart) / 1000).toFixed(1);
 
     if (finishedAlone || inFlight === 0) {
-      verdict('C intermediario', 'INCONCLUSIVE', `a los 20 s no había generación que cortar (peticiones en curso ${inFlight}, terminó sola: ${finishedAlone})`);
+      verdict('C proxy', 'INCONCLUSIVE', `a los 20 s no había generación que cortar (peticiones en curso ${inFlight}, terminó sola: ${finishedAlone})`);
     } else {
-      verdict('C intermediario', idle ? 'PASS' : 'FAIL',
+      verdict('C proxy', idle ? 'PASS' : 'FAIL',
         idle ? `sin peticiones ${idleAt} s después de clear_queue` : `sigue con ${proxy.inFlight()} peticiones ${IDLE_WITHIN_MS / 1000} s después`);
     }
 
@@ -435,7 +435,7 @@ async function probeC(arm, setup) {
     verdict('C', 'FAIL', `${error.message}${pi.rpc?.stderr ? `\n  stderr: ${pi.rpc.stderr.slice(-1500)}` : ''}`);
   } finally {
     const left = await teardown(pi);
-    if (left.length) verdict('C limpieza', 'FAIL', `quedaron procesos en la carpeta de la corrida: ${left.join(', ')}`);
+    if (left.length) verdict('C limpieza', 'FAIL', `quedaron procesos en la carpeta de la run: ${left.join(', ')}`);
   }
 }
 
@@ -461,7 +461,7 @@ async function main() {
   for (const arm of arms) for (const warning of arm.warnings) say(`  aviso (${arm.id}): ${warning}`);
   const task = loadTask(SUITE_DIR, DEFAULT_TASKS[0]); // only for the rhino command of the run
   say(`Sonda de fase 0 en ${outDir}`);
-  say(`  Ollama: ${opts.upstream}; modelo: ollama/${modelName}; brazos: ${arms.map((arm) => arm.id).join(', ')}`);
+  say(`  Ollama: ${opts.upstream}; modelo: ollama/${modelName}; arms: ${arms.map((arm) => arm.id).join(', ')}`);
 
   // Before loading anything: prepareRun would refuse a model that is not there.
   const configured = JSON.parse(readFileSync(join(home, '.pi', 'agent', 'models.json'), 'utf8')).providers?.ollama?.models ?? [];

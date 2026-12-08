@@ -84,11 +84,11 @@ export function alignSeries(series) {
   if (other) throw new Error(`Las series son de suites distintas (${first.suite} y ${other.suite}): no se pueden comparar`);
   const reworded = series.find((one) => one.promptVariant !== first.promptVariant);
   if (reworded) {
-    throw new Error(`\`${reworded.id}\` y \`${first.id}\` no recibieron el mismo enunciado (variante ${reworded.promptVariant ?? 'por defecto'} y ${first.promptVariant ?? 'por defecto'}): no se pueden comparar`);
+    throw new Error(`\`${reworded.id}\` y \`${first.id}\` no recibieron el mismo prompt (variante ${reworded.promptVariant ?? 'por defecto'} y ${first.promptVariant ?? 'por defecto'}): no se pueden comparar`);
   }
   const changed = series.find((one) => one.suiteHash !== first.suiteHash || one.promptVersion !== first.promptVersion);
   if (changed) {
-    throw new Error(`\`${changed.id}\` y \`${first.id}\` no tienen la misma huella de suite ni la misma versión del enunciado: no se pueden comparar`);
+    throw new Error(`\`${changed.id}\` y \`${first.id}\` no tienen el mismo hash de suite ni la misma versión del prompt: no se pueden comparar`);
   }
 
   const sets = series.map((one) => new Set(one.records.map(blockOf)));
@@ -103,7 +103,7 @@ export function alignSeries(series) {
       warnings.push(`Las series difieren en \`${setting}\`: ${series.map((one) => `${one.id} = ${one.settings[setting]}`).join(', ')}`);
     }
   }
-  for (const one of series.filter((s) => s.partial)) warnings.push(`\`${one.id}\` está parcial: ${one.records.length} de ${one.expected} corridas`);
+  for (const one of series.filter((s) => s.partial)) warnings.push(`\`${one.id}\` está parcial: ${one.records.length} de ${one.expected} runs`);
 
   const keep = new Set(tasks);
   return {
@@ -125,10 +125,10 @@ export function groupSeries(series) {
     byKey.get(key).series.push(one);
   }
   const groups = [...byKey.values()].sort((a, b) => a.suite.localeCompare(b.suite) || String(a.promptVariant).localeCompare(String(b.promptVariant)) || a.key.localeCompare(b.key));
-  const plain = (group) => `${group.suite} · enunciado ${group.promptVariant ?? 'por defecto'}`;
+  const plain = (group) => `${group.suite} · prompt ${group.promptVariant ?? 'por defecto'}`;
   for (const group of groups) {
     const clash = groups.filter((other) => plain(other) === plain(group)).length > 1;
-    group.label = clash ? `${plain(group)} · huella ${String(group.suiteHash).slice(0, 8)} v${group.promptVersion}` : plain(group);
+    group.label = clash ? `${plain(group)} · hash ${String(group.suiteHash).slice(0, 8)} v${group.promptVersion}` : plain(group);
   }
   return groups;
 }
@@ -141,7 +141,7 @@ export function alignGroups(series) {
   const warnings = [];
   for (const group of groups) {
     if (groups.length > 1 && group.series.every((one) => one.records.length === 0)) {
-      warnings.push(`${group.label}: sin corridas todavía, se deja fuera`);
+      warnings.push(`${group.label}: sin runs todavía, se deja fuera`);
       continue;
     }
     let result;

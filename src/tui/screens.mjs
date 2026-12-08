@@ -19,7 +19,7 @@ const SETTING_OPTIONS = {
   commandTimeoutSec: [300, 600, 1200],
 };
 const SETTING_LABELS = {
-  reps: 'Repeticiones por tarea', timeLimitSec: 'Límite por corrida (s)', thinking: 'Razonamiento', commandTimeoutSec: 'Límite de cada comando (s)',
+  reps: 'Repeticiones por tarea', timeLimitSec: 'Límite por run (s)', thinking: 'Razonamiento', commandTimeoutSec: 'Límite de cada comando (s)',
 };
 
 const menuItems = (ctx) => [
@@ -187,7 +187,7 @@ function body(state, { width, height }) {
     case 'confirm': {
       const unmarked = state.picks.models.filter((name) => !ctxBench(state, name));
       const lines = [
-        `${state.names?.length ?? state.picks.models.length * state.picks.suites.length} experimentos, ${state.runs} corridas como mínimo.`,
+        `${state.names?.length ?? state.picks.models.length * state.picks.suites.length} experimentos, ${state.runs} runs como mínimo.`,
         `Modelos: ${state.picks.models.join(', ')}`,
         `Suites: ${state.picks.suites.map((suite) => suite.id).join(', ')}`,
         ...Object.keys(SETTING_OPTIONS).map((name) => `${SETTING_LABELS[name]}: ${state.settings[name]}`),
@@ -201,9 +201,9 @@ function body(state, { width, height }) {
       return [`Ahora: ${progressOf(state.lines ?? [])}`, '', ...(state.lines ?? []).slice(-Math.max(1, room - 3)), '', dim('p pausa · Ctrl-C sale (pide confirmación)')];
     case 'confirm-exit':
       return ['Hay una serie en marcha. ¿Seguro que quieres salir? (s/n)',
-        'Salir espera a que termine la corrida en curso (puede tardar minutos) y deja la serie lista para reanudar con `run`.'];
+        'Salir espera a que termine la run en curso (puede tardar minutos) y deja la serie lista para reanudar con `run`.'];
     case 'stopping':
-      return ['Deteniendo… esperando a que termine la corrida en curso.', dim('El terminal se libera al acabar.')];
+      return ['Deteniendo… esperando a que termine la run en curso.', dim('El terminal se libera al acabar.')];
     case 'working': return ['Generando el informe…'];
     case 'done': {
       const results = state.results ?? [];

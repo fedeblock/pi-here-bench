@@ -24,7 +24,7 @@ const golfTask = (cases) => ({
   'tests.jsonl': cases.map((c) => JSON.stringify(c)).join('\n'),
 });
 
-test('golf: enunciado, recuento de casos y tres ejemplos', (t) => {
+test('golf: prompt, recuento de casos y tres ejemplos', (t) => {
   const cases = [1, 2, 3, 4, 5].map((n) => ({ input: [String(n), '9'], output: n + 9 }));
   const suitesDir = suite(t, 'codegolf-js', { tasks: { '02': golfTask(cases) } });
   const ref = loadReference({ suite: 'codegolf-js', suiteHash: 'h1', tasks: ['02'], suitesDir });
@@ -67,7 +67,7 @@ test('polyglot sin spec legible: count null', (t) => {
   assert.equal(ref.byTask.zipper.tests.titles, null);
 });
 
-test('un enunciado de 10000 caracteres se recorta a 4000 más …', (t) => {
+test('un prompt de 10000 caracteres se recorta a 4000 más …', (t) => {
   const task = { 'task.json': JSON.stringify({ id: '02', name: 'X', statement: 'a'.repeat(10000) }), 'tests.jsonl': '' };
   const suitesDir = suite(t, 'codegolf-js', { tasks: { '02': task } });
   const { text } = loadReference({ suite: 'codegolf-js', suiteHash: 'h1', tasks: ['02'], suitesDir }).byTask['02'];

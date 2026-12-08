@@ -202,7 +202,7 @@ const BUILDERS = {
       text: one.rate ? `${one.solved} de ${one.n} (${pct(one.rate.value)}), con archivo final: ${one.solvedFinal}` : NONE,
     }));
     return section(ctx, 'capacidad', 'Capacidad de resolver',
-      'Corridas que pasan todos los tests con alguna copia guardada, con el intervalo del 95 % (Wilson).',
+      'Runs que pasan todos los tests con alguna copia guardada, con el intervalo del 95 % (Wilson).',
       hbars(rows, { max: 1, format: pct }),
       table(['Serie', 'Modelo', 'Resueltas', 'Con archivo final', 'n', 'Intervalo 95 %'],
         m.perSeries.map((one) => [idName(one.id), name(one.model), one.solved, one.solvedFinal, one.n,
@@ -216,12 +216,12 @@ const BUILDERS = {
       text: finite(one.firstPassSec.median) ? `${secs(one.firstPassSec.median)} (n = ${one.firstPassSec.n})` : NONE,
     }));
     return section(ctx, 'tiempo', 'Tiempo',
-      'Mediana de segundos hasta la primera copia que pasa, solo sobre las corridas resueltas.',
+      'Mediana de segundos hasta la primera copia que pasa, solo sobre las runs resueltas.',
       hbars(rows, { max: Math.max(...values, 1), format: secs }),
       table(['Serie', 'Hasta pasar (mediana)', 'Duración (mediana)', 'Total de la serie', 'tok/s (mediana)', 'Perdido tras resolver'],
         m.perSeries.map((one) => [idName(one.id), secs(one.firstPassSec.median), secs(one.wallSec.median), secs(one.totalSec),
           num(one.tokPerSec.median, 1), secs(one.wastedSec.median)])),
-      'las medianas se calculan sobre las corridas resueltas de cada serie, que no son las mismas tareas; una serie que resuelve poco tiene pocas corridas en su mediana.');
+      'las medianas se calculan sobre las runs resueltas de cada serie, que no son las mismas tareas; una serie que resuelve poco tiene pocas runs en su mediana.');
   },
   tokens(m, ctx) {
     const values = m.perSeries.map((one) => one.tokensOut.median).filter(finite);
@@ -230,11 +230,11 @@ const BUILDERS = {
       text: finite(one.tokensOut.median) ? `${num(one.tokensOut.median)} (n = ${one.tokensOut.n})` : NONE,
     }));
     return section(ctx, 'tokens', 'Tokens',
-      'Mediana de tokens de salida por corrida, sin las cortadas por tiempo ni los errores del modelo, que registran 0.',
+      'Mediana de tokens de salida por run, sin las cortadas por tiempo ni los errores del modelo, que registran 0.',
       hbars(rows, { max: Math.max(...values, 1), format: (v) => num(v) }),
       table(['Serie', 'Salida (mediana)', 'Entrada (mediana)', 'Caché (mediana)', 'Tokens de salida por solución'],
         m.perSeries.map((one) => [idName(one.id), num(one.tokensOut.median), num(one.tokensIn.median), num(one.tokensCache.median), num(one.tokensPerSolved)])),
-      'los tokens por solución cuentan todo lo gastado, también en las corridas que fallan; no dicen cuánto cuesta una solución concreta.');
+      'los tokens por solución cuentan todo lo gastado, también en las runs que fallan; no dicen cuánto cuesta una solución concreta.');
   },
   eficiencia(m, ctx) {
     const points = m.perSeries.map((one, i) => ({
@@ -253,11 +253,11 @@ const BUILDERS = {
   fallos(m, ctx) {
     const legendHtml = `<div class="legend">${FAIL_BUCKETS.map(([, label, fill]) => `<span><span class="sw" style="background:${fill}"></span>${esc(label)}</span>`).join('')}</div>`;
     return section(ctx, 'fallos', 'Fallos',
-      'Las corridas que no resolvieron, clasificadas por lo que se ve en el registro.',
+      'Las runs que no resolvieron, clasificadas por lo que se ve en el registro.',
       legendHtml + stacked(m.perSeries),
       table(['Serie', ...FAIL_BUCKETS.map(([, label]) => label), 'Resueltas con archivo final fallido'],
         m.perSeries.map((one) => [idName(one.id), ...FAIL_BUCKETS.map(([key]) => one.failures[key]), one.failures.finalFails])),
-      'la clasificación es mecánica (tests pasados, fin de la corrida) y no explica por qué falló el modelo.');
+      'la clasificación es mecánica (tests pasados, fin de la run) y no explica por qué falló el modelo.');
   },
   'por-tarea'(m, ctx) {
     return section(ctx, 'por-tarea', 'Por tarea',
@@ -267,18 +267,18 @@ const BUILDERS = {
   },
 };
 
-const MODEL_NOTE = 'suma de recuentos de corridas (tarea × repetición): las suites no tienen la misma dificultad ni las mismas repeticiones, así que no se convierte en un porcentaje.';
+const MODEL_NOTE = 'suma de recuentos de runs (tarea × repetición): las suites no tienen la misma dificultad ni las mismas repeticiones, así que no se convierte en un porcentaje.';
 
 function byModelSection(byModel) {
   const rows = [];
   const total = (row) => byModel.totals.find((one) => one.model === row.model && one.arm === row.arm);
   byModel.rows.forEach((row, i) => {
-    rows.push([name(row.model), idName(row.series), label(row.group), `${row.solved} de ${row.n} corridas`,
+    rows.push([name(row.model), idName(row.series), label(row.group), `${row.solved} de ${row.n} runs`,
       row.rate ? `${pct(row.rate.low)} – ${pct(row.rate.high)}` : NONE]);
     const next = byModel.rows[i + 1];
     const sum = total(row);
     if (sum && !(next && next.model === row.model && next.arm === row.arm)) {
-      rows.push([`Total del modelo ${name(row.model)}`, '', '', `${sum.solved} de ${sum.n} corridas`, 'recuento']);
+      rows.push([`Total del modelo ${name(row.model)}`, '', '', `${sum.solved} de ${sum.n} runs`, 'recuento']);
     }
   });
   const warn = byModel.warnings.map((text) => `<p class="warn">${esc(text.replace(/`/g, ''))}</p>`).join('');
@@ -300,8 +300,8 @@ function configSection(config) {
     }).join('')
     : `<table class="cfg"><tr><th>Campo</th><th>Valor</th></tr><tr><td>Configuración</td><td>${NONE}</td></tr></table>`;
   return `<section id="configuracion"><h2>Configuración</h2>
-<p class="what">Con qué se hizo cada serie: modelo, herramientas, preset, extensiones y skills, con versión y huella. Nunca rutas.</p>${groups}
-<p class="note">No se puede concluir: una huella igual dice que es el mismo archivo, no que se comporte igual; que dos series difieran en un campo no dice cuál causó la diferencia de resultados.</p></section>`;
+<p class="what">Con qué se hizo cada serie: modelo, herramientas, preset, extensiones y skills, con versión y hash. Nunca rutas.</p>${groups}
+<p class="note">No se puede concluir: un hash igual dice que es el mismo archivo, no que se comporte igual; que dos series difieran en un campo no dice cuál causó la diferencia de resultados.</p></section>`;
 }
 
 function groupHtml(group, ctx, analyses, titled) {
@@ -326,7 +326,7 @@ export function renderReport(input, { analyses = ANALYSES, title = 'Comparación
   const unknown = analyses.find((one) => !ANALYSES.includes(one));
   if (unknown !== undefined) throw new Error(`Análisis desconocido \`${unknown}\`: los válidos son ${ANALYSES.join(', ')}`);
   const report = normalize(input);
-  if (report.entities.length > MAX_SERIES) throw new Error(`Se pueden comparar como máximo ${MAX_SERIES} series (modelo y brazo) a la vez`);
+  if (report.entities.length > MAX_SERIES) throw new Error(`Se pueden comparar como máximo ${MAX_SERIES} series (modelo y arm) a la vez`);
   const many = report.groups.length > 1;
   const colorOf = (one) => `var(--s${(report.entities.indexOf(entityOf(one)) % MAX_SERIES) + 1})`;
   const groups = report.groups.map((group, i) => groupHtml(group, { colorOf, prefix: many ? `g${i}-` : '' }, analyses, report.titled)).join('\n');

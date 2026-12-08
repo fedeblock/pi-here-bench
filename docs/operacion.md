@@ -16,8 +16,8 @@ Al arrancar, el bench comprueba los puntos 1 a 3 y se niega a correr si alguno f
 ## Correr
 
 ```
-node bin/pi-here-bench.mjs run experiments/humo.json                    # prueba corta: 2 corridas
-node bin/pi-here-bench.mjs run experiments/superpowers-contra-bare.json # 60 corridas
+node bin/pi-here-bench.mjs run experiments/humo.json                    # prueba corta: 2 runs
+node bin/pi-here-bench.mjs run experiments/superpowers-contra-bare.json # 60 runs
 ```
 
 El experimento largo puede tardar hasta unas 30 horas (60 runs de hasta 30 minutos), más el grading. Se puede hacer por tramos. Los resultados quedan en `results/<nombre>/`.
@@ -77,7 +77,7 @@ Antes, revisa a mano dos cosas que el bench no puede decidir (`corridas.csv` es 
 1. El último mensaje de error de cada run `error_modelo` (columna `end` de `corridas.csv`). Si delata una avería del bench o de Ollama y no un fallo del modelo, borra la carpeta de esa run y ejecuta `run` otra vez.
 
    ```
-   grep -o '"errorMessage":".\{0,200\}' results/<nombre>/runs/<suite>/<tarea>/r<rep>/<brazo>/session.jsonl | tail -n 1
+   grep -o '"errorMessage":".\{0,200\}' results/<nombre>/runs/<suite>/<tarea>/r<rep>/<arm>/session.jsonl | tail -n 1
    ```
 
 2. Que ninguna solución que pasa contenga `System.exit` o `__PHB_`: podría falsificar las marcas del grader. Esta orden lista las copias que los contienen. Mira en el `grading.json` de esa run si alguna de ellas pasó: ese acierto no vale. `--publish` lo incluye igual, así que di qué run es junto a lo que publiques, o no publiques todavía.

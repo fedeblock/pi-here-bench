@@ -66,10 +66,10 @@ test('suites distintas: se niega', (t) => {
   assert.throws(() => alignSeries(loadSeries([a, b])), /suite/);
 });
 
-test('huella de suite o enunciado distintos: se niega', (t) => {
+test('hash de suite o prompt distintos: se niega', (t) => {
   const a = folder(t, 'a', { tasks: ['x'] });
-  assert.throws(() => alignSeries(loadSeries([a, folder(t, 'b', { tasks: ['x'], hash: 'h2' })])), /huella|versi/i);
-  assert.throws(() => alignSeries(loadSeries([a, folder(t, 'c', { tasks: ['x'], prompt: 2 })])), /huella|versi/i);
+  assert.throws(() => alignSeries(loadSeries([a, folder(t, 'b', { tasks: ['x'], hash: 'h2' })])), /hash|versi/i);
+  assert.throws(() => alignSeries(loadSeries([a, folder(t, 'c', { tasks: ['x'], prompt: 2 })])), /hash|versi/i);
 });
 
 test('un ensayo se rechaza', (t) => {
@@ -91,7 +91,7 @@ test('ajustes distintos avisan pero no impiden', (t) => {
   assert.ok(aligned.warnings.some((w) => /thinking/.test(w)));
 });
 
-test('una carpeta con dos brazos da dos series', (t) => {
+test('una carpeta con dos arms da dos series', (t) => {
   const a = folder(t, 'a', { tasks: ['x'], arms: ['bare', 'sp'] });
   const series = loadSeries([a]);
   assert.deepEqual(series.map((s) => s.id), ['a/bare', 'a/sp']);
@@ -103,10 +103,10 @@ test('carpeta sin manifest: error que nombra la carpeta', (t) => {
   assert.throws(() => loadSeries([join(base, 'nada')]), /nada/);
 });
 
-test('enunciados con otra variante (solve contra el de golf): se niega', (t) => {
+test('prompts con otra variante (solve contra el de golf): se niega', (t) => {
   const golf = folder(t, 'a', { tasks: ['x'] });
   const solve = folder(t, 'b', { tasks: ['x'], variant: 'solve' });
-  assert.throws(() => alignSeries(loadSeries([golf, solve])), /enunciado/i);
+  assert.throws(() => alignSeries(loadSeries([golf, solve])), /prompt/i);
   assert.doesNotThrow(() => alignSeries(loadSeries([solve, folder(t, 'c', { tasks: ['x'], variant: 'solve' })])));
 });
 
@@ -158,12 +158,12 @@ test('una carpeta con dos suites da una serie por suite, con sus registros', (t)
   assert.ok(golf.records.every((r) => r.suite === 'codegolf-js'));
 });
 
-test('una carpeta de una suite y un brazo conserva su id de siempre', (t) => {
+test('una carpeta de una suite y un arm conserva su id de siempre', (t) => {
   const [one] = loadSeries([multi(t, 'solo', { suites: [TWO[0]] })]);
   assert.equal(one.id, 'solo');
 });
 
-test('config trae versiones y huellas y nada de rutas', (t) => {
+test('config trae versiones y hashes y nada de rutas', (t) => {
   const dir = multi(t, 'sp', {
     suites: [TWO[0]],
     arms: [{
@@ -192,7 +192,7 @@ test('config con un manifiesto antiguo no lanza', (t) => {
   assert.deepEqual(one.config.armInfo.skills, []);
 });
 
-test('groupSeries separa por suite, huella, versión y variante', (t) => {
+test('groupSeries separa por suite, hash, versión y variante', (t) => {
   const series = [
     ...loadSeries([multi(t, 'a', { suites: [TWO[0]] })]),
     ...loadSeries([multi(t, 'b', { suites: [TWO[0]] })]),
@@ -204,8 +204,8 @@ test('groupSeries separa por suite, huella, versión y variante', (t) => {
   assert.deepEqual(groups.map((g) => g.series.length).sort(), [1, 1, 2]);
   const labels = groups.map((g) => g.label);
   assert.equal(new Set(labels).size, 3);
-  assert.ok(labels.some((l) => /huella/.test(l)));
-  assert.ok(labels.some((l) => /codegolf-js · enunciado por defecto/.test(l)));
+  assert.ok(labels.some((l) => /hash/.test(l)));
+  assert.ok(labels.some((l) => /codegolf-js · prompt por defecto/.test(l)));
 });
 
 test('alignGroups alinea cada grupo por separado', (t) => {
@@ -230,15 +230,15 @@ test('alignGroups: un grupo sin tareas comunes lanza, y un ensayo también', (t)
   assert.throws(() => alignGroups([]), /No hay series/);
 });
 
-test('una carpeta de dos suites a mitad de corrida se compara: el grupo sin corridas se descarta con aviso', (t) => {
+test('una carpeta de dos suites a mitad de run se compara: el grupo sin runs se descarta con aviso', (t) => {
   const dir = multi(t, 'mitad', { suites: TWO, skip: ['polyglot-js/x', 'polyglot-js/y'] });
   const { groups, warnings } = alignGroups(loadSeries([dir]));
   assert.equal(groups.length, 1);
   assert.equal(groups[0].suite, 'codegolf-js');
-  assert.ok(warnings.some((w) => /polyglot-js/.test(w) && /sin corridas/.test(w)));
+  assert.ok(warnings.some((w) => /polyglot-js/.test(w) && /sin runs/.test(w)));
 });
 
-test('si ningún grupo tiene corridas sigue lanzando', (t) => {
+test('si ningún grupo tiene runs sigue lanzando', (t) => {
   const dir = multi(t, 'vacia', { suites: [TWO[0]], skip: ['polyglot-js/x', 'polyglot-js/y'] });
   assert.throws(() => alignGroups(loadSeries([dir])), /en común/);
 });

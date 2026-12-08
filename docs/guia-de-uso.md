@@ -150,7 +150,7 @@ Opciones:
 | Mensaje o síntoma | Causa y salida |
 |---|---|
 | `Las series no tienen ninguna tarea en común` | Ningún grupo tiene tareas hechas por todas sus series. Espera a que terminen o compara menos series. |
-| `<grupo>: sin corridas todavía, se deja fuera` | Una suite de la carpeta aún no tiene runs. El resto se compara. |
+| `<grupo>: sin runs todavía, se deja fuera` | Una suite de la carpeta aún no tiene runs. El resto se compara. |
 | Una tarea sale «sin referencia» | Falta `data/suites/<suite>/` o su hash no coincide con el de la run. Reimporta la suite; si cambió, las runs viejas ya no coinciden y se ven sin referencia. |
 | `es un ensayo contra un Ollama falso` | La serie es un ensayo del bench; sus resultados no valen y `compare` se niega. |
 | Aviso «difieren en `<campo>`» | Las series difieren en límite de tiempo, razonamiento, límite de comandos o repeticiones. Compáralas sabiendo eso. |

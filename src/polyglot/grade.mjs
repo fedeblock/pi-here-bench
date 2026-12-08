@@ -34,7 +34,7 @@ function killGroup(child) {
 // Jest under sandbox-exec, in its own process group, killed on the limit or on `signal`.
 function execute({ node, workDir, profilePath, timeLimitMs, signal, token }) {
   return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(new Interrupted('Calificación interrumpida'));
+    if (signal?.aborted) return reject(new Interrupted('Grading interrumpida'));
     const argv = ['-f', profilePath, node, 'node_modules/jest/bin/jest.js', '--runInBand', '--ci', '--silent', '--json',
       '--cacheDirectory=.jest-cache'];
     const child = spawn('/usr/bin/sandbox-exec', argv, {
@@ -77,7 +77,7 @@ function execute({ node, workDir, profilePath, timeLimitMs, signal, token }) {
       child.stdout.destroy();
       child.stderr.destroy();
       signal?.removeEventListener('abort', onAbort);
-      if (signal?.aborted) return reject(new Interrupted('Calificación interrumpida'));
+      if (signal?.aborted) return reject(new Interrupted('Grading interrumpida'));
       resolve({ stdout: Buffer.concat(out).toString('utf8'), code, timedOut, overflow });
     };
     child.on('exit', (code) => setTimeout(() => settle(code), DRAIN_MS).unref());
@@ -102,7 +102,7 @@ function parseResult(stdout) {
  * cannot run, or has no tests, is "no pasa" (`sin_correr`), not a bench fault.
  */
 export async function grade(solutionPath, task, { suiteDir, timeLimitMs = DEFAULT_TIME_LIMIT_MS, signal, nodePath = process.execPath, sweepFn = sweep } = {}) {
-  if (signal?.aborted) throw new Interrupted('Calificación interrumpida');
+  if (signal?.aborted) throw new Interrupted('Grading interrumpida');
   const exercise = join(suiteDir, 'tasks', task.id);
   const modules = join(suiteDir, 'deps', 'node_modules');
   if (!existsSync(modules)) throw new BenchBreakdown(`Faltan las dependencias de npm en ${modules}: importa la suite de nuevo`);
@@ -133,7 +133,7 @@ export async function grade(solutionPath, task, { suiteDir, timeLimitMs = DEFAUL
       swept = await sweepFn(workDir, token);
     }
     // What cannot be removed, or cannot be listed, is not a result: the grading would be unreliable.
-    if (swept.left.length) throw new BenchBreakdown(`Siguen procesos de la calificación: ${swept.left.join(', ')}`);
+    if (swept.left.length) throw new BenchBreakdown(`Siguen procesos de el grading: ${swept.left.join(', ')}`);
     const result = (pass, testsPassed, testsTotal, reason) =>
       ({ pass, testsPassed, testsTotal, bytes: solution.length, slow: false, ...(reason ? { reason } : {}) });
     if (run.timedOut) return result(false, 0, 0, 'tiempo');

@@ -38,7 +38,7 @@ export function acquireLock(path, { experiment, isBench = benchAlive } = {}) {
       if (error.code !== 'EEXIST') throw new BenchBreakdown(`No se pudo crear el cerrojo ${path}: ${error.code}`, { fatal: true });
       const holder = readLock(path);
       if (holder && Number.isInteger(holder.pid) && isBench(holder.pid)) {
-        throw new BenchBreakdown(`Ya corre otro banco en este equipo (pid ${holder.pid}, experimento \`${holder.experiment}\`, `
+        throw new BenchBreakdown(`Ya corre otro bench en este equipo (pid ${holder.pid}, experimento \`${holder.experiment}\`, `
           + `desde ${holder.startedAt ?? '?'}): espera a que termine o páusalo`, { fatal: true });
       }
       if (attempt > 0) throw new BenchBreakdown(`No se pudo tomar el cerrojo ${path}`, { fatal: true });

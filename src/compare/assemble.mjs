@@ -41,7 +41,7 @@ function modelView(groups) {
     }
   }
   const warnings = [...digests].filter(([, set]) => set.size > 1)
-    .map(([model, set]) => `El modelo ${model} tiene huellas distintas en el informe (${[...set].join(', ')}): puede no ser el mismo modelo`);
+    .map(([model, set]) => `El modelo ${model} tiene digests distintos en el informe (${[...set].join(', ')}): puede no ser el mismo modelo`);
   return { rows, totals, warnings };
 }
 
@@ -61,7 +61,7 @@ export function computeReport({ groups, warnings }, { suitesDir }) {
     }
   }
   if (entities.length > MAX_ENTITIES) {
-    throw new Error(`Hay ${entities.length} combinaciones de modelo y brazo y el informe admite como máximo ${MAX_ENTITIES}: elige menos series`);
+    throw new Error(`Hay ${entities.length} combinaciones de modelo y arm y el informe admite como máximo ${MAX_ENTITIES}: elige menos series`);
   }
   const reports = groups.map((group) => ({
     ...(() => {

@@ -193,7 +193,7 @@ test('returns the arms, the tasks, the effective context and a manifest', async 
   assert.deepEqual(p.skills.map((entry) => [entry.name, entry.path]), [['tdd', '~/.pi/agent/skills/tdd']]);
   assert.match(p.skills[0].hash, /^[0-9a-f]{64}$/);
 
-  assert.equal(readdirSync(b.runsRoot).length, 0, 'las corridas de ensayo se borran');
+  assert.equal(readdirSync(b.runsRoot).length, 0, 'las runs de ensayo se borran');
 });
 
 test('an output limit in models.json is the one recorded', async (t) => {
@@ -224,7 +224,7 @@ test('the fingerprint changes with one byte of a skill or extension, the version
   const changed = async (what, change) => {
     change();
     const { fingerprint: now } = await b.run();
-    assert.ok(!seen.includes(now), `la huella no cambió con ${what}`);
+    assert.ok(!seen.includes(now), `el hash no cambió con ${what}`);
     seen.push(now);
   };
   const append = (path) => writeFileSync(path, `${readFileSync(path, 'utf8')}.`);
@@ -421,7 +421,7 @@ test('the bench is identified by the content of its code, not by its commit', as
   for (const path of [join(codeRoot, 'src', 'driver.mjs'), join(codeRoot, 'bin', 'pi-here-bench.mjs'), join(codeRoot, 'package-lock.json')]) {
     const before = (await b.run({ codeRoot })).fingerprint;
     writeFileSync(path, `${readFileSync(path, 'utf8')} `);
-    assert.notEqual((await b.run({ codeRoot })).fingerprint, before, `la huella no cambió con ${basename(path)}`);
+    assert.notEqual((await b.run({ codeRoot })).fingerprint, before, `el hash no cambió con ${basename(path)}`);
   }
   const before = (await b.run({ codeRoot })).fingerprint;
   mkdirSync(join(codeRoot, 'docs'));
@@ -468,13 +468,13 @@ test('the suite hash is recomputed: a changed task or test is refused, a publish
   for (const file of [join(b.suite, 'tasks', '02', 'tests.jsonl'), join(b.suite, 'tasks', '25', 'task.json')]) {
     const original = readFileSync(file, 'utf8');
     writeFileSync(file, `${original} `);
-    await refuses(b.run(), /huella/, /codegolf-js/);
+    await refuses(b.run(), /hash/, /codegolf-js/);
     writeFileSync(file, original);
   }
   b.write(join(b.suite, 'tasks', '02', '.DS_Store'), 'finder');
   await b.run();
   b.write(join(b.suite, 'tasks', '02', 'extra.txt'), 'x');
-  await refuses(b.run(), /huella/);
+  await refuses(b.run(), /hash/);
 });
 
 test('the manifest records the model runner settings, without model, port, host or paths, and the Node version', async (t) => {

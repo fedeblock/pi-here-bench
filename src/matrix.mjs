@@ -21,10 +21,10 @@ export function safeSegment(value, what) {
 
 /** Every run of `experiment` with `arms` (from resolveArms), in the order they run. */
 export function plan(experiment, arms) {
-  const ids = arms.map((arm) => safeSegment(arm.id, 'El brazo'));
+  const ids = arms.map((arm) => safeSegment(arm.id, 'El arm'));
   // APFS ignores case: `Bare` and `bare` would be one folder.
   const folded = ids.map((id) => id.toLowerCase());
-  if (new Set(folded).size !== folded.length) throw new ExperimentError(`Brazos con el mismo nombre de carpeta: ${ids.join(', ')}`);
+  if (new Set(folded).size !== folded.length) throw new ExperimentError(`Arms con el mismo nombre de carpeta: ${ids.join(', ')}`);
   const runs = [];
   for (let rep = 1; rep <= experiment.reps; rep++) {
     let place = 0; // of the task, across suites

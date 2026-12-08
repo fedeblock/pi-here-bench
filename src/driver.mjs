@@ -204,7 +204,7 @@ export async function driveRun({ runEnv, arm, timeLimitMs, signal, graceMs = 100
   if (typeof token !== 'string' || !/^[0-9a-f]{32}$/.test(token) || runEnv.env?.[RUN_TOKEN_VAR] !== token) {
     throw new TypeError(`El RunEnv no lleva su token en ${RUN_TOKEN_VAR}`);
   }
-  if (signal?.aborted) throw new Interrupted('Corrida interrumpida antes de empezar');
+  if (signal?.aborted) throw new Interrupted('Run interrumpida antes de empezar');
 
   // lsof reports real paths.
   const dir = realpathSync(runEnv.dir);
@@ -224,7 +224,7 @@ export async function driveRun({ runEnv, arm, timeLimitMs, signal, graceMs = 100
 
   let onAbort;
   const interrupted = new Promise((_, reject) => {
-    onAbort = () => reject(new Interrupted('Corrida interrumpida'));
+    onAbort = () => reject(new Interrupted('Run interrumpida'));
     signal?.addEventListener('abort', onAbort, { once: true });
   });
   interrupted.catch(() => {});
@@ -277,13 +277,13 @@ export async function driveRun({ runEnv, arm, timeLimitMs, signal, graceMs = 100
   const { left } = await sweep(dir, token);
   if (left.length) {
     const why = failure ? ` (antes: ${failure.message})` : '';
-    throw new BenchBreakdown(`Siguen procesos de la corrida, o sin su token en ${dir} (no se matan): ${left.join(', ')}${why}`);
+    throw new BenchBreakdown(`Siguen procesos de la run, o sin su token en ${dir} (no se matan): ${left.join(', ')}${why}`);
   }
   if (failure) {
     if (!(failure instanceof Interrupted)) await idle(IDLE_MS);
     throw failure;
   }
-  if (!(await idle(IDLE_MS))) throw new BenchBreakdown(`Ollama no quedó ocioso ${IDLE_MS / 1000} s después de la corrida`);
+  if (!(await idle(IDLE_MS))) throw new BenchBreakdown(`Ollama no quedó ocioso ${IDLE_MS / 1000} s después de la run`);
 
   // With no process left, the file cannot change while it is read. After a
   // deadline, this is the copy taken then.

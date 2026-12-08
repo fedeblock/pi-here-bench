@@ -19,7 +19,7 @@ const MAX_CHATS = 4;
 const CHAT = 'POST /v1/chat/completions';
 const MODELS = 'GET /v1/models';
 
-const FORBIDDEN = 'Petición no permitida por el banco';
+const FORBIDDEN = 'Petición no permitida por el bench';
 
 function answer(res, status, message) {
   res.writeHead(status, { 'content-type': 'application/json' });
@@ -73,7 +73,7 @@ function chatText(raw, model) {
 // `model` is the Ollama name, without the `ollama/` prefix. `logFile` must be
 // somewhere the run cannot write.
 export async function startProxy({ model, upstream = 'http://127.0.0.1:11434', logFile = null }) {
-  if (typeof model !== 'string' || !model) throw new BenchBreakdown('El intermediario necesita el nombre del modelo permitido');
+  if (typeof model !== 'string' || !model) throw new BenchBreakdown('El proxy necesita el nombre del modelo permitido');
   let log = logFile;
   const sockets = new Set();
   const calls = new Set(); // requests in flight
@@ -136,7 +136,7 @@ export async function startProxy({ model, upstream = 'http://127.0.0.1:11434', l
     });
     upstreamReq.on('error', () => {
       if (call.done) return;
-      if (!res.headersSent) return fail(call, 502, 'El banco no pudo conectar con Ollama');
+      if (!res.headersSent) return fail(call, 502, 'El bench no pudo conectar con Ollama');
       res.destroy();
       call.finish();
     });
@@ -179,7 +179,7 @@ export async function startProxy({ model, upstream = 'http://127.0.0.1:11434', l
 
   const server = createServer((req, res) => {
     handle(req, res).catch((error) => {
-      console.error(`Fallo del intermediario: ${error.message}`);
+      console.error(`Fallo del proxy: ${error.message}`);
       res.destroy();
     });
   });

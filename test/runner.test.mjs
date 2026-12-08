@@ -146,7 +146,7 @@ test('a second SIGINT aborts the run, which is not saved', async (t) => {
   let seen;
   b.behaviours.push(async ({ signal }) => {
     seen = signal;
-    await new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Interrupted('Corrida interrumpida')), { once: true }));
+    await new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Interrupted('Run interrumpida')), { once: true }));
   });
   const running = runExperiment(EXPERIMENT, b.deps());
   await until(() => seen);
@@ -328,7 +328,7 @@ test('the conductor copies what the run left before destroying it, grades the co
   const grading = JSON.parse(readFileSync(join(filesDir, 'grading.json'), 'utf8'));
   assert.ok(grading.every((entry) => entry.path.startsWith('snapshots/')), JSON.stringify(grading));
   assert.equal(readFileSync(join(filesDir, 'session.jsonl'), 'utf8'), session);
-  assert.deepEqual(proxies.map((proxy) => proxy.closed), [true], 'un intermediario propio, cerrado al terminar');
+  assert.deepEqual(proxies.map((proxy) => proxy.closed), [true], 'un proxy propio, cerrado al terminar');
   await conduct({ key: 'codegolf-js/01/r1/bare', suite: 'codegolf-js', task: '01', rep: 1, arm }, { signal: new AbortController().signal }).then((next) => next.dispose());
   assert.deepEqual(proxies.map((proxy) => [proxy.port, proxy.closed]), [[1000, true], [1001, true]], 'otro puerto por intento');
 });
@@ -430,7 +430,7 @@ test('after a hard abort nothing is saved, even a run that came back whole, and 
   const c = box(t);
   c.behaviours.push(async () => {
     c.signals.emit('SIGTERM');
-    throw new BenchBreakdown('Siguen procesos de la corrida, o sin su token en /x (no se matan): 4242 (sleep)');
+    throw new BenchBreakdown('Siguen procesos de la run, o sin su token en /x (no se matan): 4242 (sleep)');
   });
   await runExperiment(EXPERIMENT, c.deps());
   assert.ok(c.lines.some((line) => /4242 \(sleep\)/.test(line)), c.lines.join('\n'));

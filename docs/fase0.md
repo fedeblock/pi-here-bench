@@ -22,11 +22,11 @@ Todo queda en `results/probe/<fecha>/`, que está en `.gitignore`:
 |---|---|
 | `probe.log` | Lo que se imprimió |
 | `summary.json` | Los veredictos |
-| `<corrida>/argv.json` | La orden lanzada |
-| `<corrida>/events.jsonl` | Los eventos y las respuestas RPC |
-| `<corrida>/stderr.txt` | La salida de error de `pi` |
-| `<corrida>/proxy.jsonl` | El registro del proxy. Está fuera de la carpeta de la run, así que la run no puede escribirlo |
-| `<corrida>/sessions/` | Copia de la sesión de `pi`, solo archivos regulares |
+| `<run>/argv.json` | La orden lanzada |
+| `<run>/events.jsonl` | Los eventos y las respuestas RPC |
+| `<run>/stderr.txt` | La salida de error de `pi` |
+| `<run>/proxy.jsonl` | El registro del proxy. Está fuera de la carpeta de la run, así que la run no puede escribirlo |
+| `<run>/sessions/` | Copia de la sesión de `pi`, solo archivos regulares |
 
 ## Qué hace
 

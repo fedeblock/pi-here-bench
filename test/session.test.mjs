@@ -209,7 +209,7 @@ test('connection errors, the proxy failing to reach Ollama included, are breakdo
     'Connection error.: getaddrinfo ENOTFOUND localhost',
     'Connection error.',
     'Connection error.: connect ECONNREFUSED 127.0.0.1:11434',
-    '502: {"message":"El banco no pudo conectar con Ollama"}',
+    '502: {"message":"El bench no pudo conectar con Ollama"}',
   ]) {
     assert.throws(() => endState(failed(message), settled, WINDOW), breakdown(false), message);
   }
@@ -251,7 +251,7 @@ test('transport words quoted from what the model wrote are a result of the model
     'fetch failed',
     'getaddrinfo ENOTFOUND localhost',
     'Connection error.',
-    '502: {"message":"El banco no pudo conectar con Ollama"}',
+    '502: {"message":"El bench no pudo conectar con Ollama"}',
     ...CRASHES,
     ...CRASHES.flatMap(asPi),
   ]) {

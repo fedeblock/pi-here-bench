@@ -62,12 +62,12 @@ test('suites distintas: un informe con los dos grupos y la vista por modelo', as
   const out = join(base, 'x.html');
   assert.equal(await compareCommand(['a', 'b'], { results: base, out, log: quiet, ...NO_SUITES }), 0);
   const html = readFileSync(out, 'utf8');
-  assert.match(html, /polyglot-js · enunciado por defecto/);
-  assert.match(html, /codegolf-js · enunciado por defecto/);
+  assert.match(html, /polyglot-js · prompt por defecto/);
+  assert.match(html, /codegolf-js · prompt por defecto/);
   assert.match(html, /<section id="por-modelo"/);
 });
 
-test('dos enunciados de la misma suite ya no se rechazan: son dos grupos', async (t) => {
+test('dos prompts de la misma suite ya no se rechazan: son dos grupos', async (t) => {
   const base = results(t, [{ name: 'a' }, { name: 'b', variant: 'solve' }]);
   const out = join(base, 'x.html');
   assert.equal(await compareCommand(['a', 'b'], { results: base, out, log: quiet, ...NO_SUITES }), 0);

@@ -126,8 +126,8 @@ test('the report says it is partial, over what it counts and what it does not cl
   const text = summaryMarkdown(MANIFEST, [...fourRecords(), incomplete()]);
   assert.match(text.split('\n')[0], /PARCIAL.*5\/8/);
   assert.match(text, /descriptivo/);
-  assert.match(text, /2 corridas por brazo/);
-  assert.match(text, /1 corrida en bloques incompletos/);
+  assert.match(text, /2 runs por arm/);
+  assert.match(text, /1 run en bloques incompletos/);
   assert.match(text, /sin_tiempo/);
   assert.match(text, /1 de 2/); // sp: token median over one run
   assert.doesNotMatch(text, /ganador|ENSAYO/i);
@@ -231,7 +231,7 @@ test('publishing writes the summary, the CSV and the manifest, and nothing priva
     extraFiles: {
       'session.jsonl': `CONTENIDO-SESION ${secret}\n`,
       'snapshots/1.js': 'function g(){/*CODIGO-SOLUCION*/}',
-      'grading.json': 'CALIFICACION-PRIVADA',
+      'grading.json': 'Grading-PRIVADA',
     },
   });
   writeFileSync(join(b.dir, 'bench.log'), `BITACORA ${secret}\n`);
@@ -242,7 +242,7 @@ test('publishing writes the summary, the CSV and the manifest, and nothing priva
   for (const name of readdirSync(out)) {
     const text = readFileSync(join(out, name), 'utf8');
     for (const forbidden of [home, user, host, 'TITULO-DIALOGO', 'ERROR-EXTENSION', 'CONTENIDO-SESION', 'CODIGO-SOLUCION',
-      'CALIFICACION-PRIVADA', 'BITACORA', 'SKILL-FALSA', 'HERRAMIENTA-FALSA']) {
+      'Grading-PRIVADA', 'BITACORA', 'SKILL-FALSA', 'HERRAMIENTA-FALSA']) {
       assert.ok(!text.toLowerCase().includes(forbidden.toLowerCase()), `${name} contiene ${forbidden}`);
     }
   }
@@ -339,12 +339,12 @@ test('the published summary defines pasa, calls the score approximate and marks 
   assert.match(text, /«pasa»: alguna copia guardada pasó dentro del límite/);
   assert.match(text, /final_pass/);
   assert.match(text, /aproximado/);
-  assert.match(text, /\| Mediana de bytes \(tareas que pasó cada brazo\) \|/);
+  assert.match(text, /\| Mediana de bytes \(tareas que pasó cada arm\) \|/);
   assert.match(text, /no se pueden comparar en ella salvo que hayan pasado las mismas/);
-  assert.match(text, /Calificación lenta \(> 20 s\)/);
-  const header = text.split('\n').find((line) => line.includes('Calificación lenta'));
+  assert.match(text, /Grading lenta \(> 20 s\)/);
+  const header = text.split('\n').find((line) => line.includes('Grading lenta'));
   const cells = header.split('|').map((cellText) => cellText.trim());
-  const column = cells.indexOf('Calificación lenta (> 20 s)');
+  const column = cells.indexOf('Grading lenta (> 20 s)');
   const rows = text.split('\n').filter((line) => /^\| 0[25] \|/.test(line)).map((line) => line.split('|').map((c) => c.trim())[column]);
   assert.deepEqual(rows.sort(), ['no', 'no', 'no', 'sí']);
 });

@@ -150,7 +150,7 @@ Options:
 | Message or symptom | Cause and way out |
 |---|---|
 | `Las series no tienen ninguna tarea en común` (the series have no task in common) | No group has tasks done by all its series. Wait for them to finish or compare fewer series. |
-| `<group>: sin corridas todavía, se deja fuera` (no runs yet, left out) | A suite in the folder has no runs yet. The rest is compared. |
+| `<group>: sin runs todavía, se deja fuera` (no runs yet, left out) | A suite in the folder has no runs yet. The rest is compared. |
 | A task shows "sin referencia" | `data/suites/<suite>/` is missing or its hash does not match the run's. Re-import the suite; if it changed, old runs no longer match and show no reference. |
 | `es un ensayo contra un Ollama falso` (it is a rehearsal against a fake Ollama) | The series is a bench rehearsal; its results are worthless and `compare` refuses it. |
 | Warning "difieren en `<field>`" (differ in) | The series differ in time limit, thinking, command limit or repetitions. Compare them knowing that. |

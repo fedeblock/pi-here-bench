@@ -101,8 +101,8 @@ const mgroup = (suite, label, list) => ({
 const flags = (n, ok) => Array.from({ length: n }, (_, i) => i < ok);
 const twoGroups = (extra = {}) => computeReport({
   groups: [
-    mgroup('codegolf-js', 'codegolf-js · enunciado resuelve', [mseries('resuelve-qwen4', 'qwen4', flags(30, 21), 'codegolf-js'), mseries('resuelve-otro', 'otro', flags(30, 25), 'codegolf-js')]),
-    mgroup('polyglot-js', 'polyglot-js · enunciado por defecto', [mseries('polyglot-qwen4', 'qwen4', flags(48, 6), 'polyglot-js')]),
+    mgroup('codegolf-js', 'codegolf-js · prompt resuelve', [mseries('resuelve-qwen4', 'qwen4', flags(30, 21), 'codegolf-js'), mseries('resuelve-otro', 'otro', flags(30, 25), 'codegolf-js')]),
+    mgroup('polyglot-js', 'polyglot-js · prompt por defecto', [mseries('polyglot-qwen4', 'qwen4', flags(48, 6), 'polyglot-js')]),
   ],
   warnings: [], ...extra,
 }, { suitesDir: '/no/existe' });
@@ -110,8 +110,8 @@ const twoGroups = (extra = {}) => computeReport({
 test('con dos grupos hay un bloque por grupo con su etiqueta y los id son únicos', () => {
   const html = renderReport(twoGroups());
   assert.equal((html.match(/class="group"/g) ?? []).length, 2);
-  assert.match(html, /codegolf-js · enunciado resuelve/);
-  assert.match(html, /polyglot-js · enunciado por defecto/);
+  assert.match(html, /codegolf-js · prompt resuelve/);
+  assert.match(html, /polyglot-js · prompt por defecto/);
   const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(new Set(ids).size, ids.length);
   assert.match(html, /id="g0-capacidad"/);
@@ -146,7 +146,7 @@ test('desactivar un análisis lo quita de todos los grupos', () => {
   assert.equal((html.match(/-capacidad"/g) ?? []).length, 2);
 });
 
-test('una etiqueta de grupo hostil se oculta y los avisos de huellas se escapan', () => {
+test('una etiqueta de grupo hostil se oculta y los avisos de hashes se escapan', () => {
   const report = twoGroups();
   report.groups[0].label = '<script>alert(1)</script>';
   report.byModel.warnings = ['<img src=x onerror=alert(1)>'];
@@ -183,11 +183,11 @@ const polyTask = (instructions, titles) => ({
   'hidden/a.spec.js': titles.map((title) => `test(${JSON.stringify(title)}, () => {});`).join('\n'),
 });
 const oneGroup = (suitesDir, extra = {}) => computeReport({
-  groups: [mgroup('polyglot-js', 'polyglot-js · enunciado por defecto', [mseries('a', 'qwen4', [true, false], 'polyglot-js', extra)])],
+  groups: [mgroup('polyglot-js', 'polyglot-js · prompt por defecto', [mseries('a', 'qwen4', [true, false], 'polyglot-js', extra)])],
   warnings: [],
 }, { suitesDir });
 
-test('por tarea trae un details por tarea con enunciado, tests, resultados por serie y fuente', (t) => {
+test('por tarea trae un details por tarea con prompt, tests, resultados por serie y fuente', (t) => {
   const dir = suitesWith(t, 'polyglot-js', { t1: polyTask('Haz el zipper.', ['sube', 'baja']), t2: polyTask('Otra.', ['x']) }, { commit: 'abc123' });
   const html = renderReport(oneGroup(dir), { analyses: ['por-tarea'] });
   assert.equal((html.match(/<details class="task"/g) ?? []).length, 2);
@@ -199,7 +199,7 @@ test('por tarea trae un details por tarea con enunciado, tests, resultados por s
   assert.match(html, /Aider-AI\/polyglot-benchmark[^<]*abc123/);
 });
 
-test('títulos y enunciados con HTML se escapan y no pueden cerrar el pre', (t) => {
+test('títulos y prompts con HTML se escapan y no pueden cerrar el pre', (t) => {
   const dir = suitesWith(t, 'polyglot-js', { t1: polyTask('</pre><script>alert(1)</script>', ['<img src=x onerror=1>']), t2: polyTask('ok', ['y']) });
   const html = renderReport(oneGroup(dir), { analyses: ['por-tarea'] });
   assert.doesNotMatch(html, /<script>alert|<img src=x/);
@@ -242,7 +242,7 @@ const withExtension = {
   },
 };
 
-test('configuracion: una columna por serie, extensiones y skills con versión y huella, y ≠ donde difieren', () => {
+test('configuracion: una columna por serie, extensiones y skills con versión y hash, y ≠ donde difieren', () => {
   const report = computeReport({
     groups: [mgroup('polyglot-js', 'p', [mseries('bare', 'qwen4', [true], 'polyglot-js'), mseries('sp', 'qwen4', [true], 'polyglot-js', withExtension)])],
     warnings: [],
@@ -272,7 +272,7 @@ test('los tests pasados de una tarea se escapan aunque el registro traiga texto'
   assert.doesNotMatch(html, /<img src=x|<b>/);
 });
 
-test('dos series del mismo modelo y brazo en un grupo se distinguen por color', () => {
+test('dos series del mismo modelo y arm en un grupo se distinguen por color', () => {
   const g = mgroup('polyglot-js', 'p', [mseries('m1-a', 'm', [true], 'polyglot-js'), mseries('m1-b', 'm', [true], 'polyglot-js')]);
   const html = renderReport(computeReport({ groups: [g], warnings: [] }, { suitesDir: '/no/existe' }), { analyses: ['capacidad'] });
   const colors = [...html.matchAll(/class="sw" style="background:(var\(--s\d\))"/g)].map((m) => m[1]);
@@ -280,8 +280,8 @@ test('dos series del mismo modelo y brazo en un grupo se distinguen por color', 
   assert.notEqual(colors[0], colors[1]);
 });
 
-test('la vista por modelo habla de corridas, no de tareas', () => {
+test('la vista por modelo habla de runs, no de tareas', () => {
   const html = renderReport(twoGroups());
-  assert.match(html, /27 de 78 corridas/);
+  assert.match(html, /27 de 78 runs/);
   assert.doesNotMatch(html, /78 tareas/);
 });
