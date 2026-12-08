@@ -81,7 +81,7 @@ An experiment is a JSON file. Those in `experiments/` work as models. This is a 
 ```
 
 - `name`: the series name; results go to `results/<name>/`.
-- `suites`: one or several suites.
+- `suites`: one or several suites, or [your own sets](disena-tu-set.en.md).
 - `variable` and `values`: what is compared inside the experiment (for example `preset` with `bare` and `superpowers`). With a single value it is a plain series.
 - `fixed`: what does not change: model, thinking, statement, command limit.
 - `fixed.prompt`: the statement variant. In `codegolf-js`: `golf` (as short as possible), `solve` (only be correct) and `solve-tmp`. In `polyglot-js`: `solve` and `solve-tmp`. `solve-tmp` is `solve` plus a line that sends scratch files to `$TMPDIR` rather than `/tmp`, which the sandbox denies; it saves turns. Series with different variants are compared in separate groups.
@@ -172,6 +172,10 @@ pi-here-bench compare resuelve-qwen4 polyglot-qwen4 resuelve-inkling polyglot-in
 
 Series names are the folder names in `results/` (or those of the files the TUI left in `experiments/generados/`).
 
+## Your own tasks
+
+To measure your own cases (documents, extraction, translation…) create a set: `pi-here-bench new-set <id> --template <template>` and `pi-here-bench validate-set <id>`. Everything is in [Design your own set](disena-tu-set.en.md).
+
 ## Not there yet
 
-Analysing the runs' sessions with a model, and your own experiment sets in a format you define.
+Analysing the runs' sessions with a model.

@@ -81,7 +81,7 @@ Un experimento es un JSON. Los de `experiments/` sirven de modelo. Este es uno m
 ```
 
 - `name`: nombre de la serie; los resultados quedan en `results/<name>/`.
-- `suites`: una o varias suites.
+- `suites`: una o varias suites, o [sets propios](disena-tu-set.md).
 - `variable` y `values`: lo que se compara dentro del experimento (por ejemplo `preset` con `bare` y `superpowers`). Con un solo valor, es una serie simple.
 - `fixed`: lo que no cambia: modelo, razonamiento, prompt, límite de comandos.
 - `fixed.prompt`: la variante del prompt. En `codegolf-js`: `golf` (lo más corto posible), `solve` (solo que sea correcto) y `solve-tmp`. En `polyglot-js`: `solve` y `solve-tmp`. `solve-tmp` es `solve` más una línea que manda los archivos temporales a `$TMPDIR` y no a `/tmp`, que el sandbox niega; ahorra turnos. Las series con variantes distintas se comparan en grupos separados.
@@ -172,6 +172,10 @@ pi-here-bench compare resuelve-qwen4 polyglot-qwen4 resuelve-inkling polyglot-in
 
 Los nombres de las series son los de la carpeta en `results/` (o los de los archivos que el TUI dejó en `experiments/generados/`).
 
+## Tus propias tareas
+
+Para medir tus casos (documentos, extracción, traducción…) crea un set: `pi-here-bench new-set <id> --template <plantilla>` y `pi-here-bench validate-set <id>`. Todo está en [Diseña tu propio set](disena-tu-set.md).
+
 ## Aún no existe
 
-Analizar las sesiones de las ejecuciones con un modelo, y sets de experimentos propios en un formato definido por ti.
+Analizar las sesiones de las ejecuciones con un modelo.
