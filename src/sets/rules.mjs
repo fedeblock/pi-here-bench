@@ -172,3 +172,21 @@ export function runRules(rules, answer) {
   });
   return { pass: failed.length === 0, passed: rules.length - failed.length, total: rules.length, failed };
 }
+
+const quoted = (texts) => texts.map((one) => JSON.stringify(one)).join(', ');
+
+/** One readable line per rule, for a report of a public set. */
+export function describeRule(rule) {
+  switch (rule.type) {
+    case 'text': return `texto igual a ${JSON.stringify(rule.expected)}`;
+    case 'choice': return `opción ${rule.expected} entre ${rule.options.join(', ')}`;
+    case 'number': {
+      const tolerance = [rule.abs !== undefined && `±${rule.abs}`, rule.rel !== undefined && `±${rule.rel * 100}%`].filter(Boolean).join(' o ');
+      return `número ${rule.expected}${tolerance ? ` (${tolerance})` : ''}`;
+    }
+    case 'contains': return [rule.all && `contiene ${quoted(rule.all)}`, rule.none && `no contiene ${quoted(rule.none)}`].filter(Boolean).join('; ');
+    case 'regex': return `coincide con /${rule.pattern}/${rule.flags ?? ''}`;
+    case 'json': return `JSON con ${Object.entries(rule.fields).map(([path, field]) => `${path}: ${describeRule(field)}`).join('; ')}`;
+    default: return rule.type;
+  }
+}

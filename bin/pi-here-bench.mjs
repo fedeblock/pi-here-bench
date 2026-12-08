@@ -18,6 +18,7 @@ import { publishReport, readResults, summaryMarkdown, toCsv } from '../src/repor
 import { DEFAULT_ROOT } from '../src/runenv.mjs';
 import { makeConductor, runExperiment } from '../src/runner.mjs';
 import { openStore } from '../src/store.mjs';
+import { unpublishableSets } from '../src/sets/privacy.mjs';
 import { newSetCommand, validateSetCommand } from '../src/sets/commands.mjs';
 import { configureSets, suiteDirOf } from '../src/suites.mjs';
 import { tuiCommand } from '../src/tui/app.mjs';
@@ -88,6 +89,11 @@ function reportCommand(name, { results, publish }) {
     writeFileSync(csv, toCsv(found.records));
     console.log(`CSV local, con los títulos de los diálogos (no lo publiques): ${csv}`);
   } else {
+    const refused = unpublishableSets((found.manifest.experiment?.suites ?? []).map((suite) => suite.id), join(ROOT, 'sets'));
+    if (refused.length) {
+      console.error(`No se publica: ${refused.join('; ')}`);
+      return 1;
+    }
     publishReport(publish, found);
     console.log(`Carpeta para publicar: ${publish}`);
   }

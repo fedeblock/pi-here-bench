@@ -46,7 +46,7 @@ function modelView(groups) {
 }
 
 /** `aligned` is what `alignGroups` returns. */
-export function computeReport({ groups, warnings }, { suitesDir }) {
+export function computeReport({ groups, warnings }, { suitesDir, setsDir }) {
   // The entity is model + arm; a second series of the same entity in a group gets its own, so it can be told apart.
   const entities = [];
   const entityOf = new Map();
@@ -71,7 +71,7 @@ export function computeReport({ groups, warnings }, { suitesDir }) {
     key: group.key,
     label: group.label,
     suite: group.suite,
-    reference: loadReference({ suite: group.suite, suiteHash: group.suiteHash, tasks: [...new Set(group.tasks.map(taskId))], suitesDir }),
+    reference: loadReference({ suite: group.suite, suiteHash: group.suiteHash, tasks: [...new Set(group.tasks.map(taskId))], suitesDir, setsDir }),
   }));
   return {
     groups: reports,

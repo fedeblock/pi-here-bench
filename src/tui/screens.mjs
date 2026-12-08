@@ -31,6 +31,9 @@ const multi = (items) => ({ items, multi: true, cursor: 0, selected: [] });
 const single = (items) => ({ items, multi: false, cursor: 0, selected: [] });
 const picked = (state) => state.list.selected.map((index) => state.list.items[index]);
 
+// A set made by the user says so; one that cannot be read says why it will not run.
+const suiteLabel = (suite) => (suite.error ? `${suite.id}  [set con un error]` : `${suite.id}  (${suite.taskCount} tareas)${suite.kind === 'set' ? '  [set]' : ''}`);
+
 export function initial(ctx) {
   return { screen: 'menu', list: single(menuItems(ctx)), stack: [], message: '', picks: {}, settings: { ...DEFAULTS } };
 }
@@ -75,7 +78,7 @@ export function reduce(state, key, ctx) {
     case 'menu': return menu(state, key, ctx);
     case 'models': return choose(state, key, 'models', 'Elige al menos un modelo', (s) => go(s, 'suites', {
       picks: { ...s.picks, models: picked(s).map((item) => item.value.name) },
-      list: multi(ctx.suites.map((suite) => ({ label: `${suite.id}  (${suite.taskCount} tareas)`, value: suite }))),
+      list: multi(ctx.suites.map((suite) => ({ label: suiteLabel(suite), value: suite }))),
     }));
     case 'suites': return choose(state, key, 'suites', 'Elige al menos una suite', (s) => go(s, 'settings', {
       picks: { ...s.picks, suites: picked(s).map((item) => ({ id: item.value.id, tasks: 'default' })) },

@@ -12,6 +12,7 @@ import { ANALYSES, renderReport } from './html.mjs';
 export { ANALYSES };
 
 const DEFAULT_SUITES = fileURLToPath(new URL('../../data/suites', import.meta.url));
+const DEFAULT_SETS = fileURLToPath(new URL('../../sets', import.meta.url));
 const MAX_FILE_NAME = 120;
 
 // `a+b+c`, or the first 80 characters and a short hash of the whole when that is too long.
@@ -29,12 +30,12 @@ function defaultOpen(path) {
 }
 
 /** Exit code. Names are folders of `results`; throws on a name that is not one. */
-export async function compareCommand(names, { results, out, analyses = ANALYSES, open = false, openFn = defaultOpen, log = console.log, suitesDir = DEFAULT_SUITES } = {}) {
+export async function compareCommand(names, { results, out, analyses = ANALYSES, open = false, openFn = defaultOpen, log = console.log, suitesDir = DEFAULT_SUITES, setsDir = DEFAULT_SETS } = {}) {
   let html;
   try {
     for (const name of names) safeSegment(name, 'El experimento');
     const aligned = alignGroups(loadSeries(names.map((name) => join(results, name))));
-    html = renderReport(computeReport(aligned, { suitesDir }), { analyses });
+    html = renderReport(computeReport(aligned, { suitesDir, setsDir }), { analyses });
   } catch (error) {
     log(`No se puede comparar: ${error.message}`);
     return 1;

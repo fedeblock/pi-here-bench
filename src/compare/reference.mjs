@@ -3,6 +3,8 @@
 // text: nothing of the suite is run or imported.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { hashSet, loadSetMeta, loadSetTask } from '../sets/load.mjs';
+import { describeRule } from '../sets/rules.mjs';
 
 const MAX_TEXT = 4000;
 const MAX_EXAMPLE = 80;
@@ -50,12 +52,53 @@ function oneTask(suite, folder) {
   };
 }
 
+const BUILT_IN = ['codegolf-js', 'polyglot-js'];
+const SET_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+// A custom set explains itself only when its author made it public: then its prompts and
+// the readable form of its rules go in. reference.txt is never read, and a private set
+// contributes nothing at all.
+function setReference({ suite, suiteHash, tasks, setsDir }, empty) {
+  if (!setsDir || !SET_ID.test(suite)) return empty('sin referencia: el set no se encuentra');
+  const dir = join(setsDir, suite);
+  let meta;
+  try {
+    meta = loadSetMeta(dir);
+  } catch {
+    return empty('sin referencia: el set ya no existe o no se pudo leer');
+  }
+  if (!meta.public) return empty('sin referencia (set privado)');
+  let now;
+  try {
+    now = hashSet(dir);
+  } catch {
+    return empty('sin referencia: no se pudo leer el set');
+  }
+  if (now !== suiteHash) return empty('sin referencia: el set no coincide con la ejecución (cambió desde entonces)');
+  const byTask = {};
+  for (const id of tasks) {
+    if (!TASK_ID.test(id)) continue;
+    try {
+      const task = loadSetTask(dir, id);
+      byTask[id] = {
+        name: id,
+        text: clip(task.promptText, MAX_TEXT),
+        tests: task.rules ? { count: task.rules.length, titles: task.rules.map(describeRule), examples: null } : { count: null, titles: null, examples: null },
+      };
+    } catch {
+      // an unreadable task is left out; the others stay
+    }
+  }
+  return { source: `set propio «${meta.title}»`, note: null, byTask };
+}
+
 /**
  * `tasks` are task ids without the repetition (`zipper`, `02`). Never throws:
  * what cannot be read is left out, and `note` says why when nothing matches the run.
  */
-export function loadReference({ suite, suiteHash, tasks, suitesDir }) {
+export function loadReference({ suite, suiteHash, tasks, suitesDir, setsDir }) {
   const empty = (note) => ({ source: null, note, byTask: {} });
+  if (!BUILT_IN.includes(String(suite))) return setReference({ suite: String(suite), suiteHash, tasks, setsDir }, empty);
   const dir = join(suitesDir, String(suite));
   let meta;
   try {
