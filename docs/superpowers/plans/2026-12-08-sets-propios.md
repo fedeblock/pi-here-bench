@@ -33,7 +33,7 @@ Lo que el diseño implica y las pruebas de cada tarea deben fijar:
 
 ---
 
-### Tarea 1: reglas declarativas
+### Task 1: reglas declarativas
 
 **Archivos:** crear `src/sets/rules.mjs`, `test/sets-rules.test.mjs`.
 
@@ -54,7 +54,7 @@ Lo que el diseño implica y las pruebas de cada tarea deben fijar:
 - [ ] **Paso 4:** misma orden. Esperado: PASA. Suite completa verde.
 - [ ] **Paso 5:** commit `feat: reglas declarativas de los sets`.
 
-### Tarea 2: carga, hash y prompt del set
+### Task 2: carga, hash y prompt del set
 
 **Archivos:** crear `src/sets/load.mjs`, `test/sets-load.test.mjs`.
 
@@ -74,7 +74,7 @@ Lo que el diseño implica y las pruebas de cada tarea deben fijar:
 - [ ] **Paso 4:** misma orden. Esperado: PASA. Suite completa verde.
 - [ ] **Paso 5:** commit `feat: carga, hash y prompt de los sets`.
 
-### Tarea 3: la suite genérica y su registro
+### Task 3: la suite genérica y su registro
 
 **Archivos:** crear `src/sets/suite.mjs`, `test/sets-suite.test.mjs`; modificar `src/suites.mjs`, `src/preflight.mjs` (líneas 88-111 y 440), `src/experiment.mjs` (línea 68), `bin/pi-here-bench.mjs` (línea 158 y arranque), `src/tui/app.mjs` (línea 79), `.gitignore`.
 
@@ -91,7 +91,7 @@ Lo que el diseño implica y las pruebas de cada tarea deben fijar:
 - [ ] **Paso 4:** misma orden y `npm test`. Esperado: PASA, sin regresiones.
 - [ ] **Paso 5:** commit `feat: los sets se registran como suites`.
 
-### Tarea 4: criterio por script (B)
+### Task 4: criterio por script (B)
 
 **Archivos:** crear `src/sets/check-script.mjs`, `src/sets/check-harness.mjs`, `test/sets-check-script.test.mjs`; modificar `src/sets/suite.mjs`.
 
@@ -107,7 +107,7 @@ Lo que el diseño implica y las pruebas de cada tarea deben fijar:
 - [ ] **Paso 4:** misma orden y `npm test`. Esperado: PASA.
 - [ ] **Paso 5:** commit `feat: criterio por script en el sandbox del calificador`.
 
-### Tarea 5: `new-set` y plantillas
+### Task 5: `new-set` y plantillas
 
 **Archivos:** crear `src/sets/templates.mjs`, `test/sets-templates.test.mjs`; modificar `bin/pi-here-bench.mjs` (uso y despacho).
 
@@ -122,7 +122,7 @@ Lo que el diseño implica y las pruebas de cada tarea deben fijar:
 - [ ] **Paso 4:** misma orden y `npm test`. Esperado: PASA.
 - [ ] **Paso 5:** commit `feat: new-set con cuatro plantillas`.
 
-### Tarea 6: `validate-set`
+### Task 6: `validate-set`
 
 **Archivos:** crear `src/sets/validate.mjs`, `test/sets-validate.test.mjs`; modificar `bin/pi-here-bench.mjs`.
 
@@ -138,7 +138,7 @@ Lo que el diseño implica y las pruebas de cada tarea deben fijar:
 - [ ] **Paso 4:** misma orden y `npm test`. Esperado: PASA.
 - [ ] **Paso 5:** commit `feat: validate-set avisa de criterios laxos`.
 
-### Tarea 7: privacidad del informe y de la publicación
+### Task 7: privacidad del informe y de la publicación
 
 **Archivos:** modificar `src/compare/reference.mjs`, `src/compare/assemble.mjs`, `src/compare/command.mjs`, `bin/pi-here-bench.mjs` (`report --publish`), `src/tui/screens.mjs` y `src/tui/app.mjs` (listado); pruebas en `test/compare-reference.test.mjs`, `test/compare-command.test.mjs`, `test/report.test.mjs`.
 
@@ -154,7 +154,7 @@ Lo que el diseño implica y las pruebas de cada tarea deben fijar:
 - [ ] **Paso 4:** misma orden y `npm test`. Esperado: PASA.
 - [ ] **Paso 5:** commit `feat: los sets privados no salen en informes ni publicaciones`.
 
-### Tarea 8: una ejecución completa con un set
+### Task 8: una ejecución completa con un set
 
 **Archivos:** crear `test/sets-experiment.test.mjs`.
 
@@ -166,7 +166,7 @@ Lo que el diseño implica y las pruebas de cada tarea deben fijar:
 - [ ] **Paso 4:** `npm test` completa. Esperado: PASA, sin regresiones en las suites incluidas.
 - [ ] **Paso 5:** commit `test: ejecución de extremo a extremo con un set propio`.
 
-### Tarea 9: documentación
+### Task 9: documentación
 
 **Archivos:** crear `docs/disena-tu-set.md`, `docs/disena-tu-set.en.md`; modificar `README.md`, `README.en.md` (enlace y respuesta de las preguntas frecuentes: pasa de «lo siguiente» a «ya puedes»), `docs/guia-de-uso.md`, `docs/guia-de-uso.en.md` (órdenes nuevas), `docs/deuda-tecnica.md` (Python y modelo juez como pendientes).
 
