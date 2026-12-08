@@ -80,7 +80,7 @@ async function must(what, action) {
 
 // ---- suites and tasks ----
 
-function loadSuites(experiment, root) {
+export function loadSuites(experiment, root) {
   const tasks = {};
   const suites = experiment.suites.map(({ id, tasks: ids }) => {
     let suite;
