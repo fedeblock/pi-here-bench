@@ -18,6 +18,7 @@ import { publishReport, readResults, summaryMarkdown, toCsv } from '../src/repor
 import { DEFAULT_ROOT } from '../src/runenv.mjs';
 import { makeConductor, runExperiment } from '../src/runner.mjs';
 import { openStore } from '../src/store.mjs';
+import { newSetCommand } from '../src/sets/commands.mjs';
 import { configureSets, suiteDirOf } from '../src/suites.mjs';
 import { tuiCommand } from '../src/tui/app.mjs';
 
@@ -27,6 +28,7 @@ const USAGE = `Uso: pi-here-bench import codegolf|polyglot
      pi-here-bench run <experimento.json> [--results <carpeta>]
      pi-here-bench pause <nombre> [--results <carpeta>]
      pi-here-bench report <nombre> [--results <carpeta>] [--publish <carpeta nueva>]
+     pi-here-bench new-set <id> --template extraccion|opcion-multiple|pregunta-sobre-documentos|traduccion [--sets <carpeta>]
      pi-here-bench tui
      pi-here-bench compare <nombre>... [--results <carpeta>] [--out <archivo.html>] [--analyses a,b] [--open]
 
@@ -176,6 +178,7 @@ async function main(argv) {
       options: {
         results: { type: 'string' }, 'rehearsal-upstream': { type: 'string' }, publish: { type: 'string' },
         out: { type: 'string' }, analyses: { type: 'string' }, open: { type: 'boolean' },
+        template: { type: 'string' }, sets: { type: 'string' },
       },
     });
   } catch (error) {
@@ -186,6 +189,18 @@ async function main(argv) {
   if ((values.out !== undefined || values.analyses !== undefined || values.open) && command !== 'compare') {
     console.error(USAGE);
     return 2;
+  }
+  const isSetCommand = command === 'new-set';
+  if ((values.template !== undefined || values.sets !== undefined) && !isSetCommand) {
+    console.error(USAGE);
+    return 2;
+  }
+  if (isSetCommand) {
+    if (!argument || rest.length || values.results !== undefined || values['rehearsal-upstream'] !== undefined || values.publish !== undefined) {
+      console.error(USAGE);
+      return 2;
+    }
+    return newSetCommand({ id: argument, template: values.template, setsDir: values.sets === undefined ? join(ROOT, 'sets') : resolve(values.sets) });
   }
   const results = values.results === undefined ? undefined : resolve(values.results);
   const rehearsalUpstream = values['rehearsal-upstream'];
