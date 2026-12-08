@@ -17,7 +17,7 @@ Esto es lo que sale. Cuatro modelos locales en el mismo equipo, con las ejecucio
 | `qwen38-bench:27b-mlx`       | 23                | 13               |
 | `qwen4-bench:35b-a3b-nvfp4`  | 21                | 6                |
 
-No es una clasificación: con 10 y 48 tareas muchos intervalos se solapan, y las dos suites no tienen la misma dificultad. [Informe completo y condiciones](docs/resultados/modelos-locales/README.md).
+No es una clasificación: con 10 y 48 tareas muchos intervalos se solapan, y las dos suites no tienen la misma dificultad. [Informe en línea](https://fedeblock.github.io/cuatro-modelos-locales/informe-comparativo.html) y [condiciones](docs/resultados/modelos-locales/README.md).
 
 ## Pruébalo
 

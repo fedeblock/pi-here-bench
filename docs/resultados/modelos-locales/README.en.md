@@ -2,7 +2,7 @@
 
 [Español](README.md) · **English**
 
-A comparison report of four local models with `pi`, on two programming suites, on the same machine and under the same conditions except the model. The report is a single offline HTML file: [`informe.html`](informe.html) (download it and open it in a browser; GitHub only shows its source).
+A comparison report of four local models with `pi`, on two programming suites, on the same machine and under the same conditions except the model. The report is a single offline HTML file. **[Read it online](https://fedeblock.github.io/cuatro-modelos-locales/informe-comparativo.html)**, or download [`informe.html`](informe.html) and open it in a browser (GitHub only shows its source).
 
 ## What it contains
 

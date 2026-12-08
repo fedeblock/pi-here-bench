@@ -2,7 +2,7 @@
 
 **Español** · [English](README.en.md)
 
-Informe comparativo de cuatro modelos locales con `pi`, en dos suites de programación, con el mismo equipo y las mismas condiciones salvo el modelo. El informe es un solo archivo HTML sin conexión: [`informe.html`](informe.html) (descárgalo y ábrelo en el navegador; GitHub solo muestra su código).
+Informe comparativo de cuatro modelos locales con `pi`, en dos suites de programación, con el mismo equipo y las mismas condiciones salvo el modelo. El informe es un solo archivo HTML sin conexión. **[Léelo en línea](https://fedeblock.github.io/cuatro-modelos-locales/informe-comparativo.html)**, o descarga [`informe.html`](informe.html) y ábrelo en el navegador (GitHub solo muestra su código).
 
 ## Qué contiene
 

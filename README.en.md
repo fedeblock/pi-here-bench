@@ -17,7 +17,7 @@ This is what comes out. Four local models on the same machine, with the runs tha
 | `qwen38-bench:27b-mlx`       | 23                | 13               |
 | `qwen4-bench:35b-a3b-nvfp4`  | 21                | 6                |
 
-It is not a ranking: with 10 and 48 tasks many intervals overlap, and the two suites differ in difficulty. [Full report and conditions](docs/resultados/modelos-locales/README.en.md).
+It is not a ranking: with 10 and 48 tasks many intervals overlap, and the two suites differ in difficulty. [Report online](https://fedeblock.github.io/cuatro-modelos-locales/informe-comparativo.html) and [conditions](docs/resultados/modelos-locales/README.en.md).
 
 ## Try it
 
