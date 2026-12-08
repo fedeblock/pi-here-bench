@@ -25,6 +25,7 @@ import { grade as gradePolyglot } from './polyglot/grade.mjs';
 import { prepareWork as preparePolyglotWork, readAllow as polyglotReadAllow } from './polyglot/work.mjs';
 import { buildPrompt as buildPolyglotPrompt, PROMPT_VERSION as POLYGLOT_PROMPT_VERSION } from './polyglot/prompt.mjs';
 import { TASKS as POLYGLOT_TASKS } from './polyglot/tasks.mjs';
+import { NAME as SET_ID } from './sets/load.mjs';
 import { makeSetSuite } from './sets/suite.mjs';
 
 export const SUITES = {
@@ -62,7 +63,6 @@ SUITES['polyglot-js'] = {
 // Custom sets live in `sets/<id>/`; the folder is told once, at start-up. A set can
 // never take the id of a built-in suite.
 let setsDir = null;
-const SET_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 export function configureSets(dir) {
   setsDir = dir;

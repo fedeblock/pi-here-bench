@@ -118,3 +118,24 @@ test('runRules cuenta passed y total y lista failed', () => {
   assert.equal(all.passed + all.failed.length, all.total);
   assert.equal(runRules(parseRules({ rules: [{ type: 'text', expected: 'x' }] }), 'x').pass, true);
 });
+
+test('rules: number entiende separadores de miles en español e inglés', () => {
+  for (const [answer, expected] of [['1.500', 1500], ['1,500', 1500], ['1.250,50', 1250.5], ['1,250.50', 1250.5], ['1 234 567', 1234567], ['3,5', 3.5], ['3.5', 3.5], ['1.500.000', 1500000]]) {
+    assert.equal(run({ type: 'number', expected }, answer).pass, true, `${answer} = ${expected}`);
+  }
+  assert.equal(run({ type: 'number', expected: 1500 }, '1.5').pass, false);
+  assert.equal(run({ type: 'number', expected: 1.5 }, '1.500').pass, true, 'la lectura decimal también cuenta');
+});
+
+test('parseRules: choice rechaza opciones que no son una sola palabra', () => {
+  for (const options of [['sí', 'no sé'], ['C++', 'Java'], ['A.1', 'B']]) {
+    assert.throws(() => parseRules({ rules: [{ type: 'choice', options, expected: options[0] }] }), (error) => error instanceof SetError && /regla 1.*una sola palabra/.test(error.message));
+  }
+});
+
+test('parseRules: regex con cuantificadores anidados se rechaza (retroceso catastrófico)', () => {
+  for (const pattern of ['^(\\w+\\s?)+$', '(a+)+b', '(.*)*x', '^(a|b*)*$']) {
+    assert.throws(() => parseRules({ rules: [{ type: 'regex', pattern }] }), (error) => error instanceof SetError && /regla 1.*anidad/.test(error.message), pattern);
+  }
+  assert.doesNotThrow(() => parseRules({ rules: [{ type: 'regex', pattern: '^\\d{4}-\\d{2}$' }, { type: 'regex', pattern: '^(foo|bar)+$' }, { type: 'regex', pattern: '\\(a+\\)+' }] }));
+});

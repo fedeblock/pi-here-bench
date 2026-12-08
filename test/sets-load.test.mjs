@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -132,4 +132,18 @@ test('buildSetPrompt: solve-tmp añade la línea de $TMPDIR', (t) => {
 test('buildSetPrompt: variante desconocida lanza', (t) => {
   const task = loadSetTask(makeSet(t, { tasks: { a: okTask } }), 'a');
   assert.throws(() => buildSetPrompt(task, 'golf'), /solve/);
+});
+
+test('hashSet ignora archivos de editor y de git (.swp, .#, ._, .git, copias ~) y no falla con enlaces de bloqueo', (t) => {
+  const dir = makeSet(t, { tasks: { a: okTask } });
+  const first = hashSet(dir);
+  mkdirSync(join(dir, '.git'));
+  writeFileSync(join(dir, '.git', 'HEAD'), 'ref');
+  writeFileSync(join(dir, 'tasks', 'a', '.prompt.md.swp'), 'x');
+  writeFileSync(join(dir, 'tasks', 'a', '._prompt.md'), 'x');
+  writeFileSync(join(dir, 'tasks', 'a', 'prompt.md~'), 'x');
+  symlinkSync('usuario@equipo.123', join(dir, 'tasks', 'a', '.#prompt.md'));
+  assert.equal(hashSet(dir), first);
+  symlinkSync('/etc/hosts', join(dir, 'tasks', 'a', 'enlace.txt'));
+  assert.throws(() => hashSet(dir), /enlaces simbólicos/);
 });

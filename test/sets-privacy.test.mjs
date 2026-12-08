@@ -27,7 +27,7 @@ function makeSets(t, meta = {}) {
   put('tasks/t1/prompt.md', PROMPT);
   put('tasks/t1/check.json', JSON.stringify({ rules: [{ type: 'text', expected: EXPECTED }, { type: 'choice', options: ['A', 'B'], expected: 'B' }] }));
   put('tasks/t1/reference.txt', REFERENCE);
-  return { sets, dir, hash: hashSet(dir) };
+  return { sets, dir, put, hash: hashSet(dir) };
 }
 
 const rec = (task) => ({
@@ -109,4 +109,14 @@ test('describeRule resume cada tipo de regla', () => {
   assert.match(describeRule({ type: 'contains', all: ['x'], none: ['y'] }), /x.*y/);
   assert.match(describeRule({ type: 'regex', pattern: '^a', flags: 'i' }), /\^a/);
   assert.match(describeRule({ type: 'json', fields: { 'a.b': { type: 'text', expected: 'z' } } }), /a\.b/);
+});
+
+test('un set público muestra también las tareas con guiones al final o dobles', (t) => {
+  const { sets, dir, put } = makeSets(t, { public: true });
+  put('tasks/q1-/prompt.md', 'p');
+  put('tasks/q1-/check.json', JSON.stringify({ rules: [{ type: 'text', expected: 'x' }] }));
+  put('tasks/a--b/prompt.md', 'p');
+  put('tasks/a--b/check.json', JSON.stringify({ rules: [{ type: 'text', expected: 'x' }] }));
+  const ref = loadReference({ suite: 'mi-set', suiteHash: hashSet(dir), tasks: ['t1', 'q1-', 'a--b'], suitesDir: '/no/existe', setsDir: sets });
+  assert.deepEqual(Object.keys(ref.byTask).sort(), ['a--b', 'q1-', 't1']);
 });

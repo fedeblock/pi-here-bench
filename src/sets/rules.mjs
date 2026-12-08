@@ -35,6 +35,9 @@ function checkText(rule, where) {
 function checkChoice(rule, where) {
   onlyKeys(rule, ['type', 'options', 'expected'], where);
   if (!isTexts(rule.options)) throw new SetError(`${where}: \`options\` debe ser una lista de textos`);
+  if (!rule.options.every((option) => /^[\p{L}\p{N}]+$/u.test(option))) {
+    throw new SetError(`${where}: cada opción de \`options\` debe ser una sola palabra (letras y números): se compara con la primera palabra de la respuesta`);
+  }
   if (!isText(rule.expected) || !rule.options.some((option) => option.toLowerCase() === rule.expected.toLowerCase())) {
     throw new SetError(`${where}: \`expected\` debe ser una de las \`options\``);
   }
@@ -53,9 +56,15 @@ function checkContains(rule, where) {
   if (rule.ignoreCase !== undefined && typeof rule.ignoreCase !== 'boolean') throw new SetError(`${where}: \`ignoreCase\` debe ser verdadero o falso`);
 }
 
+// A group that repeats inside and is repeated again: the classic catastrophic backtracking.
+const NESTED_QUANTIFIER = /\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)[+*{]/;
+
 function checkRegex(rule, where) {
   onlyKeys(rule, ['type', 'pattern', 'flags'], where);
   if (!isText(rule.pattern)) throw new SetError(`${where}: falta \`pattern\` (un texto)`);
+  if (NESTED_QUANTIFIER.test(rule.pattern)) {
+    throw new SetError(`${where}: la regex tiene cuantificadores anidados, como (a+)+: puede tardar sin fin con ciertas respuestas. Reescríbela sin repetir un grupo que ya repite`);
+  }
   try {
     new RegExp(rule.pattern, rule.flags ?? '');
   } catch (error) {
@@ -97,9 +106,23 @@ const ok = { ok: true };
 const normalize = (text, names = []) => names.reduce((value, name) => NORMALIZERS[name](value), text);
 const withoutFinalNewline = (text) => text.replace(/\r?\n$/, '');
 
-function numberIn(text) {
-  const match = /-?\d+(?:[.,]\d+)?/.exec(text);
-  return match ? Number(match[0].replace(',', '.')) : null;
+// Every way the first number of `text` can be read: "1.500" is 1500 or 1.5, "1.250,50" is 1250.5.
+function numbersIn(text) {
+  const match = /-?\d{1,3}(?:[ .,]\d{3})+(?:[.,]\d+)?|-?\d+(?:[.,]\d+)?/.exec(text);
+  if (!match) return [];
+  const token = match[0].replace(/\s/g, '');
+  const marks = [...token.matchAll(/[.,]/g)];
+  const readings = [];
+  if (new Set(marks.map((one) => one[0])).size === 2) {
+    const decimal = marks.at(-1).index;
+    readings.push(`${token.slice(0, decimal).replace(/[.,]/g, '')}.${token.slice(decimal + 1)}`);
+  } else if (marks.length > 1) {
+    readings.push(token.replace(/[.,]/g, ''));
+  } else {
+    readings.push(token.replace(',', '.'));
+    if (/^-?\d{1,3}[.,]\d{3}$/.test(token)) readings.push(token.replace(/[.,]/, ''));
+  }
+  return readings.map(Number).filter(Number.isFinite);
 }
 
 function judgeText(rule, answer) {
@@ -115,12 +138,15 @@ function judgeChoice(rule, answer) {
 }
 
 function judgeNumber(rule, answer) {
-  const got = numberIn(answer);
-  if (got === null) return fail('no hay ningún número en la respuesta');
-  const gap = Math.abs(got - rule.expected);
-  const within = (rule.abs !== undefined && gap <= rule.abs) || (rule.rel !== undefined && gap <= rule.rel * Math.abs(rule.expected));
+  const readings = numbersIn(answer);
+  if (!readings.length) return fail('no hay ningún número en la respuesta');
   const tolerant = rule.abs !== undefined || rule.rel !== undefined;
-  return (tolerant ? within : gap === 0) ? ok : fail('el número queda fuera de lo esperado');
+  const near = (got) => {
+    const gap = Math.abs(got - rule.expected);
+    if (!tolerant) return gap === 0;
+    return (rule.abs !== undefined && gap <= rule.abs) || (rule.rel !== undefined && gap <= rule.rel * Math.abs(rule.expected));
+  };
+  return readings.some(near) ? ok : fail('el número queda fuera de lo esperado');
 }
 
 function judgeContains(rule, answer) {

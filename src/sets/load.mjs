@@ -9,15 +9,15 @@ import { parseRules, SetError } from './rules.mjs';
 // Bump whenever the text a model receives changes: results would not compare.
 export const PROMPT_VERSION = 1;
 const SCRATCH_NOTE = 'Scratch files go in $TMPDIR, not /tmp: the sandbox denies writes to /tmp.';
-const BUILT_IN = ['codegolf-js', 'polyglot-js'];
-const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+export const BUILT_IN_SUITES = ['codegolf-js', 'polyglot-js'];
+export const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const DEFAULT_ANSWER = 'answer.txt';
 
 export function checkSetId(id) {
   if (typeof id !== 'string' || !NAME.test(id)) {
     throw new SetError(`El id del set ${JSON.stringify(id)} no vale: use minúsculas, números y guiones (hasta 40 caracteres, sin empezar por guion)`);
   }
-  if (BUILT_IN.includes(id)) throw new SetError(`El id "${id}" lo usa una suite incluida`);
+  if (BUILT_IN_SUITES.includes(id)) throw new SetError(`El id "${id}" lo usa una suite incluida`);
   return id;
 }
 
@@ -31,7 +31,8 @@ function checkTaskId(id) {
 function filesUnder(dir, prefix = '') {
   const found = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === '.DS_Store') continue;
+    // Editor, system and git leftovers (.swp, .#lock, ._x, .git, backups~) are not part of the set.
+    if (entry.name.startsWith('.') || entry.name.endsWith('~')) continue;
     const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
     if (entry.isSymbolicLink()) throw new SetError(`El set no puede contener enlaces simbólicos (${rel})`);
     if (entry.isDirectory()) found.push(...filesUnder(join(dir, entry.name), rel));
