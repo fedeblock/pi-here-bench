@@ -100,7 +100,7 @@ Desde la primera ejecución hasta la última:
 
 - No actualices `pi`, Ollama ni los plugins (extensiones y skills) de los presets.
 - `pi` y la aplicación de Ollama pueden actualizarse, y cualquier actualización detiene el experimento. No ejecutes `pi update` ni `ollama launch pi` (también puede actualizar `pi`) y no aceptes actualizaciones. En los ajustes de la aplicación de Ollama, desactiva «Auto-download updates».
-- No cambies de versión de Node (por ejemplo con `nvm`): forma parte de el hash del experimento.
+- No cambies de versión de Node (por ejemplo con `nvm`): forma parte del hash del experimento.
 - `ollama launch pi` puede reescribir `~/.pi/agent/models.json` entre una sesión de trabajo y otra: no lo ejecutes hasta terminar.
 - En Ollama solo puede estar cargado el modelo del experimento. Si hay otro, el banco se niega a arrancar o se detiene; `ollama ps` los lista y `ollama stop <nombre>` lo descarga.
 - No cambies el modelo, sus parámetros, el contexto, los ajustes de `pi`, el archivo del experimento ni el código del banco (`src/`, `bin/`, dependencias).
