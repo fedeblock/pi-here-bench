@@ -1,6 +1,6 @@
 # pi-here-bench
 
-[Español](README.md) · **English**
+[Español](README.md) · **English** · [Documentation index](docs/README.en.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Status: experimental](https://img.shields.io/badge/status-experimental-orange)](docs/estado-fases-0-2.en.md) [![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey)](#requirements) [![Node 20.12 or later](https://img.shields.io/badge/node-%E2%89%A520.12-brightgreen)](#requirements)
 
@@ -290,7 +290,7 @@ The names in quotes are the Spanish labels the report prints.
 - The benchmark calls `pi` directly; equivalence with `ollama launch pi` has not been checked.
 - `sandbox-exec` is marked as deprecated in macOS.
 - The model can query itself again through the proxy.
-- `pi` requests at most 16384 output tokens per answer; Ollama does not honour it: answers of up to 28976 tokens have been seen.
+- `pi` requests at most 16384 output tokens per answer; Ollama does not honour it (confirmed): 22 of 4119 saved answers exceeded it, up to 68650 tokens, with four different models. It does not bias the arms, but it lengthens runs; the bench does not enforce it (it would cut answers and change what is measured).
 - Every arm, `bare` included, can read every installed `pi` package and extension (the sandbox needs them). Before trusting "bare", look at `skills_read` in the CSV.
 - A hung Ollama (that does not answer but does not drop the connection) is recorded as `sin_tiempo`, not as a breakdown.
 - A detached process that wipes its environment and leaves the run folder would not be found.

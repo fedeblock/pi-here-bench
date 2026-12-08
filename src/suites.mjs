@@ -37,7 +37,7 @@ export const SUITES = {
     usesRhino: true,
     prepareWork: () => {},
     readAllow: () => [],
-    prompts: ['golf', 'solve'],
+    prompts: ['golf', 'solve', 'solve-tmp'],
   },
 };
 
@@ -53,7 +53,7 @@ SUITES['polyglot-js'] = {
   usesRhino: false,
   prepareWork: preparePolyglotWork,
   readAllow: polyglotReadAllow,
-  prompts: ['solve'],
+  prompts: ['solve', 'solve-tmp'],
 };
 
 export function getSuite(id) {

@@ -15,7 +15,7 @@ const have = existsSync(join(REAL, 'suite.json'));
 test('polyglot-js is wired in the registry with its own pieces', () => {
   const suite = getSuite('polyglot-js');
   assert.equal(suite.usesRhino, false);
-  assert.deepEqual(suite.prompts, ['solve']);
+  assert.deepEqual(suite.prompts, ['solve', 'solve-tmp']);
   assert.equal(suite.solutionFile({ solutionFile: 'bob.js' }), 'bob.js');
   assert.equal(suite.defaultTasks.length, 48);
 });

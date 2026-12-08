@@ -21,7 +21,17 @@ test('it never mentions the spec, the reference, size, or Rhino', () => {
   for (const word of [/bob\.spec/, /proof/, /\.meta/, /bytes/i, /as few/i, /rhino/i]) assert.doesNotMatch(prompt, word);
 });
 
-test('only the solve variant exists', () => {
+test('only the solve and solve-tmp variants exist', () => {
   assert.equal(buildPrompt(task, 'solve'), buildPrompt(task));
   assert.throws(() => buildPrompt(task, 'golf'), /variante/);
+});
+
+test('solve-tmp is solve plus a line that sends scratch files to $TMPDIR, never /tmp (DT-2)', () => {
+  const plain = buildPrompt(task, 'solve');
+  const tmp = buildPrompt(task, 'solve-tmp');
+  assert.notEqual(tmp, plain);
+  assert.match(tmp, /\$TMPDIR/);
+  assert.match(tmp, /not \/tmp|never \/tmp/i);
+  assert.doesNotMatch(plain, /TMPDIR/);
+  assert.equal(tmp.replace(/^.*TMPDIR.*\n/m, ''), plain);
 });

@@ -14,20 +14,20 @@
 
 ## DT-2: el sandbox niega `/tmp`
 
-- **Apuntado:** 2026-11-30. **Estado:** pendiente.
-- **Qué pasa:** el modelo escribe en `/tmp` o abrevia `/private/tmp/…` como `/tmp/…` y recibe «Operation not permitted». En `superpowers-contra-bare` hubo algún permiso denegado en 20 de 30 corridas de cada brazo (no todos por `/tmp`).
-- **Por qué importa:** gasta turnos y tokens que en el uso normal no se gastarían.
-- **Cuidado:** cambiar el sandbox cambia la huella; hacerlo entre experimentos.
-- **Prioridad:** antes del próximo experimento.
+- **Apuntado:** 2026-11-30. **Estado:** resuelto el 2026-12-08, sin cambiar el sandbox.
+- **Qué pasa:** el modelo escribe en `/tmp` o abrevia `/private/tmp/…` como `/tmp/…` y recibe «Operation not permitted». Hubo denegaciones en 29 de 60 sesiones de `superpowers-contra-bare` y en 12 de 30 de `resuelve-qwen4`; casi todas, escrituras literales a `/tmp/<archivo>`.
+- **Por qué no se abre `/tmp`:** es una carpeta compartida entre corridas; un archivo de una corrida podría contaminar la siguiente.
+- **Qué se hizo:** variante de enunciado `solve-tmp` (en `codegolf-js` y `polyglot-js`): `solve` más una línea que manda los temporales a `$TMPDIR`. No toca las series existentes y `compare` las separa en grupos distintos. El sandbox no cambió, así que su huella tampoco.
+- **Qué falta:** ninguna serie ha usado aún `solve-tmp`; no se ha medido cuántas denegaciones evita.
 
 ## DT-3: el tope de salida no se respeta
 
-- **Apuntado:** 2026-11-30. **Estado:** pendiente.
-- **Qué pasa:** `pi` pide 16384 tokens como máximo y hubo respuestas de hasta 28976.
-- **Qué falta:** corregir el texto «sin confirmar» del informe (`src/report.mjs`) y del README, y decidir si el intermediario debe imponer el tope.
+- **Apuntado:** 2026-11-30. **Estado:** resuelto el 2026-12-08 (documentado; el banco no lo impone).
+- **Qué pasa:** `pi` envía `max_completion_tokens: 16384`. De 4119 respuestas guardadas, 22 lo superaron, hasta 68650 tokens, con cuatro modelos y siete series distintos. Queda confirmado que Ollama no lo respeta.
+- **Qué se hizo:** corregidos el texto del informe publicado y los README (ya no dice «sin confirmar»).
+- **Decisión:** el intermediario no impone el tope. Cortaría respuestas a mitad del razonamiento y cambiaría lo que se mide. Si se quisiera, habría que añadir `max_tokens` (Ollama lo honra, sin comprobar aquí) y tratarlo como un ajuste fijo del experimento.
 
 ## DT-4: no hay límite de tiempo por comando
 
-- **Apuntado:** 2026-11-30. **Estado:** por decidir.
-- **Qué pasa:** una prueba escrita por el modelo puede consumir casi todo el tiempo de la corrida (4 corridas por brazo con más de 10 minutos en herramientas).
-- **Duda:** es conducta real de `pi`; limitarla cambiaría lo que se mide.
+- **Apuntado:** 2026-11-30. **Estado:** resuelto (commit `132058e`).
+- **Qué se hizo:** `fixed.commandTimeoutSec` carga una extensión de `pi` que limita cada comando `bash`. Es opcional, queda en el manifiesto y `compare` avisa si difiere entre series. Las series sin ese campo conservan la conducta original de `pi`.

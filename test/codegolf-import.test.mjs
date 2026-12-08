@@ -261,3 +261,14 @@ test('the solve prompt asks for correctness, not for size', () => {
   assert.doesNotMatch(solve, /bytes|byte of the file|short/i);
   assert.equal(buildPrompt(task, 'golf'), buildPrompt(task));
 });
+
+test('solve-tmp is the solve prompt plus a line that sends scratch files to $TMPDIR, never /tmp (DT-2)', () => {
+  const task = { name: 'n', statement: 's', inputs: [], output: { type: 't', description: 'd' }, rhino: '1.7.7' };
+  const plain = buildPrompt(task, 'solve');
+  const tmp = buildPrompt(task, 'solve-tmp');
+  assert.match(tmp, /\$TMPDIR/);
+  assert.match(tmp, /not \/tmp|never \/tmp/i);
+  assert.doesNotMatch(plain, /TMPDIR/);
+  assert.equal(tmp.replace(/^.*TMPDIR.*\n/m, ''), plain);
+  assert.doesNotMatch(tmp, /bytes|byte of the file|short/i);
+});

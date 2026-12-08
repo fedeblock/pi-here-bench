@@ -355,3 +355,15 @@ test('a single arm: every run is a complete block and the summary has one column
   assert.equal(summarize(records, experiment).byArm.bare.n, 2);
   assert.match(summaryMarkdown({ ...MANIFEST, experiment }, records), /\| {1,2}\| bare \|\n/);
 });
+
+test('the published summary says the output cap is confirmed not to be honoured, not "sin confirmar" (DT-3)', (t) => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'report-cap-')));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const manifest = { ...MANIFEST, model: { ...MANIFEST.model, maxOutputTokens: { value: 16384, source: 'pi' } } };
+  publishReport(join(base, 'out'), { manifest, fingerprint: 'f', records: fourRecords() },
+    { home: '/nonexistent-home', identity: { user: 'nadie-aqui', host: 'ningun-equipo.local' } });
+  const text = readFileSync(join(base, 'out', 'resumen.md'), 'utf8');
+  assert.match(text, /Tokens de salida pedidos por respuesta: `16384`/);
+  assert.doesNotMatch(text, /sin confirmar/);
+  assert.match(text, /Ollama no lo respeta/);
+});

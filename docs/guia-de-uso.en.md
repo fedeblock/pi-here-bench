@@ -84,6 +84,7 @@ An experiment is a JSON file. Those in `experiments/` work as models. This is a 
 - `suites`: one or several suites.
 - `variable` and `values`: what is compared inside the experiment (for example `preset` with `bare` and `superpowers`). With a single value it is a plain series.
 - `fixed`: what does not change: model, thinking, statement, command limit.
+- `fixed.prompt`: the statement variant. In `codegolf-js`: `golf` (as short as possible), `solve` (only be correct) and `solve-tmp`. In `polyglot-js`: `solve` and `solve-tmp`. `solve-tmp` is `solve` plus a line that sends scratch files to `$TMPDIR` rather than `/tmp`, which the sandbox denies; it saves turns. Series with different variants are compared in separate groups.
 
 For another model, copy an experiment and change `name` and `fixed.model`. If the model does not reason, set `fixed.thinking` to `"off"`. The model must be declared in `models.json`.
 

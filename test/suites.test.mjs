@@ -9,7 +9,7 @@ test('codegolf-js is registered with what the bench used to assume', () => {
   assert.deepEqual(suite.defaultTasks, DEFAULT_TASKS);
   assert.equal(suite.solutionFile({}), 'solution.js');
   assert.equal(suite.usesRhino, true);
-  assert.deepEqual(suite.prompts, ['golf', 'solve']);
+  assert.deepEqual(suite.prompts, ['golf', 'solve', 'solve-tmp']);
   assert.deepEqual(suite.readAllow('/x'), []);
   for (const name of ['loadTask', 'buildPrompt', 'gradeFn', 'prepareWork']) assert.equal(typeof suite[name], 'function', name);
 });

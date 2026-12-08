@@ -244,7 +244,7 @@ function reproducibilityLines(manifest, records) {
     `- Cuantización: ${code(model.quantization)}`,
     `- Parámetros del modelo: ${codes(model.parameters ?? [])}`,
     `- Contexto efectivo: ${code(model.contextLength)} tokens`,
-    `- Tokens de salida pedidos por respuesta: ${code(output.value)} (${output.source ?? NONE}). Ollama parece no respetarlo (sin confirmar).`,
+    `- Tokens de salida pedidos por respuesta: ${code(output.value)} (${output.source ?? NONE}). Ollama no lo respeta: hay respuestas más largas (ver «Límites conocidos» del README).`,
     `- Razonamiento: ${code(experiment.fixed?.thinking)}`,
     `- Límite de tiempo por corrida: ${code(experiment.timeLimitSec)} s; repeticiones: ${code(experiment.reps)}`,
     `- pi: ${code(manifest.pi?.version)}`,

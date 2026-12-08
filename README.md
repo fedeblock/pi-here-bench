@@ -1,6 +1,6 @@
 # pi-here-bench
 
-**Español** · [English](README.en.md)
+**Español** · [English](README.en.md) · [Índice de la documentación](docs/README.md)
 
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE) [![Estado: experimental](https://img.shields.io/badge/estado-experimental-orange)](docs/estado-fases-0-2.md) [![Plataforma: macOS](https://img.shields.io/badge/plataforma-macOS-lightgrey)](#requisitos) [![Node 20.12 o posterior](https://img.shields.io/badge/node-%E2%89%A520.12-brightgreen)](#requisitos)
 
@@ -288,7 +288,7 @@ Corre contra un Ollama falso (`test/fake-ollama.mjs`). Los resultados van a `res
 - El banco llama a `pi` directamente; no se ha comprobado que equivalga a `ollama launch pi`.
 - `sandbox-exec` está marcado como obsoleto en macOS.
 - El modelo puede volver a consultarse a sí mismo a través del intermediario.
-- `pi` pide como máximo 16384 tokens de salida por respuesta; Ollama no lo respeta: se han visto respuestas de hasta 28976 tokens.
+- `pi` pide como máximo 16384 tokens de salida por respuesta; Ollama no lo respeta (confirmado): 22 de 4119 respuestas guardadas lo superaron, hasta 68650 tokens, con cuatro modelos distintos. No sesga entre brazos, pero alarga las corridas; el banco no lo impone (cortaría respuestas y cambiaría lo que se mide).
 - Todos los brazos, `bare` incluido, pueden leer todos los paquetes y extensiones de `pi` instalados (los necesita el sandbox). Antes de fiarte de «bare», mira `skills_read` en el CSV.
 - Un Ollama colgado (que no responde pero no corta) queda como `sin_tiempo`, no como avería.
 - Un proceso desvinculado que borre su entorno y salga de la carpeta de la corrida no se encontraría.
