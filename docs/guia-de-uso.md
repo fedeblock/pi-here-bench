@@ -4,7 +4,7 @@
 
 Para qué sirve la herramienta (capacidad de modelos locales en código y, a futuro, RAG, traducción, documentos sensibles o información médica) y qué mide hoy: [README, «Para qué sirve»](../README.md#para-qué-sirve).
 
-Esta guía lleva de cero a un informe comparativo. La instalación del modelo y de `pi` está en el [README](../README.md#preparar); aquí se parte de que ya está hecha.
+Esta guía lleva de cero a un informe comparativo. La instalación del modelo y de `pi` está en el [README](instalacion.md); aquí se parte de que ya está hecha.
 
 Todas las órdenes se ejecutan desde la carpeta `pi-here-bench`. Abreviamos `node bin/pi-here-bench.mjs` como `pi-here-bench`.
 
@@ -92,7 +92,7 @@ Para otro modelo, copia un experimento y cambia `name` y `fixed.model`. Si el mo
 pi-here-bench run experiments/resuelve-qwen4.json
 ```
 
-Guarda cada corrida al terminar. Para pausar: `Ctrl-C` una vez (termina la corrida en curso) o, desde otra terminal, `pi-here-bench pause resuelve-qwen4`. Para reanudar, repite la misma orden `run`. Los detalles de pausa y reanudación están en el [README](../README.md#pausar).
+Guarda cada corrida al terminar. Para pausar: `Ctrl-C` una vez (termina la corrida en curso) o, desde otra terminal, `pi-here-bench pause resuelve-qwen4`. Para reanudar, repite la misma orden `run`. Los detalles de pausa y reanudación están en el [README](operacion.md#pausar).
 
 ## 4. Ver el avance
 

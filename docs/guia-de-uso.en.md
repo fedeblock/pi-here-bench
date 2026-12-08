@@ -4,7 +4,7 @@
 
 What the tool is for (measuring what local models can do on code and, in the future, RAG, translation, sensitive documents or medical information) and what it measures today: [README, "What it is for"](../README.en.md#what-it-is-for).
 
-This guide takes you from zero to a comparison report. Installing the model and `pi` is in the [README](../README.en.md#setting-up); here we assume it is done.
+This guide takes you from zero to a comparison report. Installing the model and `pi` is in the [README](instalacion.en.md); here we assume it is done.
 
 Every command is run from the `pi-here-bench` folder. We abbreviate `node bin/pi-here-bench.mjs` as `pi-here-bench`. **The program's messages are in Spanish.**
 
@@ -92,7 +92,7 @@ For another model, copy an experiment and change `name` and `fixed.model`. If th
 pi-here-bench run experiments/resuelve-qwen4.json
 ```
 
-Each run is saved when it ends. To pause: `Ctrl-C` once (it finishes the current run) or, from another terminal, `pi-here-bench pause resuelve-qwen4`. To resume, run the same `run` command again. Pause and resume details are in the [README](../README.en.md#pause).
+Each run is saved when it ends. To pause: `Ctrl-C` once (it finishes the current run) or, from another terminal, `pi-here-bench pause resuelve-qwen4`. To resume, run the same `run` command again. Pause and resume details are in the [README](operacion.en.md#pause).
 
 ## 4. Follow progress
 
