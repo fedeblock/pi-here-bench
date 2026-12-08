@@ -2,7 +2,7 @@
 
 **Mide qué puede hacer de verdad tu modelo local, con tus condiciones y sin que tus datos salgan de tu equipo.**
 
-[Guía de uso](docs/guia-de-uso.md) | [Instalación](docs/instalacion.md) | [Operación](docs/operacion.md) | [Método y límites](docs/metodo-y-limites.md) | [Estado](docs/estado-fases-0-2.md)
+[Guía de uso](docs/guia-de-uso.md) | [Diseña tu set](docs/disena-tu-set.md) | [Instalación](docs/instalacion.md) | [Operación](docs/operacion.md) | [Método y límites](docs/metodo-y-limites.md) | [Estado](docs/estado-fases-0-2.md)
 
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE) [![Estado: experimental](https://img.shields.io/badge/estado-experimental-orange)](docs/estado-fases-0-2.md) [![Plataforma: macOS](https://img.shields.io/badge/plataforma-macOS-lightgrey)](docs/instalacion.md#requisitos) [![Node 20.12 o posterior](https://img.shields.io/badge/node-%E2%89%A520.12-brightgreen)](docs/instalacion.md#requisitos)
 
@@ -62,7 +62,7 @@ Una serie completa de Polyglot son 48 tareas por repetición; su duración depen
 
 **¿Qué mide hoy?** Programación: problemas de code golf y los ejercicios de Aider Polyglot, ambos en JavaScript, con corrección automática por tests. [Las suites](docs/guia-de-uso.md#2-importar-las-suites).
 
-**¿Sirve para RAG, traducción, documentos sensibles o información médica?** Sí. Podrás testear RAG, traducción, documentos sensibles o información médica con los tests correspondientes: tú defines las tareas y los criterios de corrección (declarativos o con un script), con plantillas y un validador que sugiere mejoras. Así el banco no se limita al código: sirve para analizar modelos locales en todos los casos donde los datos no pueden salir de tu equipo. Hoy vienen las suites de programación y los sets propios son lo siguiente que se construye. Un buen resultado en un test no prueba por sí solo que un modelo sea apto para uso clínico o legal.
+**¿Sirve para RAG, traducción, documentos sensibles o información médica?** Sí. Podrás testear RAG, traducción, documentos sensibles o información médica con los tests correspondientes: tú defines las tareas y los criterios de corrección (declarativos o con un script), con plantillas y un validador que sugiere mejoras. Así el banco no se limita al código: sirve para analizar modelos locales en todos los casos donde los datos no pueden salir de tu equipo. Vienen las suites de programación y puedes crear tus propios sets: [Diseña tu propio set](docs/disena-tu-set.md). Un buen resultado en un test no prueba por sí solo que un modelo sea apto para uso clínico o legal.
 
 **¿Funciona fuera de macOS?** No: usa `sandbox-exec`, `caffeinate` e `ioreg`.
 

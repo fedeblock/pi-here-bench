@@ -163,3 +163,17 @@ test('un fallo de preparación enseña el mensaje y vuelve a estar libre', () =>
   assert.match(text(s), /ya existe y es distinto/);
   assert.notEqual(s.chain, 'running');
 });
+
+test('la lista de suites marca los sets propios y avisa de los que tienen un error', () => {
+  const sets = ctx({ suites: [
+    { id: 'polyglot-js', kind: 'suite', taskCount: 48 },
+    { id: 'mi-set', kind: 'set', taskCount: 12 },
+    { id: 'roto', kind: 'set', taskCount: 0, error: 'falta set.json' },
+  ] });
+  const { state } = press(initial(sets), ['enter', 'space', 'enter'], sets);
+  assert.equal(state.screen, 'suites');
+  const t = text(state);
+  assert.match(t, /polyglot-js {2}\(48 tareas\)/);
+  assert.match(t, /mi-set {2}\(12 tareas\) {2}\[set\]/);
+  assert.match(t, /roto {2}\[set con un error\]/);
+});

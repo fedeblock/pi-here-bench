@@ -2,7 +2,7 @@
 
 **Measure what your local model can really do, under your conditions and without your data leaving your machine.**
 
-[Usage guide](docs/guia-de-uso.en.md) | [Installation](docs/instalacion.en.md) | [Operation](docs/operacion.en.md) | [Method and limits](docs/metodo-y-limites.en.md) | [Status](docs/estado-fases-0-2.en.md)
+[Usage guide](docs/guia-de-uso.en.md) | [Design your set](docs/disena-tu-set.en.md) | [Installation](docs/instalacion.en.md) | [Operation](docs/operacion.en.md) | [Method and limits](docs/metodo-y-limites.en.md) | [Status](docs/estado-fases-0-2.en.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Status: experimental](https://img.shields.io/badge/status-experimental-orange)](docs/estado-fases-0-2.en.md) [![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey)](docs/instalacion.en.md#requirements) [![Node 20.12 or later](https://img.shields.io/badge/node-%E2%89%A520.12-brightgreen)](docs/instalacion.en.md#requirements)
 
@@ -62,7 +62,7 @@ A full Polyglot series is 48 tasks per repetition; how long it takes depends on 
 
 **What does it measure today?** Programming: code-golf problems and the Aider Polyglot exercises, both in JavaScript, with automatic test-based correctness. [The suites](docs/guia-de-uso.en.md#2-import-the-suites).
 
-**Does it work for RAG, translation, sensitive documents or medical information?** Yes. You will be able to test RAG, translation, sensitive documents or medical information with the corresponding tests: you define the tasks and the correctness criteria (declarative or with a script), with templates and a validator that suggests improvements. So the bench is not limited to code: it lets you analyse local models in every case where the data cannot leave your machine. Today the programming suites are included and custom sets are the next thing being built. A good result on a test does not by itself prove that a model is fit for clinical or legal use.
+**Does it work for RAG, translation, sensitive documents or medical information?** Yes. You will be able to test RAG, translation, sensitive documents or medical information with the corresponding tests: you define the tasks and the correctness criteria (declarative or with a script), with templates and a validator that suggests improvements. So the bench is not limited to code: it lets you analyse local models in every case where the data cannot leave your machine. The programming suites are included and you can create your own sets: [Design your own set](docs/disena-tu-set.en.md). A good result on a test does not by itself prove that a model is fit for clinical or legal use.
 
 **Does it work outside macOS?** No: it uses `sandbox-exec`, `caffeinate` and `ioreg`.
 

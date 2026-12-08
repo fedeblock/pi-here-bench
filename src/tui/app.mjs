@@ -6,7 +6,7 @@ import { compareCommand } from '../compare/command.mjs';
 import { safeSegment } from '../matrix.mjs';
 import { loadSeries } from '../compare/load.mjs';
 import { listModels } from '../ollama.mjs';
-import { SUITES } from '../suites.mjs';
+import { listSuites } from '../suites.mjs';
 import { writeExperiments } from './experiments.mjs';
 import { runChain } from './launch.mjs';
 import { runTui } from './terminal.mjs';
@@ -76,7 +76,7 @@ export async function tuiCommand({ root, bin, results, baseUrl, stdin = process.
   const ctx = {
     ollamaOk,
     models,
-    suites: Object.entries(SUITES).map(([id, suite]) => ({ id, taskCount: suite.defaultTasks.length })),
+    suites: listSuites(),
     series: gatherSeries(results),
   };
   await runTui({ ctx, stdin, stdout, handlers: makeHandlers({ root, bin, results }) });

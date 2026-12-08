@@ -31,3 +31,10 @@
 
 - **Apuntado:** 2026-11-30. **Estado:** resuelto (commit `132058e`).
 - **Qué se hizo:** `fixed.commandTimeoutSec` carga una extensión de `pi` que limita cada comando `bash`. Es opcional, queda en el manifiesto y `compare` avisa si difiere entre series. Las series sin ese campo conservan la conducta original de `pi`.
+
+## DT-5: lo que los sets propios no cubren todavía
+
+- **Apuntado:** 2026-12-08. **Estado:** pendiente.
+- **Qué falta:** un modelo que juzgue respuestas libres (con su propio sesgo y coste, por eso se dejó fuera), criterios en Python, tareas de varios turnos, importar conjuntos públicos de datos y un editor gráfico.
+- **Por qué importa:** con reglas y scripts de Node se comprueba bien lo que tiene una respuesta cerrada (extracción, opción múltiple, números, formato). Una traducción o un resumen solo se comprueban de forma aproximada, con palabras clave.
+- **Qué hay:** [Diseña tu propio set](disena-tu-set.md).
