@@ -6,12 +6,12 @@ A comparison report of four local models with `pi`, on two programming suites, o
 
 ## What it contains
 
-| Model | Quantisation | code golf ("solve", 30 runs) | Polyglot JS (48 runs) | Total |
-|---|---|---|---|---|
-| `inkling-bench:26b-a5b` | nvfp4 | 25 | 5 | 30 of 78 |
-| `qwen38-adaptado-bench:q8_0` | Q8_0 | 25 | 14 | 39 of 78 |
-| `qwen38-bench:27b-mlx` | nvfp4 | 23 | 13 | 36 of 78 |
-| `qwen4-bench:35b-a3b-nvfp4` | nvfp4 | 21 | 6 | 27 of 78 |
+| Model                        | Quantisation | code golf ("solve", 30 runs) | Polyglot JS (48 runs) | Total    |
+|------------------------------|--------------|------------------------------|-----------------------|----------|
+| `inkling-bench:26b-a5b`      | nvfp4        | 25                           | 5                     | 30 of 78 |
+| `qwen38-adaptado-bench:q8_0` | Q8_0         | 25                           | 14                    | 39 of 78 |
+| `qwen38-bench:27b-mlx`       | nvfp4        | 23                           | 13                    | 36 of 78 |
+| `qwen4-bench:35b-a3b-nvfp4`  | nvfp4        | 21                           | 6                     | 27 of 78 |
 
 These are **counts of passing runs** (task × repetition), not percentages or a ranking. Code golf has 10 tasks × 3 repetitions and Polyglot 48 tasks × 1, so adding them does not give a score: the suites differ in difficulty. The report also gives each series' 95 % interval, time, tokens, efficiency, the classification of failures and the full configuration of each series.
 

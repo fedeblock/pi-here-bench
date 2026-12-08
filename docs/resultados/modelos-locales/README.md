@@ -6,12 +6,12 @@ Informe comparativo de cuatro modelos locales con `pi`, en dos suites de program
 
 ## Qué contiene
 
-| Modelo | Cuantización | code golf («solve», 30 corridas) | Polyglot JS (48 corridas) | Total |
-|---|---|---|---|---|
-| `inkling-bench:26b-a5b` | nvfp4 | 25 | 5 | 30 de 78 |
-| `qwen38-adaptado-bench:q8_0` | Q8_0 | 25 | 14 | 39 de 78 |
-| `qwen38-bench:27b-mlx` | nvfp4 | 23 | 13 | 36 de 78 |
-| `qwen4-bench:35b-a3b-nvfp4` | nvfp4 | 21 | 6 | 27 de 78 |
+| Modelo                       | Cuantización | code golf («solve», 30 corridas) | Polyglot JS (48 corridas) | Total    |
+|------------------------------|--------------|----------------------------------|---------------------------|----------|
+| `inkling-bench:26b-a5b`      | nvfp4        | 25                               | 5                         | 30 de 78 |
+| `qwen38-adaptado-bench:q8_0` | Q8_0         | 25                               | 14                        | 39 de 78 |
+| `qwen38-bench:27b-mlx`       | nvfp4        | 23                               | 13                        | 36 de 78 |
+| `qwen4-bench:35b-a3b-nvfp4`  | nvfp4        | 21                               | 6                         | 27 de 78 |
 
 Son **recuentos de corridas que pasan** (tarea × repetición), no porcentajes ni una clasificación. Code golf tiene 10 tareas × 3 repeticiones y Polyglot 48 tareas × 1, así que sumarlos no da una nota: las suites no tienen la misma dificultad. El informe da, además, el intervalo del 95 % de cada serie, el tiempo, los tokens, la eficiencia, la clasificación de los fallos y la configuración completa de cada serie.
 

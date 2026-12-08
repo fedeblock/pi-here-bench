@@ -6,54 +6,50 @@
 
 **Averigua qué puede hacer de verdad tu modelo local, con tus condiciones y sin que tus datos salgan de tu equipo.**
 
-`pi-here-bench` corre las mismas tareas con el agente [`pi`](https://pi.dev) y un modelo local de [Ollama](https://ollama.com), cambiando una sola cosa entre brazos (el preset de [`pi-here`](https://github.com/fedeblock/pi-here) o la respuesta automática), y mide cuántas pasan, cuánto tardan y cuántos tokens gastan. El resultado es un informe HTML de un solo archivo, sin conexión y sin rutas ni texto de tus sesiones.
+`pi-here-bench` corre las mismas tareas con el agente [`pi`](https://pi.dev) y un modelo local de [Ollama](https://ollama.com), cambiando una sola cosa entre brazos (el preset de [`pi-here`](https://github.com/fedeblock/pi-here) o la respuesta automática), y mide cuántas pasan, cuánto tardan y cuántos tokens gastan.
 
-**Un ejemplo real.** ¿Ayuda `superpowers` a un Qwen 3.8 27B local? En 60 corridas pasaron 19 y 20 de 30, con `superpowers` tardó un 38 % más y ninguna corrida llegó a leer una skill. [La nota](https://fedeblock.github.io/prueba-superpowers/informe.html) · [los datos y las salvedades](docs/resultados/superpowers-contra-bare/README.md).
+El resultado es un informe HTML de un solo archivo, sin conexión, sin rutas y sin texto de tus sesiones.
+
+> [!NOTE]
+> **Un ejemplo real.** ¿Ayuda `superpowers` a un Qwen 3.8 27B local? En 60 corridas pasaron 19 y 20 de 30, con `superpowers` tardó un 38 % más y ninguna corrida llegó a leer una skill.
+> [La nota](https://fedeblock.github.io/prueba-superpowers/informe.html) · [los datos y las salvedades](docs/resultados/superpowers-contra-bare/README.md) · [cuatro modelos locales comparados](docs/resultados/modelos-locales/README.md)
 
 ## Índice
 
-**Para qué: ¿qué problema resuelve y para quién?**
-
-| Quiero saber… | Dónde |
-|---|---|
-| Qué mide y por qué importa medir modelos locales | [Para qué sirve](#para-qué-sirve) |
-| Un resultado real | [Ejemplo real, arriba](#pi-here-bench) · [superpowers contra bare](docs/resultados/superpowers-contra-bare/README.md) · [qwen4 en bare](docs/resultados/qwen4-bare/README.md) · [cuatro modelos locales en code golf y Polyglot](docs/resultados/modelos-locales/README.md) |
-| Qué cubre hoy y qué no | [Estado y hoja de ruta](#estado-y-hoja-de-ruta) |
-
-**Por qué: ¿puedo fiarme de los números?**
-
-| Quiero saber… | Dónde |
-|---|---|
-| Cómo leer los números sin concluir de más | [Método y límites](docs/metodo-y-limites.md) |
-| Qué está probado y qué se aplazó | [Estado de las fases 0–2](docs/estado-fases-0-2.md) |
-| Cómo se calibró el calificador de code golf | [Calibración de Rhino](docs/calibracion-rhino.md) |
-| Por qué se diseñó así | [Diseños](docs/superpowers/specs/) · [Fase 0](docs/fase0.md) |
-| Qué queda pendiente | [Deuda técnica](docs/deuda-tecnica.md) |
-
-**Cómo: ¿cómo lo uso?**
-
-| Quiero… | Dónde |
-|---|---|
-| Probarlo en unos minutos | [Pruébalo](#pruébalo) |
-| Ir de cero a un informe, paso a paso | [Guía de uso](docs/guia-de-uso.md) |
-| Instalar el modelo, `pi` y los presets | [Instalación](docs/instalacion.md) |
-| Lanzar, pausar, reanudar, comparar y publicar | [Operación](docs/operacion.md) |
-| Resolver un error habitual | [Guía de uso, problemas habituales](docs/guia-de-uso.md#7-problemas-habituales) |
+| Bloque       | Quiero…                                      | Lee                                                                          |
+|--------------|----------------------------------------------|------------------------------------------------------------------------------|
+| **Para qué** | entender qué mide y por qué importa en local | [Para qué sirve](#para-qué-sirve)                                            |
+| **Para qué** | ver un resultado real: `superpowers`         | [superpowers contra bare](docs/resultados/superpowers-contra-bare/README.md) |
+| **Para qué** | ver un resultado real: cuatro modelos        | [Cuatro modelos locales](docs/resultados/modelos-locales/README.md)          |
+| **Para qué** | saber qué cubre hoy y qué no                 | [Estado y hoja de ruta](#estado-y-hoja-de-ruta)                              |
+| **Por qué**  | leer los números sin concluir de más         | [Método y límites](docs/metodo-y-limites.md)                                 |
+| **Por qué**  | saber qué está probado y qué se aplazó       | [Estado de las fases 0–2](docs/estado-fases-0-2.md)                          |
+| **Por qué**  | ver cómo se calibró el calificador           | [Calibración de Rhino](docs/calibracion-rhino.md)                            |
+| **Por qué**  | conocer el diseño                            | [Diseños](docs/superpowers/specs/)                                           |
+| **Por qué**  | conocer lo pendiente                         | [Deuda técnica](docs/deuda-tecnica.md)                                       |
+| **Cómo**     | probarlo en unos minutos                     | [Pruébalo](#pruébalo)                                                        |
+| **Cómo**     | ir de cero a un informe, paso a paso         | [Guía de uso](docs/guia-de-uso.md)                                           |
+| **Cómo**     | instalar el modelo, `pi` y los presets       | [Instalación](docs/instalacion.md)                                           |
+| **Cómo**     | lanzar, pausar, comparar y publicar          | [Operación](docs/operacion.md)                                               |
+| **Cómo**     | resolver un error habitual                   | [Problemas habituales](docs/guia-de-uso.md#7-problemas-habituales)           |
 
 ## Pruébalo
 
+> [!IMPORTANT]
 > Lee antes el [aviso de seguridad](#aviso-de-seguridad): el banco ejecuta código escrito por un modelo en tu equipo.
 
-Necesitas macOS, Node 20.12 o posterior, [`pi`](https://pi.dev), [Ollama](https://ollama.com) con algún modelo descargado y ese modelo declarado en `~/.pi/agent/models.json` ([cómo](docs/instalacion.md#3-el-modelo-en-pi)). Java solo hace falta para la suite de code golf.
+**Necesitas:** macOS · Node 20.12 o posterior · [`pi`](https://pi.dev) · [Ollama](https://ollama.com) con un modelo descargado y declarado en `~/.pi/agent/models.json` ([cómo](docs/instalacion.md#3-el-modelo-en-pi)) · Java, solo para code golf.
+
+**1. Instala** (una vez):
 
 ```
 git clone https://github.com/fedeblock/pi-here.git
 git clone https://github.com/fedeblock/pi-here-bench.git
 cd pi-here-bench && npm install
-node bin/pi-here-bench.mjs import polyglot        # una vez; no necesita Java
+node bin/pi-here-bench.mjs import polyglot        # no necesita Java
 ```
 
-**1. Una prueba de humo (una tarea, unos minutos).** Copia el experimento de ejemplo y pon tu modelo en `fixed.model`:
+**2. Prueba de humo** (una tarea, unos minutos). Copia el experimento de ejemplo y pon tu modelo en `fixed.model`:
 
 ```
 cp experiments/humo-polyglot-qwen4.json experiments/mi-humo.json
@@ -62,32 +58,35 @@ node bin/pi-here-bench.mjs run experiments/mi-humo.json
 node bin/pi-here-bench.mjs report mi-humo
 ```
 
-**2. Una serie de verdad, con menú.** `tui` te deja elegir modelos y suites (sin escribir JSON), lanzarlos y abrir el informe:
+**3. Una serie de verdad, con menú.** `tui` te deja elegir modelos y suites sin escribir JSON, lanzarlos y abrir el informe:
 
 ```
 node bin/pi-here-bench.mjs tui
 ```
 
-Una serie completa de Polyglot son 48 tareas por repetición y su duración depende del modelo: no se puede anticipar. Mientras corre, no uses la GPU para otra cosa. Siguiente paso: la [guía de uso](docs/guia-de-uso.md).
+Una serie completa de Polyglot son 48 tareas por repetición; su duración depende del modelo y no se puede anticipar. Mientras corre, no uses la GPU para otra cosa. Siguiente paso: la [guía de uso](docs/guia-de-uso.md).
 
 ## Para qué sirve
 
-Cuando el modelo corre en tu equipo, la pregunta útil no es «¿qué modelo gana un ranking?» sino «¿qué puede hacer **este** modelo, en **mi** equipo, con **mis** condiciones?». Los rankings públicos miden modelos en la nube con otras configuraciones; el mismo nombre de modelo, cuantizado y con otro contexto, rinde distinto. Esta herramienta mide el conjunto real: modelo con su huella, cuantización, contexto, `pi`, extensiones y skills, y lo deja escrito en el informe.
+Cuando el modelo corre en tu equipo, la pregunta útil no es «¿qué modelo gana un ranking?» sino «¿qué puede hacer **este** modelo, en **mi** equipo, con **mis** condiciones?». Los rankings públicos miden modelos en la nube con otros ajustes; el mismo modelo, cuantizado y con otro contexto, rinde distinto. Esta herramienta mide el conjunto real (modelo con su huella, cuantización, contexto, `pi`, extensiones y skills) y lo deja escrito en el informe.
 
-Eso importa sobre todo donde la gestión local es una condición y no una preferencia:
+Importa sobre todo donde la gestión local es una condición y no una preferencia:
 
-- **Código**: lo que mide hoy (ver abajo).
-- **RAG sobre documentos propios**: si el modelo responde bien con tu corpus sin que este salga de la máquina.
-- **Traducción**: calidad por par de idiomas con textos que no pueden subirse a un servicio externo.
-- **Gestión documental sensible**: contratos, expedientes o correspondencia que no pueden salir de la organización.
-- **Información médica**: interpretar informes o notas clínicas donde la privacidad del paciente impide usar una API externa.
+| Caso                     | Pregunta que responde                                              | Hoy                                   |
+|--------------------------|--------------------------------------------------------------------|---------------------------------------|
+| Código                   | ¿resuelve tareas de programación, y a qué coste?                   | ✅ code golf y Polyglot (JS)          |
+| RAG sobre tus documentos | ¿responde bien con tu corpus sin que salga?                        | 🔜 con sets propios                   |
+| Traducción               | ¿qué calidad da por par de idiomas con textos que no pueden salir? | 🔜 con sets propios                   |
+| Documentos sensibles     | ¿extrae y clasifica contratos o expedientes en local?              | 🔜 con sets propios                   |
+| Información médica       | ¿interpreta informes o notas sin una API externa?                  | 🔜 con sets propios y revisión humana |
 
-En todos ellos la pregunta es la misma: ¿hasta dónde llega un modelo local en esta tarea, cuánto tarda, cuántos tokens gasta y en qué falla? Los informes responden con recuentos, intervalos y la clasificación de los fallos, nunca con una nota única, y dejan ver cuándo con las tareas que hay no se puede concluir.
+En todos la pregunta es la misma: ¿hasta dónde llega un modelo local en esta tarea, cuánto tarda, cuántos tokens gasta y en qué falla? Los informes responden con recuentos, intervalos y la clasificación de los fallos, nunca con una nota única, y dejan ver cuándo con las tareas que hay no se puede concluir.
 
-**Qué hace hoy y qué no.** Hoy solo hay suites de **programación** (code golf y Aider Polyglot, en JavaScript), con corrección comprobada automáticamente por tests. RAG, traducción, documentos sensibles e información médica **todavía no están**: necesitan sets de tareas propios, con criterios de corrección que dependen de cada dominio (y, en medicina, de revisión humana). El soporte para sets propios está previsto (ver [Estado y hoja de ruta](#estado-y-hoja-de-ruta)); hasta entonces, lo que esta herramienta da para esos usos es el método y la infraestructura —mismas condiciones, mismas métricas, informe comparable—, no los resultados. Nada de lo que mida debe tomarse como evidencia de que un modelo sea apto para uso clínico o legal.
+**Alcance.** Hoy solo hay suites de **programación**, con corrección automática por tests. Lo demás (🔜) necesita sets de tareas propios, con criterios de corrección que dependen de cada dominio. Hasta entonces la herramienta ofrece el método y la infraestructura (mismas condiciones, mismas métricas, informe comparable), no los resultados. Nada de lo que mida debe tomarse como evidencia de que un modelo sea apto para uso clínico o legal.
 
 ## Aviso de seguridad
 
+> [!WARNING]
 > **Aviso: ejecuta código escrito por un modelo en tu equipo.** El modelo escribe y lanza comandos dentro de `sandbox-exec`, sin internet y con el aislamiento pensado para que solo escriba en la carpeta de la corrida. No es una máquina virtual ni un contenedor:
 >
 > - puede leer los paquetes de `pi` instalados, `/etc`, los nombres de otros procesos y datos de la máquina;
@@ -101,9 +100,11 @@ En todos ellos la pregunta es la misma: ¿hasta dónde llega un modelo local en 
 
 **Estado: experimental.** Probado en un solo equipo: Apple M1 Ultra con 64 GB, macOS 26.6.2, Node 24.18.0, `pi` 1.7.0, Ollama 0.40.19 y Java 1.8. Los mensajes del programa están en español.
 
-- **Hoy:** dos suites de programación (code golf y Aider Polyglot, en JavaScript), informe comparativo multi-suite, menú de terminal.
-- **Siguiente:** sets de tareas propios, donde el usuario define las tareas y fija los criterios de corrección (declarativos o con un script), con plantillas y un validador que sugiere mejoras. Así se podrán medir RAG, extracción de documentos o preguntas médicas con datos que no salen del equipo.
-- **Después:** analizar las sesiones de las corridas con un modelo.
+| Etapa     | Qué incluye                                                                                                                                    | Estado        |
+|-----------|------------------------------------------------------------------------------------------------------------------------------------------------|---------------|
+| Hoy       | dos suites de programación, informe multi-suite, menú de terminal                                                                              | ✅ disponible |
+| Siguiente | sets de tareas propios: el usuario define tareas y criterios (declarativos o con un script), con plantillas y un validador que sugiere mejoras | 🔜 en diseño  |
+| Después   | analizar con un modelo las sesiones de las corridas                                                                                            | ⏳ pendiente  |
 
 Qué está probado y qué no: [docs/estado-fases-0-2.md](docs/estado-fases-0-2.md).
 
