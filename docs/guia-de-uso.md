@@ -57,6 +57,8 @@ El TUI escribe **un experimento por modelo y suite** en `experiments/generados/`
 
 No se puede lanzar mientras otro banco corre. Si Ollama no responde, la opción aparece desactivada.
 
+**Lo que el TUI no hace.** Solo ofrece los valores de la lista de arriba (el límite por ejecución llega a 1800 s) y escribe un experimento por modelo y suite con una sola variable, `preset`. No lanza [sets propios](disena-tu-set.md), ni prompts distintos de `solve`/`golf`, ni límites mayores (las series largas de modelos lentos usan `timeLimitSec: 5400`). Para eso, usa el archivo de experimento a mano (3b). «Comparar series» sí sirve para cualquier serie de `results/`.
+
 ### 3b. A mano
 
 Un experimento es un JSON. Los de `experiments/` sirven de modelo. Este es uno mínimo de `codegolf-js`:
@@ -85,6 +87,8 @@ Un experimento es un JSON. Los de `experiments/` sirven de modelo. Este es uno m
 - `variable` y `values`: lo que se compara dentro del experimento (por ejemplo `preset` con `bare` y `superpowers`). Con un solo valor, es una serie simple.
 - `fixed`: lo que no cambia: modelo, razonamiento, prompt, límite de comandos.
 - `fixed.prompt`: la variante del prompt. En `codegolf-js`: `golf` (lo más corto posible), `solve` (solo que sea correcto) y `solve-tmp`. En `polyglot-js`: `solve` y `solve-tmp`. `solve-tmp` es `solve` más una línea que manda los archivos temporales a `$TMPDIR` y no a `/tmp`, que el sandbox niega; ahorra turnos. Las series con variantes distintas se comparan en grupos separados.
+
+**Series largas.** Con un modelo lento (por ejemplo un 27 B en Q8 con 262144 tokens de contexto) sube `timeLimitSec` (hasta 5400 en nuestras series) y baja `reps` a 1 en las tareas que tardan; el informe marca como «sin tiempo» las ejecuciones que agotan el límite. Si dos series difieren en límite o repeticiones, `compare` lo avisa.
 
 Para otro modelo, copia un experimento y cambia `name` y `fixed.model`. Si el modelo no razona, pon `fixed.thinking` en `"off"`. El modelo debe estar declarado en `models.json`.
 
@@ -157,6 +161,9 @@ Opciones:
 | Aviso de digests distintos para un mismo modelo | El modelo cambió de archivo entre series. No son comparables sin reservas. |
 | `run` se niega: otro banco corre | Solo corre uno a la vez. Espera o pausa el otro con `pause`. |
 | `run` se niega: algo decide los resultados y cambió | Devuelve el campo a como estaba o cambia `name` para empezar otra serie. |
+| `Ollama tiene cargado otro modelo además del del experimento` | Otro modelo ocupa memoria y falsearía las medidas (también si es pequeño, p. ej. uno de voz). Descárgalo con `ollama stop <modelo>` (el mensaje dice cuál) y repite. Un modelo que caduca solo por inactividad no da este error. |
+| `No se pudo consultar songe status` (timeout) | `songe` no respondió en 30 s. Es transitorio: repite el `run`. Si persiste, ejecuta `songe status` a mano. |
+| `La GPU está ocupada` | Algo usa la GPU. Detenlo (`songe pause`, otras peticiones a Ollama, vídeo o juegos) y repite. |
 | El TUI no abre | Necesita una terminal interactiva. |
 | La opción «Lanzar series» está desactivada | Ollama no responde. Arráncalo y reabre el TUI. |
 
@@ -175,7 +182,3 @@ Los nombres de las series son los de la carpeta en `results/` (o los de los arch
 ## Tus propias tareas
 
 Para medir tus casos (documentos, extracción, traducción…) crea un set: `pi-here-bench new-set <id> --template <plantilla>` y `pi-here-bench validate-set <id>`. Todo está en [Diseña tu propio set](disena-tu-set.md).
-
-## Aún no existe
-
-Analizar las sesiones de las ejecuciones con un modelo.

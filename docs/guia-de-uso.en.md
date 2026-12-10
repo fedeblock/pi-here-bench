@@ -57,6 +57,8 @@ The TUI writes **one experiment per model and suite** to `experiments/generados/
 
 It cannot launch while another bench is running. If Ollama does not respond, the option appears disabled.
 
+**What the TUI does not do.** It only offers the values listed above (the per-run limit tops out at 1800 s) and writes one experiment per model and suite, with a single variable, `preset`. It does not launch [your own sets](disena-tu-set.en.md), prompts other than `solve`/`golf`, or higher limits (our long series with slow models use `timeLimitSec: 5400`). For those, write the experiment file by hand (3b). "Compare series" works for any series in `results/`.
+
 ### 3b. By hand
 
 An experiment is a JSON file. Those in `experiments/` work as models. This is a minimal `codegolf-js` one:
@@ -85,6 +87,8 @@ An experiment is a JSON file. Those in `experiments/` work as models. This is a 
 - `variable` and `values`: what is compared inside the experiment (for example `preset` with `bare` and `superpowers`). With a single value it is a plain series.
 - `fixed`: what does not change: model, thinking, statement, command limit.
 - `fixed.prompt`: the statement variant. In `codegolf-js`: `golf` (as short as possible), `solve` (only be correct) and `solve-tmp`. In `polyglot-js`: `solve` and `solve-tmp`. `solve-tmp` is `solve` plus a line that sends scratch files to `$TMPDIR` rather than `/tmp`, which the sandbox denies; it saves turns. Series with different variants are compared in separate groups.
+
+**Long series.** With a slow model (for example a 27B in Q8 with a 262144-token context) raise `timeLimitSec` (up to 5400 in our series) and lower `reps` to 1 for the slow tasks; the report marks runs that hit the limit as "sin tiempo" (out of time). If two series differ in limit or repetitions, `compare` warns you.
 
 For another model, copy an experiment and change `name` and `fixed.model`. If the model does not reason, set `fixed.thinking` to `"off"`. The model must be declared in `models.json`.
 
@@ -157,6 +161,9 @@ Options:
 | Different-fingerprint warning for one model | The model file changed between series. They are not comparable without reservations. |
 | `run` refuses: another bench is running | Only one runs at a time. Wait or pause the other with `pause`. |
 | `run` refuses: something that decides results changed | Put the field back as it was or change `name` to start another series. |
+| `Ollama tiene cargado otro modelo además del del experimento` (Ollama has another model loaded) | Another model holds memory and would skew the measurements (even a small one, e.g. a speech model). Unload it with `ollama stop <model>` (the message names it) and retry. A model that expires on its own from inactivity does not trigger this. |
+| `No se pudo consultar songe status` (timeout) | `songe` did not answer within 30 s. Transient: repeat `run`. If it persists, run `songe status` by hand. |
+| `La GPU está ocupada` (GPU is busy) | Something is using the GPU. Stop it (`songe pause`, other Ollama requests, video or games) and retry. |
 | The TUI does not open | It needs an interactive terminal. |
 | "Lanzar series" is disabled | Ollama does not respond. Start it and reopen the TUI. |
 
