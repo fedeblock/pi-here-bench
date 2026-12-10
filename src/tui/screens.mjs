@@ -139,6 +139,16 @@ function menu(state, key, ctx) {
   }
 }
 
+// What differs between the chosen experiments and would make their series hard to compare.
+const COMPARED = { timeLimitSec: 'límite de tiempo', reps: 'repeticiones', thinking: 'razonamiento', commandTimeoutSec: 'límite de comando', prompt: 'prompt', model: 'modelo' };
+export function differences(chosen) {
+  if (chosen.length < 2) return [];
+  return Object.entries(COMPARED)
+    .map(([key, label]) => [label, [...new Set(chosen.map((one) => String(one[key] ?? '—')))]])
+    .filter(([, values]) => values.length > 1)
+    .map(([label, values]) => `⚠ difiere el ${label}: ${values.join(' / ')}${label === 'modelo' ? '' : ' (al compararlas, `compare` lo avisará)'}`);
+}
+
 const doneLabel = (one) => (one.pending === 0 ? 'completa' : `${one.done}/${one.total} hechas, ${one.pending} pendientes`);
 
 function pickExperimentScreen(state, ctx) {
@@ -252,6 +262,7 @@ function body(state, { width, height }) {
         `${chosen.length} experimentos, ${pending} ejecuciones pendientes (las hechas se conservan: \`run\` reanuda).`,
         ...chosen.map((one) => `  ${one.name}: ${doneLabel(one)} · ${one.reps} rep · límite ${one.timeLimitSec} s`),
         'Se lanzan en este orden, uno tras otro.',
+        ...differences(chosen),
         ...(others.length ? [`⚠ Ollama tiene cargado ${others.join(', ')}: \`run\` se negará. Descárgalo desde el menú.`] : []),
         'Enter lanza · Esc vuelve',
       ];

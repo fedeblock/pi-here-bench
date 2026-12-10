@@ -47,7 +47,8 @@ export function listExperimentFiles(dirs, { results }) {
         const { done, passed } = countRuns(join(results, experiment.name));
         found.push({
           file, name: experiment.name, model: experiment.fixed.model.replace(/^ollama\//, ''), suites: experiment.suites.map((suite) => suite.id),
-          reps: experiment.reps, timeLimitSec: experiment.timeLimitSec, total, done, passed, pending: Math.max(0, total - done),
+          reps: experiment.reps, timeLimitSec: experiment.timeLimitSec, thinking: experiment.fixed.thinking,
+          commandTimeoutSec: experiment.fixed.commandTimeoutSec, prompt: experiment.fixed.prompt, total, done, passed, pending: Math.max(0, total - done),
         });
       } catch (error) {
         found.push({ file, error: error.message });

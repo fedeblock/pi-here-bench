@@ -249,3 +249,14 @@ test('los ajustes ofrecen límites de hasta 5400 s', () => {
   s = press(s, ['down', 'right', 'right', 'right', 'right', 'right']).state;
   assert.equal(s.settings.timeLimitSec, 5400);
 });
+
+test('confirmar avisa de lo que difiere entre los experimentos elegidos', () => {
+  const c = ctx({ experiments: [exp('a', 0, 5, { timeLimitSec: 900, thinking: 'medium' }), exp('b', 0, 5, { timeLimitSec: 5400, thinking: 'medium', model: 'otro:1' })] });
+  const s = press(initial(c), ['down', 'enter', 'space', 'down', 'space', 'enter'], c).state;
+  const shown = text(s);
+  assert.match(shown, /difiere el límite de tiempo: 900 \/ 5400/);
+  assert.match(shown, /difiere el modelo: qwen-x:q8_0 \/ otro:1/);
+  assert.doesNotMatch(shown, /difiere el razonamiento/);
+  const one = press(initial(c), ['down', 'enter', 'space', 'enter'], c).state;
+  assert.doesNotMatch(text(one), /difiere/);
+});

@@ -11,6 +11,7 @@ import { listSuites } from '../suites.mjs';
 import { listExperimentFiles } from './catalog.mjs';
 import { writeExperiments } from './experiments.mjs';
 import { runChain } from './launch.mjs';
+import { summarize } from './summary.mjs';
 import { runTui } from './terminal.mjs';
 
 /** The results folders that hold an experiment: `[{name, suite, model, status}]`. Never throws for one folder. */
@@ -76,6 +77,13 @@ export function makeHandlers({ root, bin, results, lockPath, baseUrl, runChainFn
     async compare(effect, { event }) {
       const lines = [];
       const code = await compareCommand(effect.names, { results, analyses: effect.analyses, open: true, log: (line) => lines.push(line) });
+      if (code === 0) {
+        try {
+          lines.push('', ...summarize(effect.names, results));
+        } catch (error) {
+          lines.push('', `No se pudo resumir: ${error.message}`);
+        }
+      }
       event({ type: 'compared', message: lines.join('\n') || (code === 0 ? 'Listo' : 'No se pudo generar el informe') });
     },
     async exit(effect) {
