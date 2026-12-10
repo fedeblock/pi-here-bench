@@ -48,7 +48,7 @@ Flujo de «Lanzar series»:
 2. **Suites**: marca `codegolf-js`, `polyglot-js` o ambas.
 3. **Ajustes** (← → cambian el valor):
    - Repeticiones por tarea: 1, 2, 3 o 5.
-   - Límite por ejecución: 300, 600, 900 o 1800 s.
+   - Límite por ejecución: 300, 600, 900, 1800, 3600 o 5400 s.
    - Razonamiento: `off`, `low` o `medium`.
    - Límite de cada comando: 300, 600 o 1200 s.
 4. **Confirmar**: muestra cuántos experimentos y cuántas ejecuciones como mínimo. La duración no se puede anticipar.
@@ -57,7 +57,15 @@ El TUI escribe **un experimento por modelo y suite** en `experiments/generados/`
 
 No se puede lanzar mientras otro banco corre. Si Ollama no responde, la opción aparece desactivada.
 
-**Lo que el TUI no hace.** Solo ofrece los valores de la lista de arriba (el límite por ejecución llega a 1800 s) y escribe un experimento por modelo y suite con una sola variable, `preset`. No lanza [sets propios](disena-tu-set.md), ni prompts distintos de `solve`/`golf`, ni límites mayores (las series largas de modelos lentos usan `timeLimitSec: 5400`). Para eso, usa el archivo de experimento a mano (3b). «Comparar series» sí sirve para cualquier serie de `results/`.
+Entre un experimento y el siguiente, el TUI descarga de Ollama los modelos cargados (si no hay otro banco corriendo), para que `run` no se niegue por «otro modelo cargado».
+
+Otras entradas del menú:
+
+- **Lanzar o reanudar un experimento existente**: lista los archivos de `experiments/` y `experiments/generados/` con lo hecho de cada uno (`3/31 hechas, 28 pendientes` o `completa`). Marca uno o varios y se lanzan en orden. Sirve también para reanudar o repetir lo que falló al arrancar: `run` conserva las ejecuciones guardadas y hace solo las pendientes. Un archivo con errores sale marcado y no se puede elegir. Así se lanzan los experimentos escritos a mano (prompts `golf`/`solve-tmp`, listas de tareas, `reps` distintas por serie).
+- **Estado de las series**: por experimento, ejecuciones hechas, pasadas y pendientes, y cuál está en marcha.
+- **Descargar de Ollama**: aparece si hay modelos cargados. Los descarga (`keep_alive` 0), como `ollama stop`. Se niega si hay un banco corriendo, porque descargaría el modelo que se está midiendo.
+
+**Lo que el TUI no hace.** «Lanzar series» escribe un experimento por modelo y suite con una sola variable, `preset`, y sin prompt propio (usa el de la suite). Para otro prompt, otras tareas o variables, escribe el archivo a mano (3b) y lánzalo con «Lanzar o reanudar un experimento existente». «Comparar series» sirve para cualquier serie de `results/`.
 
 ### 3b. A mano
 

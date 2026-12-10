@@ -264,3 +264,76 @@ test('lanzar con un experimento ya escrito y distinto avisa en vez de lanzar', a
   assert.equal(events[0].type, 'failed');
   assert.match(events[0].message, /ya existe/);
 });
+
+// ---- experimentos existentes y descarga ----
+test('launch con files lanza esos archivos sin escribir nada y descarga antes de cada uno', async () => {
+  const { makeHandlers } = await import('../src/tui/app.mjs');
+  const events = [];
+  const calls = [];
+  let given;
+  const handlers = makeHandlers({
+    root: '/no/escribir', bin: '/bin.mjs', results: '/r', lockPath: '/lock',
+    runningFn: () => null,
+    loadedFn: async () => [{ name: 'a:1' }, { name: 'b:2' }],
+    unloadFn: async (name) => calls.push(name),
+    runChainFn: (files, options) => { given = { files, options }; return { done: new Promise(() => {}) }; },
+  });
+  await handlers.launch({ files: ['/x/uno.json'] }, { event: (e) => events.push(e) });
+  assert.deepEqual(given.files, ['/x/uno.json']);
+  assert.deepEqual(events, []);
+  await given.options.beforeRun('/x/uno.json');
+  assert.deepEqual(calls, ['a:1', 'b:2']);
+});
+
+test('con un banco corriendo no se descarga nada', async () => {
+  const { makeHandlers } = await import('../src/tui/app.mjs');
+  const events = [];
+  const calls = [];
+  const handlers = makeHandlers({
+    root: '/', bin: '/b', results: '/r', lockPath: '/lock',
+    runningFn: () => ({ pid: 1, experiment: 'otro' }),
+    loadedFn: async () => [{ name: 'a:1' }],
+    unloadFn: async (name) => calls.push(name),
+  });
+  await handlers.unload({ names: ['a:1'] }, { event: (e) => events.push(e) });
+  assert.deepEqual(calls, []);
+  assert.match(events[0].message, /banco corriendo/);
+  assert.deepEqual(events[0].remaining, ['a:1']);
+});
+
+test('unload descarga lo cargado y lo cuenta; un fallo deja los modelos en la lista', async () => {
+  const { makeHandlers } = await import('../src/tui/app.mjs');
+  const ok = [];
+  const calls = [];
+  const base = { root: '/', bin: '/b', results: '/r', lockPath: '/lock', runningFn: () => null, loadedFn: async () => [{ name: 'a:1' }] };
+  await makeHandlers({ ...base, unloadFn: async (name) => calls.push(name) }).unload({ names: ['a:1'] }, { event: (e) => ok.push(e) });
+  assert.deepEqual(calls, ['a:1']);
+  assert.deepEqual(ok[0], { type: 'unloaded', remaining: [], message: 'Descargado: a:1' });
+  const bad = [];
+  await makeHandlers({ ...base, unloadFn: async () => { throw new Error('boom'); } }).unload({ names: ['a:1'] }, { event: (e) => bad.push(e) });
+  assert.deepEqual(bad[0].remaining, ['a:1']);
+  assert.match(bad[0].message, /boom/);
+});
+
+test('runChain espera beforeRun antes de cada archivo y un fallo suyo no lo detiene', async () => {
+  const { runChain } = await import('../src/tui/launch.mjs');
+  const { EventEmitter } = await import('node:events');
+  const order = [];
+  const lines = [];
+  const spawnFn = (_node, args) => {
+    order.push(`run ${args[2]}`);
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    setImmediate(() => child.emit('close', 0, null));
+    return child;
+  };
+  const chain = runChain(['/x/a.json', '/x/b.json'], {
+    spawnFn, bin: '/b', onLine: (l) => lines.push(l),
+    beforeRun: async (file) => { order.push(`antes ${file}`); if (file.endsWith('a.json')) throw new Error('ollama no responde'); },
+  });
+  const outcome = await chain.done;
+  assert.deepEqual(order, ['antes /x/a.json', 'run /x/a.json', 'antes /x/b.json', 'run /x/b.json']);
+  assert.match(lines[0], /ollama no responde/);
+  assert.equal(outcome.results.length, 2);
+});

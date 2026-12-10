@@ -58,6 +58,11 @@ export async function loadedModels({ baseUrl } = {}) {
   return models.filter(isObject).map(({ name, digest, context_length }) => ({ name, digest, context_length }));
 }
 
+/** Unloads `name` from memory (`keep_alive: 0`), what `ollama stop` does. */
+export async function unload(name, { baseUrl } = {}) {
+  await call('api/generate', { baseUrl, body: { model: name, keep_alive: 0 } });
+}
+
 /** `/api/tags`: the installed models, `[{name, bench}]` sorted by name. `bench` marks the `-bench` variants (fixed context). */
 export async function listModels({ baseUrl } = {}) {
   const { models } = await call('api/tags', { baseUrl });

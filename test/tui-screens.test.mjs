@@ -18,6 +18,7 @@ const press = (state, keys, c = ctx()) => {
   for (const key of keys) ({ state, effect } = { effect: undefined, ...reduce(state, key, c) });
   return { state, effect };
 };
+const TO_COMPARE = ['down', 'down', 'down', 'enter']; // Lanzar, existente, estado, Comparar
 const text = (state) => render(state, { width: 80, height: 24 }).replace(/\x1b\[[0-9;]*m/g, '');
 
 test('el menú ofrece lanzar, comparar y salir', () => {
@@ -61,7 +62,7 @@ test('la confirmación avisa de un modelo sin -bench', () => {
 });
 
 test('flujo comparar: dos series y un análisis menos', () => {
-  let s = press(initial(ctx()), ['down', 'enter']).state; // → pick-results
+  let s = press(initial(ctx()), TO_COMPARE).state; // → pick-results
   assert.equal(s.screen, 'pick-results');
   s = press(s, ['down', 'space', 'down', 'space', 'enter']).state; // polyglot-a y polyglot-b
   assert.equal(s.screen, 'analyses');
@@ -74,12 +75,12 @@ test('flujo comparar: dos series y un análisis menos', () => {
 });
 
 test('comparar deja elegir series de suites distintas', () => {
-  const s = press(initial(ctx()), ['down', 'enter', 'space', 'down', 'space', 'enter']).state;
+  const s = press(initial(ctx()), [...TO_COMPARE, 'space', 'down', 'space', 'enter']).state;
   assert.equal(s.screen, 'analyses');
 });
 
 test('comparar ordena por modelo y luego suite, y marca las parciales', () => {
-  const s = press(initial(ctx()), ['down', 'enter']).state;
+  const s = press(initial(ctx()), TO_COMPARE).state;
   const shown = text(s);
   assert.match(shown, /parcial/);
   assert.ok(shown.indexOf('inkling-bench:26b') < shown.indexOf('qwen4-bench:q8_0'));
@@ -92,7 +93,7 @@ test('sin Ollama: lanzar no es alcanzable pero comparar sí', () => {
   assert.equal(state.screen, 'menu');
   assert.equal(effect, undefined);
   assert.match(text(state), /Ollama/);
-  assert.equal(press(initial(c), ['down', 'enter'], c).state.screen, 'pick-results');
+  assert.equal(press(initial(c), TO_COMPARE, c).state.screen, 'pick-results');
 });
 
 test('ctrl-c en el progreso pide confirmación antes de salir', () => {
@@ -176,4 +177,75 @@ test('la lista de suites marca los sets propios y avisa de los que tienen un err
   assert.match(t, /polyglot-js {2}\(48 tareas\)/);
   assert.match(t, /mi-set {2}\(12 tareas\) {2}\[set\]/);
   assert.match(t, /roto {2}\[set con un error\]/);
+});
+
+// ---- experimentos existentes, estado y descarga ----
+const exp = (name, done, total, extra = {}) => ({ file: `/x/${name}.json`, name, model: 'qwen-x:q8_0', suites: ['codegolf-js'], reps: 1, timeLimitSec: 5400, total, done, passed: done, pending: total - done, ...extra });
+const withExp = (extra = {}) => ctx({ experiments: [exp('mlx-22', 0, 1), exp('mlx-golf', 3, 31), exp('hecho', 31, 31), { file: '/x/roto.json', error: 'name inválido' }], ...extra });
+
+test('lanzar un experimento existente: muestra lo hecho, no deja elegir un archivo roto y lanza los archivos', () => {
+  const c = withExp();
+  let s = press(initial(c), ['down', 'enter'], c).state;
+  assert.equal(s.screen, 'pick-experiment');
+  const shown = text(s);
+  assert.match(shown, /mlx-golf · qwen-x:q8_0 · 3\/31 hechas, 28 pendientes/);
+  assert.match(shown, /hecho · qwen-x:q8_0 · completa/);
+  assert.match(shown, /roto\.json.*error/);
+  assert.equal(press(s, ['enter'], c).state.screen, 'pick-experiment'); // sin elegir
+  s = press(s, ['space', 'down', 'space', 'enter'], c).state;
+  assert.equal(s.screen, 'confirm-files');
+  assert.match(text(s), /2 experimentos, 29 ejecuciones pendientes/);
+  const { effect, state } = press(s, ['enter'], c);
+  assert.deepEqual(effect, { type: 'launch', files: ['/x/mlx-22.json', '/x/mlx-golf.json'] });
+  assert.equal(state.screen, 'progress');
+});
+
+test('confirmar avisa si Ollama tiene cargado otro modelo', () => {
+  const c = withExp({ loaded: ['qwen3.8-base:q8_0'] });
+  const s = press(initial(c), ['down', 'enter', 'space', 'enter'], c).state;
+  assert.match(text(s), /cargado qwen3\.8-base:q8_0.*se negará/);
+});
+
+test('sin experimentos o sin Ollama, el menú no deja entrar y dice por qué', () => {
+  assert.match(text(press(initial(ctx()), ['down', 'enter']).state), /No hay experimentos/);
+  const c = withExp({ ollamaOk: false });
+  const { state, effect } = press(initial(c), ['down', 'enter'], c);
+  assert.equal(effect, undefined);
+  assert.match(text(state), /Ollama no responde/);
+});
+
+test('estado de las series: hechas, pasadas y la que está en marcha', () => {
+  const c = withExp({ running: 'mlx-golf' });
+  const s = press(initial(c), ['down', 'down', 'enter'], c).state;
+  const shown = text(s);
+  assert.match(shown, /mlx-golf: 3\/31 · 3 pasadas · 28 pendientes · EN MARCHA/);
+  assert.match(shown, /hecho: 31\/31 · 31 pasadas · completa/);
+  assert.equal(press(s, ['esc'], c).state.screen, 'menu');
+});
+
+test('descargar modelos: aparece solo si hay alguno cargado, y se niega si hay un banco corriendo', () => {
+  assert.doesNotMatch(text(initial(ctx())), /Descargar/);
+  const c = ctx({ loaded: ['a:1', 'b:2'] });
+  assert.match(text(initial(c)), /Descargar de Ollama: a:1, b:2/);
+  const to = ['down', 'down', 'down', 'down', 'enter'];
+  const { effect } = press(initial(c), to, c);
+  assert.deepEqual(effect, { type: 'unload', names: ['a:1', 'b:2'] });
+  const busy = ctx({ loaded: ['a:1'], running: 'mlx-golf' });
+  const refused = press(initial(busy), to, busy);
+  assert.equal(refused.effect, undefined);
+  assert.match(text(refused.state), /Hay un banco corriendo.*mlx-golf/);
+});
+
+test('tras descargar, el menú ya no ofrece descargar', () => {
+  const c = ctx({ loaded: ['a:1'] });
+  const s = apply(initial(c), { type: 'unloaded', remaining: [], message: 'Descargado' });
+  assert.doesNotMatch(text(s), /Descargar de Ollama/);
+  assert.match(text(s), /Descargado/);
+  assert.match(text(s), /Salir/);
+});
+
+test('los ajustes ofrecen límites de hasta 5400 s', () => {
+  let s = press(initial(ctx()), ['enter', 'space', 'enter', 'space', 'enter']).state;
+  s = press(s, ['down', 'right', 'right', 'right', 'right', 'right']).state;
+  assert.equal(s.settings.timeLimitSec, 5400);
 });

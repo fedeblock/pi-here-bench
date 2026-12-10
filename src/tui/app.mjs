@@ -5,8 +5,10 @@ import { join } from 'node:path';
 import { compareCommand } from '../compare/command.mjs';
 import { safeSegment } from '../matrix.mjs';
 import { loadSeries } from '../compare/load.mjs';
-import { listModels } from '../ollama.mjs';
+import { listModels, loadedModels, unload } from '../ollama.mjs';
+import { runningBench } from '../lock.mjs';
 import { listSuites } from '../suites.mjs';
+import { listExperimentFiles } from './catalog.mjs';
 import { writeExperiments } from './experiments.mjs';
 import { runChain } from './launch.mjs';
 import { runTui } from './terminal.mjs';
@@ -31,18 +33,26 @@ export function gatherSeries(resultsDir) {
 }
 
 /** What the TUI's effects do. `runChainFn` is injectable for tests. */
-export function makeHandlers({ root, bin, results, runChainFn = runChain }) {
+export function makeHandlers({ root, bin, results, lockPath, baseUrl, runChainFn = runChain, unloadFn = unload, loadedFn = loadedModels, runningFn = runningBench }) {
   let chain = null;
+  // Never touches Ollama while a bench runs: it would unload the model being measured.
+  const free = () => !(lockPath && runningFn(lockPath));
+  const unloadAll = async () => {
+    if (!free()) return [];
+    const names = (await loadedFn({ baseUrl })).map((model) => model.name);
+    for (const name of names) await unloadFn(name, { baseUrl });
+    return names;
+  };
   return {
     launch(effect, { event }) {
-      let files;
+      let files = effect.files;
       try {
-        files = writeExperiments(effect.experiments, join(root, 'experiments', 'generados'));
+        files ??= writeExperiments(effect.experiments, join(root, 'experiments', 'generados'));
       } catch (error) {
         event({ type: 'failed', message: `No se pudo preparar el lanzamiento: ${error.message}` });
         return;
       }
-      chain = runChainFn(files, { bin, onLine: (text) => event({ type: 'line', text }) });
+      chain = runChainFn(files, { bin, onLine: (text) => event({ type: 'line', text }), beforeRun: unloadAll });
       chain.done.then(
         (outcome) => event({ type: 'chain-done', results: outcome.results, paused: outcome.paused }),
         (error) => event({ type: 'failed', message: `Error: ${error.message}` }),
@@ -50,6 +60,18 @@ export function makeHandlers({ root, bin, results, runChainFn = runChain }) {
     },
     pause() {
       chain?.pause();
+    },
+    async unload(effect, { event }) {
+      if (!free()) {
+        event({ type: 'unloaded', remaining: effect.names, message: 'Hay un banco corriendo: no se descarga su modelo' });
+        return;
+      }
+      try {
+        const names = await unloadAll();
+        event({ type: 'unloaded', remaining: [], message: names.length ? `Descargado: ${names.join(', ')}` : 'No había nada cargado' });
+      } catch (error) {
+        event({ type: 'unloaded', remaining: effect.names, message: `No se pudo descargar: ${error.message}` });
+      }
     },
     async compare(effect, { event }) {
       const lines = [];
@@ -65,7 +87,7 @@ export function makeHandlers({ root, bin, results, runChainFn = runChain }) {
   };
 }
 
-export async function tuiCommand({ root, bin, results, baseUrl, stdin = process.stdin, stdout = process.stdout }) {
+export async function tuiCommand({ root, bin, results, lockPath, baseUrl, stdin = process.stdin, stdout = process.stdout }) {
   let models = [];
   let ollamaOk = true;
   try {
@@ -78,7 +100,17 @@ export async function tuiCommand({ root, bin, results, baseUrl, stdin = process.
     models,
     suites: listSuites(),
     series: gatherSeries(results),
+    experiments: listExperimentFiles([join(root, 'experiments'), join(root, 'experiments', 'generados')], { results }),
+    loaded: [],
+    running: (lockPath && runningBench(lockPath)?.experiment) || null,
   };
-  await runTui({ ctx, stdin, stdout, handlers: makeHandlers({ root, bin, results }) });
+  if (ollamaOk) {
+    try {
+      ctx.loaded = (await loadedModels({ baseUrl })).map((model) => model.name);
+    } catch {
+      // not knowing what is loaded only hides the shortcut
+    }
+  }
+  await runTui({ ctx, stdin, stdout, handlers: makeHandlers({ root, bin, results, lockPath, baseUrl }) });
   return 0;
 }
