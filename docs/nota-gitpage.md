@@ -19,7 +19,7 @@ Es descriptiva. No elige ganador y lo dice.
 - Los modelos: qwen4 (35B-A3B, MLX), qwen 3.8 adaptado (q8), qwen 3.8 MLX (27B) e inkling (26B-A5B).
 - Prueba 1, «resuelve»: 10 problemas de code golf en JavaScript, 3 repeticiones cada uno (30 ejecuciones por modelo). Se pide que el programa sea correcto, no que sea corto.
 - Prueba 2, Aider Polyglot en JavaScript: 48 ejercicios de Exercism, un intento cada uno, con los tests ocultos. No es comparable con la tabla pública de Aider (otro agente, un solo intento, tests ocultos).
-- Cada ejecución: 15 minutos como máximo, sin ayuda humana, en un sandbox sin red.
+- Cada ejecución: 30 minutos como máximo en «resuelve» y 15 en Polyglot, sin ayuda humana, en un sandbox sin red.
 
 **Qué salió** (resueltas, con el intervalo del 95 %)
 

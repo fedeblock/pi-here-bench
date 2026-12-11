@@ -1,0 +1,5 @@
+FROM ./Qwen3.8-27B-Q8_0.gguf
+TEMPLATE {{ .Prompt }}
+PARAMETER num_ctx 262144
+PARAMETER temperature 0.8
+PARAMETER top_p 1

@@ -1,0 +1,25 @@
+{
+  "name": "resuelve-base-q8-22",
+  "suites": [
+    {
+      "id": "codegolf-js",
+      "tasks": [
+        "22"
+      ]
+    }
+  ],
+  "reps": 3,
+  "timeLimitSec": 5400,
+  "fixed": {
+    "model": "ollama/qwen3.8-base:q8_0",
+    "thinking": "medium",
+    "autoReply": false,
+    "prompt": "solve",
+    "commandTimeoutSec": 600
+  },
+  "variable": "preset",
+  "values": [
+    "bare"
+  ],
+  "reference": "bare"
+}
