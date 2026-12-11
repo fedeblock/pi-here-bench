@@ -1,0 +1,55 @@
+{
+  "name": "resuelve-qwen4-262-golf",
+  "suites": [
+    {
+      "id": "codegolf-js",
+      "tasks": [
+        "01",
+        "02",
+        "03",
+        "04",
+        "05",
+        "06",
+        "07",
+        "08",
+        "09",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16",
+        "17",
+        "18",
+        "19",
+        "20",
+        "21",
+        "23",
+        "24",
+        "25",
+        "26",
+        "27",
+        "28",
+        "29",
+        "30",
+        "31",
+        "32"
+      ]
+    }
+  ],
+  "reps": 1,
+  "timeLimitSec": 5400,
+  "fixed": {
+    "model": "ollama/qwen4-262k:35b-a3b-nvfp4",
+    "thinking": "medium",
+    "autoReply": false,
+    "prompt": "solve",
+    "commandTimeoutSec": 600
+  },
+  "variable": "preset",
+  "values": [
+    "bare"
+  ],
+  "reference": "bare"
+}

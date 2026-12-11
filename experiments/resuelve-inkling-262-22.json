@@ -1,0 +1,25 @@
+{
+  "name": "resuelve-inkling-262-22",
+  "suites": [
+    {
+      "id": "codegolf-js",
+      "tasks": [
+        "22"
+      ]
+    }
+  ],
+  "reps": 1,
+  "timeLimitSec": 5400,
+  "fixed": {
+    "model": "ollama/inkling-262k:26b-a5b",
+    "thinking": "medium",
+    "autoReply": false,
+    "prompt": "solve",
+    "commandTimeoutSec": 600
+  },
+  "variable": "preset",
+  "values": [
+    "bare"
+  ],
+  "reference": "bare"
+}

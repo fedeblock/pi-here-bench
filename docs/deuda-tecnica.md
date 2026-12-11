@@ -2,15 +2,14 @@
 
 ## DT-1: probar qué hace cada nivel de razonamiento (esfuerzo)
 
-- **Apuntado:** 2026-11-27. **Estado:** pendiente.
-- **Lo ya sabido (del código de `pi`):** los modelos declaran `false`, `low`, `medium` y `xhigh`, pero sin `thinkingLevelMap` en `models.json` `pi` ofrece solo `off`, `minimal`, `low`, `medium` y `high`. Pedir `xhigh` o `max` se rebaja a `high`.
-- **Qué falta saber:** qué recibe Ollama con `off`, `low`, `medium` y `xhigh`; si con `thinkingLevelMap: {"xhigh": "xhigh"}` `pi` envía `xhigh` y el punto de entrada compatible con OpenAI de Ollama lo acepta; y si `xhigh` se comporta distinto de `medium`.
-- **Decisión del usuario:** si `xhigh` existe, debe incluirse en el benchmark.
-- **Por qué importa:** si dos niveles son en realidad el mismo, un experimento con el esfuerzo como variable compararía algo consigo mismo.
-- **Cómo probarlo:** mismo prompt corto en cada nivel, varias veces; comparar lo que `pi` envía, el texto de razonamiento y los tokens de salida. En la sesión 22 `usage.reasoning` aparece en 0 pese a haber razonado, así que ese campo no sirve solo.
-- **Visto el 2026-11-30:** los modelos no declaran los mismos niveles (`ollama show`): el Qwen en MLX declara `false`, `low`, `medium` y `xhigh`; Gemma 4 solo `false` y `true`, así que con ella `low` y `medium` podrían ser lo mismo; Ministral 3 no razona.
-- **Necesita:** la GPU libre.
-- **Bloquea:** experimentos con `variable: thinking` y cualquier uso de `xhigh`. No afecta a comparar presets con esfuerzo fijo `medium`. Verificar también el modelo `qwen3.8:27b-q4_k_m`.
+- **Apuntado:** 2026-11-27. **Estado:** resuelto el 2026-12-11 (probado con tres modelos; las pruebas están más abajo).
+- **Cómo se probó:** (A) `pi` contra un registrador local que reenvía a Ollama, con cada nivel y con y sin `thinkingLevelMap`; (B) llamadas directas a Ollama con cada valor de `reasoning_effort` (API compatible con OpenAI) y de `think` (API nativa), 3 repeticiones por valor, con una pregunta corta que obliga a razonar. Modelos: original Q8 y Q4_K_M (llama.cpp) y MLX nvfp4. Con 3 repeticiones solo se ven diferencias grandes.
+- **Qué manda `pi`:** `reasoning_effort` igual al nivel (`minimal`, `low`, `medium`, `high`). Con `off` no manda nada. `xhigh` se rebaja a `high`, salvo que `models.json` tenga `thinkingLevelMap: {"xhigh": "xhigh"}`.
+- **`off` no apaga el razonamiento con Ollama.** Si `pi` no manda nada, Ollama razona por defecto (unos 1000 tokens en la prueba). Para apagarlo hace falta `thinkingLevelMap: {"off": "none"}`: con él `pi` manda `none` y el razonamiento baja a 0 caracteres (en los tres modelos; `think: false` en la API nativa hace lo mismo).
+- **`low`, `medium` y el valor por defecto no se distinguen.** Las medianas de tokens de salida se solapan por completo y no crecen con el nivel (por ejemplo, original Q8: ausente 661, `low` 1032, `medium` 1176; MLX: `low` 1135, `medium` 979, `high` 1592). Solo `none` se separa de los demás. Con 3 repeticiones no se descarta una diferencia pequeña.
+- **En GGUF (llama.cpp) `high` y `xhigh` fallan.** La plantilla del modelo solo acepta `xhigh`, `medium` y `low` (más `none`), y Ollama traduce el `xhigh` de la API compatible con OpenAI a `max`, que la plantilla rechaza: la petición devuelve error. En MLX los cinco valores se aceptan, sin diferencia visible.
+- **Consecuencias para el banco:** (1) los experimentos con `thinking` fijo en `medium` (todos los de «resuelve») comparan lo mismo que el valor por defecto, y es coherente entre modelos; (2) `variable: thinking` entre `low` y `medium` mediría casi nada; (3) `thinking: off` en un experimento no desactiva el razonamiento si `models.json` no tiene el mapa `off → none`; (4) `high` o `xhigh` solo son utilizables en MLX.
+- **Cuando se quiera dejar el banco a prueba de esto:** hacer que el banco añada `off: none` al mapa de la ejecución (junto al `xhigh` que ya añade) y que rechace `high`/`xhigh` con un modelo cuya plantilla no los acepta. No se ha hecho: cambia `src`, que el manifiesto hashea.
 
 ## DT-2: el sandbox niega `/tmp`
 
@@ -18,7 +17,9 @@
 - **Qué pasa:** el modelo escribe en `/tmp` o abrevia `/private/tmp/…` como `/tmp/…` y recibe «Operation not permitted». Hubo denegaciones en 29 de 60 sesiones de `superpowers-contra-bare` y en 12 de 30 de `resuelve-qwen4`; casi todas, escrituras literales a `/tmp/<archivo>`.
 - **Por qué no se abre `/tmp`:** es una carpeta compartida entre ejecuciones; un archivo de una ejecución podría contaminar la siguiente.
 - **Qué se hizo:** variante de prompt `solve-tmp` (en `codegolf-js` y `polyglot-js`): `solve` más una línea que manda los temporales a `$TMPDIR`. No toca las series existentes y `compare` las separa en grupos distintos. El sandbox no cambió, así que su hash tampoco.
-- **Qué falta:** ninguna serie ha usado aún `solve-tmp`; no se ha medido cuántas denegaciones evita.
+- **Medido el 2026-12-11** (MLX, tareas 01 a 16 de `codegolf-js`, una repetición, misma configuración salvo el enunciado): con `solve`, 10 de 16 sesiones tuvieron denegaciones (18 en total); con `solve-tmp`, 0 de 16. Pasaron 15 y 16 de 16, y el tiempo total fue de 25 y 18 min (una repetición: el tiempo es indicativo). En las cuatro series de Qwen3.8 con `solve` hubo denegaciones en 9 de 31 sesiones (adaptado) y entre 18 y 20 de 31 (los otros tres).
+- **Cómo afecta a lo medido:** en las tareas donde ni el adaptado ni el original tuvieron denegaciones, el adaptado sigue siendo unas 2,2 veces más rápido (8 de 10 tareas) y MLX unas 2,6 veces (6 de 6): las denegaciones no explican la diferencia de tiempo.
+- **Qué falta:** repetir una serie completa con `solve-tmp`; las series publicadas usan `solve`.
 
 ## DT-3: el tope de salida no se respeta
 
