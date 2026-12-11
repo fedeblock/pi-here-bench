@@ -4,3 +4,11 @@ data/
 results/
 .superpowers/
 /sets/
+
+# Documentos internos (diseño, planes, borradores y el generador de los informes): solo en local
+/docs/superpowers/
+/docs/fase0.md
+/docs/nota-gitpage*.md
+/docs/concepto-informe*.md
+/docs/diseno-informe/*
+!/docs/diseno-informe/modelfiles/

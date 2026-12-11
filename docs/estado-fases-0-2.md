@@ -2,7 +2,7 @@
 
 **Español** · [English](estado-fases-0-2.en.md)
 
-Fecha: 2026-11-30. Rama: `main`. Diseño: [spec](superpowers/specs/2026-11-27-pi-here-bench-design.md). Plan: [plan](superpowers/plans/2026-11-27-pi-here-bench-fases-0-2.md). Uso: [README](../README.md).
+Fecha: 2026-11-30. Rama: `main`. Uso: [README](../README.md).
 
 ## En una frase
 
@@ -27,7 +27,7 @@ Experimentos definidos:
 |---|---|---|
 | Pruebas automáticas | 428 pasan, 0 fallan, 1 omitida (la calibración) | `npm test` en un clon limpio desde GitHub, con `pi-here` al lado (2026-11-30) |
 | Calibración del grader | 704 de 704 soluciones publicadas | Ver [calibracion-rhino.md](calibracion-rhino.md) |
-| Fase 0 con el modelo real (A: `pi` en el sandbox; C: abortar detiene la GPU) | 14 de 14 | `qwen3.8-pi-adapted:q8_0`, `pi` 1.6.1, Ollama 0.40.19, commit `a78a4a1`. Ver [fase0.md](fase0.md) |
+| Fase 0 con el modelo real (A: `pi` en el sandbox; C: abortar detiene la GPU) | 14 de 14 | `qwen3.8-pi-adapted:q8_0`, `pi` 1.6.1, Ollama 0.40.19, commit `a78a4a1`. |
 | Prueba corta real (`humo`), 2026-11-28 | 2 de 2 ejecuciones en 3 min 22 s; ambas `terminó`, `no_pasa` por errores de la solución | `pi` 1.7.0, Ollama 0.40.19, commit `58cd57f` |
 | Experimento completo `superpowers-contra-bare`, 28–29 de noviembre | 60 de 60, sin averías ni repeticiones; incluye una pausa y una reanudación, y cortes por límite de tiempo | `pi` 1.7.0, Ollama 0.40.19, etiqueta `superpowers-contra-bare-v1` |
 | Publicación (`--publish`) con esa prueba | Genera los tres archivos, sin rutas, usuario, equipo ni código | Datos reales |
@@ -45,7 +45,7 @@ Experimentos definidos:
 2. **Pruebas a mano con otros modelos** (Gemma 4, Ministral 3 y el Qwen en MLX), y después la prueba corta (`humo`) con los que sirvan. Aún no se ha corrido el banco con ninguno de ellos.
 3. **Decidir** en qué tarea importa el idioma y cómo se califica un texto.
 4. **Fase 3:** intervalos pareados, informe HTML, minutos y tokens por problema resuelto.
-5. **Fase 4:** Aider Polyglot (el [diseño](superpowers/specs/2026-11-27-pi-here-bench-design.md) lo describe; falta su plan).
+5. **Fase 4:** Aider Polyglot (pendiente).
 6. **Comprobación B:** equivalencia con `ollama launch pi`.
 
 Propuesto y sin aprobar: una suite propia de varias etapas y una muestra de SWE-bench tras estudiar su viabilidad.

@@ -2,7 +2,7 @@
 
 [Español](estado-fases-0-2.md) · **English**
 
-Date: 2026-11-30. Branch: `main`. Design: [spec](superpowers/specs/2026-11-27-pi-here-bench-design.md). Plan: [plan](superpowers/plans/2026-11-27-pi-here-bench-fases-0-2.md) (both in Spanish). Usage: [README](../README.en.md).
+Date: 2026-11-30. Branch: `main`. Usage: [README](../README.en.md).
 
 ## In one sentence
 
@@ -27,7 +27,7 @@ Defined experiments:
 |---|---|---|
 | Automated tests | 428 pass, 0 fail, 1 skipped (the calibration) | `npm test` in a fresh clone from GitHub, with `pi-here` alongside (2026-11-30) |
 | Grader calibration | 704 of 704 published solutions | See [calibracion-rhino.en.md](calibracion-rhino.en.md) |
-| Phase 0 with the real model (A: `pi` in the sandbox; C: abort stops the GPU) | 14 of 14 | `qwen3.8-pi-adapted:q8_0`, `pi` 1.6.1, Ollama 0.40.19, commit `a78a4a1`. See [fase0.md](fase0.md) (Spanish) |
+| Phase 0 with the real model (A: `pi` in the sandbox; C: abort stops the GPU) | 14 of 14 | `qwen3.8-pi-adapted:q8_0`, `pi` 1.6.1, Ollama 0.40.19, commit `a78a4a1`. |
 | Real smoke test (`humo`), 2026-11-28 | 2 of 2 runs in 3 min 22 s; both `terminó` (finished), `no_pasa` (did not pass) because of errors in the solutions | `pi` 1.7.0, Ollama 0.40.19, commit `58cd57f` |
 | Full experiment `superpowers-contra-bare`, 28–29 November | 60 of 60, no breakdowns or repeats; includes a pause and a resume, and cut-offs at the time limit | `pi` 1.7.0, Ollama 0.40.19, tag `superpowers-contra-bare-v1` |
 | Publishing (`--publish`) that smoke test | Produces the three files, with no paths, user, machine name or code | Real data |
@@ -45,7 +45,7 @@ Defined experiments:
 2. **Hand tests with other models** (Gemma 4, Ministral 3 and Qwen on MLX), then the smoke test (`humo`) with the ones that work. The benchmark has not been run with any of them yet.
 3. **Decide** on which task language matters and how a piece of writing is graded.
 4. **Phase 3:** paired intervals, HTML report, minutes and tokens per solved problem.
-5. **Phase 4:** Aider Polyglot (the [design](superpowers/specs/2026-11-27-pi-here-bench-design.md) describes it, in Spanish; its plan is missing).
+5. **Phase 4:** Aider Polyglot (pending).
 6. **Check B:** equivalence with `ollama launch pi`.
 
 Proposed and not approved: an own multi-stage suite and a SWE-bench sample after a feasibility study.
