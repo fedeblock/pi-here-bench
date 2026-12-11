@@ -48,7 +48,7 @@ The "Lanzar series" (launch series) flow:
 2. **Suites**: mark `codegolf-js`, `polyglot-js` or both.
 3. **Settings** (← → change the value):
    - Repetitions per task: 1, 2, 3 or 5.
-   - Limit per run: 300, 600, 900 or 1800 s.
+   - Limit per run: 300, 600, 900, 1800, 3600 or 5400 s.
    - Thinking: `off`, `low` or `medium`.
    - Limit of each command: 300, 600 or 1200 s.
 4. **Confirm**: shows how many experiments and at least how many runs. The duration cannot be predicted.
@@ -57,7 +57,15 @@ The TUI writes **one experiment per model and suite** to `experiments/generados/
 
 It cannot launch while another bench is running. If Ollama does not respond, the option appears disabled.
 
-**What the TUI does not do.** It only offers the values listed above (the per-run limit tops out at 1800 s) and writes one experiment per model and suite, with a single variable, `preset`. It does not launch [your own sets](disena-tu-set.en.md), prompts other than `solve`/`golf`, or higher limits (our long series with slow models use `timeLimitSec: 5400`). For those, write the experiment file by hand (3b). "Compare series" works for any series in `results/`.
+Between one experiment and the next, the TUI unloads the models loaded in Ollama (if no other bench is running), so `run` does not refuse with "another model is loaded".
+
+Other menu entries:
+
+- **Launch or resume an existing experiment**: lists the files in `experiments/` and `experiments/generados/` with how far each one is (`3/31 hechas, 28 pendientes` or `completa`). Mark one or several and they run in order. It also resumes or repeats what failed to start: `run` keeps the saved runs and does only the pending ones. A file with errors is shown marked and cannot be chosen. This is how hand-written experiments are launched (`golf`/`solve-tmp` prompts, task lists, different `reps` per series).
+- **Series status**: per experiment, runs done, passed and pending, and which one is running.
+- **Unload from Ollama**: shown when models are loaded. It unloads them (`keep_alive` 0), like `ollama stop`. It refuses while a bench is running, because it would unload the model being measured.
+
+**What the TUI does not do.** "Launch series" writes one experiment per model and suite with a single variable, `preset`, and no prompt of its own (it uses the suite's). For another prompt, other tasks or variables, write the file by hand (3b) and launch it with "Launch or resume an existing experiment". "Compare series" works for any series in `results/`.
 
 ### 3b. By hand
 

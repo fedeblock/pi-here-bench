@@ -230,7 +230,7 @@ async function main(argv) {
       return 2;
     }
     try {
-      return await tuiCommand({ root: ROOT, bin: fileURLToPath(import.meta.url), results: defaultResults(false), baseUrl: DEFAULT_BASE_URL });
+      return await tuiCommand({ root: ROOT, bin: fileURLToPath(import.meta.url), results: defaultResults(false), lockPath: join(DEFAULT_ROOT, 'bench.lock'), baseUrl: DEFAULT_BASE_URL });
     } catch (error) {
       console.error(`Error: ${error.message}`);
       return 1;

@@ -20,7 +20,7 @@ function lineSplitter(onLine) {
  * A file that ends with a code other than 0 stops the chain; `pause()` asks the running
  * experiment to stop after its current run and the chain does not go on.
  */
-export function runChain(files, { spawnFn = spawn, node = process.execPath, bin, onLine = () => {}, results } = {}) {
+export function runChain(files, { spawnFn = spawn, node = process.execPath, bin, onLine = () => {}, results, beforeRun = async () => {} } = {}) {
   let current = null;
   let paused = false;
   let stopped = false;
@@ -31,6 +31,12 @@ export function runChain(files, { spawnFn = spawn, node = process.execPath, bin,
     for (const file of files) {
       if (paused || stopped) break;
       const name = basename(file, '.json');
+      try {
+        await beforeRun(file);
+      } catch (error) {
+        onLine(`Aviso antes de ${name}: ${error.message}`);
+      }
+      if (paused || stopped) break;
       const code = await new Promise((resolve) => {
         const child = spawnFn(node, [bin, 'run', file, ...extra], { stdio: ['ignore', 'pipe', 'pipe'] });
         current = { child, name };

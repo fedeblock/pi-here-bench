@@ -26,6 +26,12 @@ function readLock(path) {
   }
 }
 
+/** The holder `{pid, experiment, startedAt}` of the lock at `path` if a bench is alive, else `null`. Never writes. */
+export function runningBench(path, { isBench = benchAlive } = {}) {
+  const holder = readLock(path);
+  return holder && Number.isInteger(holder.pid) && isBench(holder.pid) ? holder : null;
+}
+
 /** Takes the lock at `path` or throws a fatal BenchBreakdown. Returns `release`. */
 export function acquireLock(path, { experiment, isBench = benchAlive } = {}) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });

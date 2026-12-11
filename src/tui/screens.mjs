@@ -14,7 +14,7 @@ const MIN_HEIGHT = 8;
 
 const SETTING_OPTIONS = {
   reps: [1, 2, 3, 5],
-  timeLimitSec: [300, 600, 900, 1800],
+  timeLimitSec: [300, 600, 900, 1800, 3600, 5400],
   thinking: ['off', 'low', 'medium'],
   commandTimeoutSec: [300, 600, 1200],
 };
@@ -22,10 +22,13 @@ const SETTING_LABELS = {
   reps: 'Repeticiones por tarea', timeLimitSec: 'Límite por ejecución (s)', thinking: 'Razonamiento', commandTimeoutSec: 'Límite de cada comando (s)',
 };
 
-const menuItems = (ctx) => [
-  { label: ctx.ollamaOk ? 'Lanzar series' : 'Lanzar series (Ollama no responde)', disabled: !ctx.ollamaOk },
-  { label: 'Comparar series' },
-  { label: 'Salir' },
+const menuItems = (ctx, loaded = ctx.loaded ?? []) => [
+  { id: 'launch', label: ctx.ollamaOk ? 'Lanzar series' : 'Lanzar series (Ollama no responde)', disabled: !ctx.ollamaOk },
+  { id: 'existing', label: 'Lanzar o reanudar un experimento existente', disabled: !ctx.ollamaOk || !(ctx.experiments ?? []).length },
+  { id: 'status', label: 'Estado de las series', disabled: !(ctx.experiments ?? []).length },
+  { id: 'compare', label: 'Comparar series' },
+  ...(loaded.length ? [{ id: 'unload', label: `Descargar de Ollama: ${loaded.join(', ')}` }] : []),
+  { id: 'exit', label: 'Salir' },
 ];
 const multi = (items) => ({ items, multi: true, cursor: 0, selected: [] });
 const single = (items) => ({ items, multi: false, cursor: 0, selected: [] });
@@ -35,7 +38,7 @@ const picked = (state) => state.list.selected.map((index) => state.list.items[in
 const suiteLabel = (suite) => (suite.error ? `${suite.id}  [set con un error]` : `${suite.id}  (${suite.taskCount} tareas)${suite.kind === 'set' ? '  [set]' : ''}`);
 
 export function initial(ctx) {
-  return { screen: 'menu', list: single(menuItems(ctx)), stack: [], message: '', picks: {}, settings: { ...DEFAULTS } };
+  return { screen: 'menu', list: single(menuItems(ctx)), stack: [], message: '', picks: {}, settings: { ...DEFAULTS }, loaded: ctx.loaded ?? [] };
 }
 
 // Goes to another screen, remembering where we were so `esc` can come back.
@@ -99,6 +102,13 @@ export function reduce(state, key, ctx) {
     case 'progress':
       if (typeof key === 'object' && key.char === 'p' && state.chain === 'running') return { state, effect: { type: 'pause' } };
       return { state };
+    case 'pick-experiment': return pickExperiment(state, key);
+    case 'confirm-files':
+      if (key === 'enter') {
+        return { state: go(state, 'progress', { chain: 'running', lines: [], names: state.picks.chosen.map((one) => one.name) }), effect: { type: 'launch', files: state.picks.chosen.map((one) => one.file) } };
+      }
+      return { state };
+    case 'status': return { state };
     case 'pick-results': return pickResults(state, key, ctx);
     case 'analyses': return analyses(state, key);
     case 'done':
@@ -111,10 +121,49 @@ export function reduce(state, key, ctx) {
 function menu(state, key, ctx) {
   const next = list(state.list, key);
   if (key !== 'enter') return { state: { ...state, list: next } };
-  const item = next.items[next.cursor].label;
-  if (item.startsWith('Lanzar')) return { state: next.items[next.cursor].disabled ? { ...state, list: next, message: 'Ollama no responde: no se pueden lanzar series' } : modelsScreen(state, ctx) };
-  if (item.startsWith('Comparar')) return { state: pickResultsScreen(state, ctx) };
-  return { state, effect: { type: 'exit' } };
+  const item = next.items[next.cursor];
+  if (item.disabled) {
+    const noFiles = !(ctx.experiments ?? []).length && (item.id === 'status' || ctx.ollamaOk);
+    const why = noFiles ? 'No hay experimentos en `experiments/`' : 'Ollama no responde: no se pueden lanzar series';
+    return { state: { ...state, list: next, message: why } };
+  }
+  switch (item.id) {
+    case 'launch': return { state: modelsScreen(state, ctx) };
+    case 'existing': return { state: pickExperimentScreen(state, ctx) };
+    case 'status': return { state: go(state, 'status', { statusRows: ctx.experiments, running: ctx.running }) };
+    case 'compare': return { state: pickResultsScreen(state, ctx) };
+    case 'unload':
+      if (ctx.running) return { state: { ...state, list: next, message: `Hay un banco corriendo (\`${ctx.running}\`): descargar su modelo falsearía las medidas` } };
+      return { state: { ...state, list: next, message: 'Descargando…' }, effect: { type: 'unload', names: state.loaded } };
+    default: return { state, effect: { type: 'exit' } };
+  }
+}
+
+// What differs between the chosen experiments and would make their series hard to compare.
+const COMPARED = { timeLimitSec: 'límite de tiempo', reps: 'repeticiones', thinking: 'razonamiento', commandTimeoutSec: 'límite de comando', prompt: 'prompt', model: 'modelo' };
+export function differences(chosen) {
+  if (chosen.length < 2) return [];
+  return Object.entries(COMPARED)
+    .map(([key, label]) => [label, [...new Set(chosen.map((one) => String(one[key] ?? '—')))]])
+    .filter(([, values]) => values.length > 1)
+    .map(([label, values]) => `⚠ difiere el ${label}: ${values.join(' / ')}${label === 'modelo' ? '' : ' (al compararlas, `compare` lo avisará)'}`);
+}
+
+const doneLabel = (one) => (one.pending === 0 ? 'completa' : `${one.done}/${one.total} hechas, ${one.pending} pendientes`);
+
+function pickExperimentScreen(state, ctx) {
+  const items = ctx.experiments.map((one) => (one.error
+    ? { label: `${basename(one.file)}  [error: ${one.error}]`, disabled: true }
+    : { label: `${one.name} · ${one.model} · ${doneLabel(one)}`, value: one }));
+  return go(state, 'pick-experiment', { list: multi(items) });
+}
+
+function pickExperiment(state, key) {
+  const next = { ...state, list: list(state.list, key) };
+  if (key !== 'enter') return { state: next };
+  const chosen = picked(next).map((item) => item.value);
+  if (!chosen.length) return { state: { ...next, message: 'Elige al menos un experimento' } };
+  return { state: go(next, 'confirm-files', { picks: { ...next.picks, chosen } }) };
 }
 
 function choose(state, key, _name, emptyMessage, advance) {
@@ -169,12 +218,17 @@ export function apply(state, event) {
   if (event.type === 'chain-done') return { ...state, screen: 'done', chain: 'idle', results: event.results, paused: event.paused, message: '' };
   if (event.type === 'failed') return { ...state, screen: 'done', chain: 'idle', message: event.message };
   if (event.type === 'compared') return { ...state, screen: 'done', message: event.message };
+  if (event.type === 'unloaded') {
+    const loaded = event.remaining ?? [];
+    const items = state.list.items.filter((item) => item.id !== 'unload');
+    return { ...state, loaded, message: event.message ?? '', list: { ...state.list, items: loaded.length ? [...items.slice(0, -1), { id: 'unload', label: `Descargar de Ollama: ${loaded.join(', ')}` }, items.at(-1)] : items, cursor: 0 } };
+  }
   return state;
 }
 
 const TITLES = {
   menu: 'pi-here-bench', models: 'Modelos (espacio marca, Enter sigue, Esc vuelve)', suites: 'Suites', settings: 'Ajustes (← → cambian)',
-  confirm: 'Confirmar', progress: 'En marcha', 'pick-results': 'Series a comparar', analyses: 'Análisis del informe', working: 'Generando', done: 'Listo', stopping: 'Saliendo', 'confirm-exit': 'Salir',
+  confirm: 'Confirmar', 'pick-experiment': 'Experimentos (espacio marca, Enter sigue)', 'confirm-files': 'Confirmar', status: 'Estado de las series', progress: 'En marcha', 'pick-results': 'Series a comparar', analyses: 'Análisis del informe', working: 'Generando', done: 'Listo', stopping: 'Saliendo', 'confirm-exit': 'Salir',
 };
 
 const progressOf = (lines) => {
@@ -200,6 +254,23 @@ function body(state, { width, height }) {
       if (unmarked.length) lines.push(`⚠ ${unmarked.join(', ')}: sin -bench, el contexto lo decide el servidor y puede no ser comparable.`);
       return lines;
     }
+    case 'confirm-files': {
+      const chosen = state.picks.chosen;
+      const pending = chosen.reduce((sum, one) => sum + one.pending, 0);
+      const others = (state.loaded ?? []).filter((name) => !chosen.some((one) => one.model === name));
+      return [
+        `${chosen.length} experimentos, ${pending} ejecuciones pendientes (las hechas se conservan: \`run\` reanuda).`,
+        ...chosen.map((one) => `  ${one.name}: ${doneLabel(one)} · ${one.reps} rep · límite ${one.timeLimitSec} s`),
+        'Se lanzan en este orden, uno tras otro.',
+        ...differences(chosen),
+        ...(others.length ? [`⚠ Ollama tiene cargado ${others.join(', ')}: \`run\` se negará. Descárgalo desde el menú.`] : []),
+        'Enter lanza · Esc vuelve',
+      ];
+    }
+    case 'status':
+      return state.statusRows.map((one) => (one.error
+        ? `${basename(one.file)}: error`
+        : `${one.name}: ${one.done}/${one.total} · ${one.passed} pasadas · ${one.pending === 0 ? 'completa' : `${one.pending} pendientes`}${state.running === one.name ? ' · EN MARCHA' : ''}`));
     case 'progress':
       return [`Ahora: ${progressOf(state.lines ?? [])}`, '', ...(state.lines ?? []).slice(-Math.max(1, room - 3)), '', dim('p pausa · Ctrl-C sale (pide confirmación)')];
     case 'confirm-exit':
