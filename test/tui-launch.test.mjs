@@ -337,3 +337,74 @@ test('runChain espera beforeRun antes de cada archivo y un fallo suyo no lo deti
   assert.match(lines[0], /ollama no responde/);
   assert.equal(outcome.results.length, 2);
 });
+
+// ---- revisión ----
+test('pause usa el nombre del experimento que trae el JSON, no el del archivo', async (t) => {
+  const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'tui-name-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'corto.json');
+  writeFileSync(file, JSON.stringify({ name: 'nombre-real-65k' }));
+  const { calls, spawnFn } = fakeSpawn();
+  const chain = runChain([file], { spawnFn, node: 'node', bin: '/bin.mjs' });
+  await tick();
+  chain.pause();
+  assert.deepEqual(calls[1].args, ['/bin.mjs', 'pause', 'nombre-real-65k']);
+  calls[0].child.finish(0);
+  await chain.done;
+});
+
+test('si `pause` falla, la cadena lo cuenta en vez de callar', async () => {
+  const { calls, spawnFn } = fakeSpawn();
+  const lines = [];
+  const chain = runChain(['/x/a.json'], { spawnFn, node: 'node', bin: '/bin.mjs', onLine: (line) => lines.push(line) });
+  await tick();
+  chain.pause();
+  calls[1].child.finish(1);
+  await tick();
+  assert.ok(lines.some((line) => /No se pudo pausar a/.test(line)), lines.join('|'));
+  calls[0].child.finish(0);
+  await chain.done;
+});
+
+test('antes de cada archivo solo se descarga lo que no es su modelo, y un fallo no salta a los demás', async (t) => {
+  const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { makeHandlers } = await import('../src/tui/app.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'tui-keep-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'mio.json');
+  writeFileSync(file, JSON.stringify({
+    name: 'mio', suites: [{ id: 'codegolf-js', tasks: ['01'] }], reps: 1, timeLimitSec: 900,
+    fixed: { model: 'ollama/mio:q8_0', thinking: 'medium', prompt: 'solve' }, variable: 'preset', values: ['bare'], reference: 'bare',
+  }));
+  const calls = [];
+  let given;
+  const handlers = makeHandlers({
+    root: '/', bin: '/b', results: '/r', lockPath: '/lock', runningFn: () => null,
+    loadedFn: async () => [{ name: 'ajeno:1' }, { name: 'mio:q8_0' }, { name: 'otro:2' }],
+    unloadFn: async (name) => { calls.push(name); if (name === 'ajeno:1') throw new Error('boom'); },
+    runChainFn: (files, options) => { given = options; return { done: new Promise(() => {}) }; },
+  });
+  await handlers.launch({ files: [file] }, { event: () => {} });
+  await assert.rejects(given.beforeRun(file), /ajeno:1/);
+  assert.deepEqual(calls, ['ajeno:1', 'otro:2'], 'no toca el modelo de la serie y sigue tras el fallo');
+});
+
+test('al acabar la cadena, el TUI recibe los datos frescos antes del aviso de fin', async () => {
+  const { makeHandlers } = await import('../src/tui/app.mjs');
+  const events = [];
+  const handlers = makeHandlers({
+    root: '/no/existe', bin: '/b', results: '/r', lockPath: '/lock', runningFn: () => null,
+    loadedFn: async () => [{ name: 'a:1' }],
+    runChainFn: () => ({ done: Promise.resolve({ results: [], paused: false }) }),
+  });
+  await handlers.launch({ files: ['/x/uno.json'] }, { event: (e) => events.push(e) });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(events.map((e) => e.type), ['fresh', 'chain-done']);
+  assert.deepEqual(events[0].loaded, ['a:1']);
+  assert.deepEqual(events[0].experiments, []);
+});

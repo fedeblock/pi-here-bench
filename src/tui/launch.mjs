@@ -2,7 +2,19 @@
 // what chain.sh did by hand. It never touches the meter: `run` does the preflight,
 // the lock and the saving, and `pause` is the bench's own command.
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
+
+// The experiment's own name (what `pause` and the results folder use), which is not always the file's.
+function experimentName(file) {
+  try {
+    const { name } = JSON.parse(readFileSync(file, 'utf8'));
+    if (typeof name === 'string' && name) return name;
+  } catch {
+    // not readable: the file name is the best guess
+  }
+  return basename(file, '.json');
+}
 
 // Lines of a stream, whole: a chunk may end in the middle of one.
 function lineSplitter(onLine) {
@@ -30,7 +42,7 @@ export function runChain(files, { spawnFn = spawn, node = process.execPath, bin,
     const out = [];
     for (const file of files) {
       if (paused || stopped) break;
-      const name = basename(file, '.json');
+      const name = experimentName(file);
       try {
         await beforeRun(file);
       } catch (error) {
@@ -60,8 +72,12 @@ export function runChain(files, { spawnFn = spawn, node = process.execPath, bin,
     pause() {
       if (!current || paused) return;
       paused = true;
-      const asker = spawnFn(node, [bin, 'pause', current.name, ...extra], { stdio: 'ignore' });
-      asker.on?.('error', () => {});
+      const name = current.name;
+      const asker = spawnFn(node, [bin, 'pause', name, ...extra], { stdio: 'ignore' });
+      asker.on?.('error', (error) => onLine(`No se pudo pausar ${name}: ${error.message}`));
+      asker.on?.('close', (code) => {
+        if (code) onLine(`No se pudo pausar ${name}: \`pause\` terminó con código ${code}`);
+      });
     },
     stop() {
       stopped = true;

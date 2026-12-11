@@ -203,7 +203,8 @@ test('lanzar un experimento existente: muestra lo hecho, no deja elegir un archi
 test('confirmar avisa si Ollama tiene cargado otro modelo', () => {
   const c = withExp({ loaded: ['qwen3.8-base:q8_0'] });
   const s = press(initial(c), ['down', 'enter', 'space', 'enter'], c).state;
-  assert.match(text(s), /cargado qwen3\.8-base:q8_0.*se negará/);
+  assert.match(text(s), /cargado qwen3\.8-base:q8_0.*se descargará/);
+  assert.doesNotMatch(text(s), /se negará/);
 });
 
 test('sin experimentos o sin Ollama, el menú no deja entrar y dice por qué', () => {
@@ -259,4 +260,44 @@ test('confirmar avisa de lo que difiere entre los experimentos elegidos', () => 
   assert.doesNotMatch(shown, /difiere el razonamiento/);
   const one = press(initial(c), ['down', 'enter', 'space', 'enter'], c).state;
   assert.doesNotMatch(text(one), /difiere/);
+});
+
+// ---- revisión: pantallas con datos frescos, scroll y eventos tardíos ----
+test('tras terminar una cadena, el menú y el estado usan los datos nuevos, no los del arranque', () => {
+  const c = withExp({ loaded: [] });
+  let s = press(initial(c), ['down', 'enter', 'space', 'enter', 'enter'], c).state; // lanza el primer experimento
+  assert.equal(s.screen, 'progress');
+  const fresh = { experiments: c.experiments.map((one) => (one.error ? one : { ...one, done: one.total, pending: 0 })), loaded: ['qwen-x:q8_0'], running: null };
+  s = apply(s, { type: 'fresh', ...fresh });
+  s = apply(s, { type: 'chain-done', results: [], paused: false });
+  s = press(s, ['enter'], c).state; // vuelve al menú
+  assert.equal(s.screen, 'menu');
+  assert.match(text(s), /Descargar de Ollama: qwen-x:q8_0/);
+  s = press(s, ['down', 'down', 'enter'], c).state; // estado
+  assert.match(text(s), /completa/);
+});
+
+test('el estado de las series avisa de las filas que no caben', () => {
+  const many = Array.from({ length: 30 }, (_, i) => ({ file: `/x/e${i}.json`, name: `e${i}`, model: 'm', suites: [], reps: 1, timeLimitSec: 900, total: 2, done: 0, passed: 0, pending: 2 }));
+  const c = withExp({ experiments: many });
+  const s = press(initial(c), ['down', 'down', 'enter'], c).state;
+  assert.equal(s.screen, 'status');
+  assert.match(text(s), /e0:/);
+  assert.match(text(s), /… y \d+ más/);
+});
+
+test('el evento unloaded no toca la lista de otra pantalla', () => {
+  const c = withExp({ loaded: ['a:1'] });
+  let s = press(initial(c), ['enter'], c).state; // pantalla de modelos
+  assert.equal(s.screen, 'models');
+  const before = JSON.stringify(s.list);
+  s = apply(s, { type: 'unloaded', remaining: [], message: 'Descargado: a:1' });
+  assert.equal(JSON.stringify(s.list), before);
+  assert.deepEqual(s.loaded, []);
+  assert.equal(s.stack.at(-1).list.items.some((item) => item.id === 'unload'), false, 'el menú guardado ya no ofrece descargar');
+});
+
+test('un elemento desactivado dice su propia causa', () => {
+  const c = withExp({ ollamaOk: false, experiments: [] });
+  assert.match(text(press(initial(c), ['down', 'enter'], c).state), /Ollama no responde.*No hay experimentos|No hay experimentos.*Ollama no responde/s);
 });

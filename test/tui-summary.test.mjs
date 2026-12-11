@@ -42,5 +42,13 @@ test('resume pasadas con su intervalo y compara con la primera serie, avisando d
 test('una sola serie no compara y no inventa avisos', () => {
   const root = mkdtempSync(join(tmpdir(), 'tui-summary-'));
   series(root, 'a', [true, false]);
-  assert.equal(summarize(['a'], root).length, 1);
+  const lines = summarize(['a'], root);
+  assert.equal(lines.filter((line) => line.startsWith('⚠')).length, 0);
+  assert.equal(lines.length, 2); // la serie y la nota de la primera repetición
+});
+
+test('dice que solo cuenta la primera repetición', () => {
+  const root = mkdtempSync(join(tmpdir(), 'tui-summary-'));
+  series(root, 'a', [true, false]);
+  assert.match(summarize(['a'], root).at(-1), /solo cuenta la primera repetición/i);
 });

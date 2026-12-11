@@ -47,5 +47,6 @@ export function summarize(names, results) {
     }
     if ((base.one.promptVariant ?? null) !== (other.one.promptVariant ?? null)) lines.push(`⚠ difiere la variante del prompt: ${base.one.promptVariant ?? '—'} frente a ${other.one.promptVariant ?? '—'}`);
   }
+  lines.push('Solo cuenta la primera repetición de cada tarea; el resto de repeticiones no entra aquí.');
   return lines;
 }

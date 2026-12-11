@@ -4,19 +4,22 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseExperiment } from '../experiment.mjs';
 
-// Counts the saved runs (`record.json`) of a series folder: `{done, passed}`.
-function countRuns(seriesDir) {
+// Counts the saved runs (`record.json`) of the experiment's own plan: `{done, passed}`.
+// Records of a task, repetition or arm the file no longer has are not its runs.
+function countRuns(seriesDir, experiment) {
   let done = 0;
   let passed = 0;
-  const runs = join(seriesDir, 'runs');
-  if (!existsSync(runs)) return { done, passed };
-  const dirs = (path) => readdirSync(path, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => join(path, entry.name));
-  for (const suite of dirs(runs)) {
-    for (const task of dirs(suite)) {
-      for (const rep of dirs(task)) {
-        for (const value of dirs(rep)) {
+  for (const suite of experiment.suites) {
+    for (const task of suite.tasks) {
+      for (let rep = 1; rep <= experiment.reps; rep++) {
+        const repDir = join(seriesDir, 'runs', suite.id, task, `r${rep}`);
+        if (!existsSync(repDir)) continue;
+        // The arm folders are the preset names; for the other variables their names are the bench's.
+        let arms = readdirSync(repDir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+        arms = experiment.variable === 'preset' ? arms.filter((arm) => experiment.values.includes(arm)) : arms.slice(0, experiment.values.length);
+        for (const arm of arms) {
           try {
-            const record = JSON.parse(readFileSync(join(value, 'record.json'), 'utf8'));
+            const record = JSON.parse(readFileSync(join(repDir, arm, 'record.json'), 'utf8'));
             done++;
             if (record.finalPass === true) passed++;
           } catch {
@@ -44,7 +47,7 @@ export function listExperimentFiles(dirs, { results }) {
         const experiment = parseExperiment(JSON.parse(readFileSync(file, 'utf8')));
         const tasks = experiment.suites.reduce((sum, suite) => sum + suite.tasks.length, 0);
         const total = tasks * experiment.reps * experiment.values.length;
-        const { done, passed } = countRuns(join(results, experiment.name));
+        const { done, passed } = countRuns(join(results, experiment.name), experiment);
         found.push({
           file, name: experiment.name, model: experiment.fixed.model.replace(/^ollama\//, ''), suites: experiment.suites.map((suite) => suite.id),
           reps: experiment.reps, timeLimitSec: experiment.timeLimitSec, thinking: experiment.fixed.thinking,

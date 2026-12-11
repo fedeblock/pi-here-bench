@@ -89,3 +89,18 @@ test('unload pide a Ollama keep_alive 0 para ese modelo', async () => {
   }
   assert.deepEqual(seen, { url: '/api/generate', body: { model: 'm:1', keep_alive: 0 } });
 });
+
+test('solo cuenta los registros del plan actual: lo de otro brazo, otra repetición u otra tarea no hace "completa" una serie', () => {
+  const root = folder();
+  save(root, 'a', experiment('a', ['01', '02'], 1));
+  record(root, 'a', '01', 1, true);
+  record(root, 'a', '03', 1, true); // tarea que ya no está en el plan
+  record(root, 'a', '02', 2, true); // repetición fuera del plan
+  const dir = join(root, 'results', 'a', 'runs', 'codegolf-js', '02', 'r1', 'viejo'); // brazo que ya no está
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'record.json'), JSON.stringify({ finalPass: true }));
+  const [one] = listExperimentFiles([join(root, 'experiments')], { results: join(root, 'results') });
+  assert.equal(one.total, 2);
+  assert.equal(one.done, 1);
+  assert.equal(one.pending, 1);
+});

@@ -1,12 +1,13 @@
 // The TUI wired to the real thing: Ollama's models, the results folders, the
 // chain of `run` children and the `compare` command.
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compareCommand } from '../compare/command.mjs';
 import { safeSegment } from '../matrix.mjs';
 import { loadSeries } from '../compare/load.mjs';
 import { listModels, loadedModels, unload } from '../ollama.mjs';
 import { runningBench } from '../lock.mjs';
+import { parseExperiment } from '../experiment.mjs';
 import { listSuites } from '../suites.mjs';
 import { listExperimentFiles } from './catalog.mjs';
 import { writeExperiments } from './experiments.mjs';
@@ -33,16 +34,46 @@ export function gatherSeries(resultsDir) {
   return found.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+const normalize = (name) => String(name).replace(/^ollama\//, '').replace(/:latest$/, '');
+// The model an experiment file asks for, or null when it cannot be read.
+function modelOfFile(file) {
+  try {
+    return normalize(parseExperiment(JSON.parse(readFileSync(file, 'utf8'))).fixed.model);
+  } catch {
+    return null;
+  }
+}
+
 /** What the TUI's effects do. `runChainFn` is injectable for tests. */
 export function makeHandlers({ root, bin, results, lockPath, baseUrl, runChainFn = runChain, unloadFn = unload, loadedFn = loadedModels, runningFn = runningBench }) {
   let chain = null;
   // Never touches Ollama while a bench runs: it would unload the model being measured.
   const free = () => !(lockPath && runningFn(lockPath));
-  const unloadAll = async () => {
+  // Unloads what is loaded except the model `keep` names (the series' own). One failure does not skip the rest.
+  const unloadAll = async (file) => {
     if (!free()) return [];
-    const names = (await loadedFn({ baseUrl })).map((model) => model.name);
-    for (const name of names) await unloadFn(name, { baseUrl });
+    const keep = file ? modelOfFile(file) : null;
+    const names = (await loadedFn({ baseUrl })).map((model) => model.name).filter((name) => !keep || normalize(name) !== keep);
+    const failed = [];
+    for (const name of names) {
+      try {
+        await unloadFn(name, { baseUrl });
+      } catch (error) {
+        failed.push(`${name} (${error.message})`);
+      }
+    }
+    if (failed.length) throw new Error(`no se pudo descargar ${failed.join(', ')}`);
     return names;
+  };
+  // What the screens show and can change while a chain runs: read again when it ends.
+  const fresh = async () => {
+    let loaded = [];
+    try {
+      loaded = (await loadedFn({ baseUrl })).map((model) => model.name);
+    } catch {
+      // not knowing what is loaded only hides the shortcut
+    }
+    return { type: 'fresh', experiments: listExperimentFiles([join(root, 'experiments'), join(root, 'experiments', 'generados')], { results }), loaded, running: (lockPath && runningFn(lockPath)?.experiment) || null };
   };
   return {
     launch(effect, { event }) {
@@ -55,7 +86,14 @@ export function makeHandlers({ root, bin, results, lockPath, baseUrl, runChainFn
       }
       chain = runChainFn(files, { bin, onLine: (text) => event({ type: 'line', text }), beforeRun: unloadAll });
       chain.done.then(
-        (outcome) => event({ type: 'chain-done', results: outcome.results, paused: outcome.paused }),
+        async (outcome) => {
+          try {
+            event(await fresh());
+          } catch {
+            // the old numbers are better than no end
+          }
+          event({ type: 'chain-done', results: outcome.results, paused: outcome.paused });
+        },
         (error) => event({ type: 'failed', message: `Error: ${error.message}` }),
       );
     },
