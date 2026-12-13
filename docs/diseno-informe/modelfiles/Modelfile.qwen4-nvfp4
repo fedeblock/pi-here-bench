@@ -1,0 +1,2 @@
+FROM qwen4-bench:35b-a3b-nvfp4
+PARAMETER num_ctx 262144

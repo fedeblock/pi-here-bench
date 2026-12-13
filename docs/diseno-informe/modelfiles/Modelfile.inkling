@@ -1,0 +1,2 @@
+FROM inkling-bench:26b-a5b
+PARAMETER num_ctx 262144
