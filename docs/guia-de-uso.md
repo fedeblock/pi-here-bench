@@ -44,16 +44,17 @@ Necesita una terminal interactiva. Teclas: flechas para moverse, **espacio** mar
 
 Flujo de «Lanzar series»:
 
-1. **Modelos**: los de tu Ollama. Marca uno o varios. Un modelo sin sufijo `-bench` se puede elegir, pero avisa: el contexto lo decide el servidor y puede no ser comparable.
-2. **Suites**: marca `codegolf-js`, `polyglot-js` o ambas.
+1. **Modelos**: los de tu Ollama. Marca uno o varios. Un modelo que no fija su propio `num_ctx` se puede elegir, pero avisa: el contexto lo decide el servidor y puede no ser comparable.
+2. **Suites**: marca una o varias (también tus sets, con `[set]`).
 3. **Ajustes** (← → cambian el valor):
    - Repeticiones por tarea: 1, 2, 3 o 5.
    - Límite por ejecución: 300, 600, 900, 1800, 3600 o 5400 s.
    - Razonamiento: `off`, `low` o `medium`.
    - Límite de cada comando: 300, 600 o 1200 s.
+   - Prompt: el de la suite, o uno de los que ofrecen todas las suites marcadas (p. ej. `solve-tmp`).
 4. **Confirmar**: muestra cuántos experimentos y cuántas ejecuciones como mínimo. La duración no se puede anticipar.
 
-El TUI escribe **un experimento por modelo y suite** en `experiments/generados/` y los lanza uno tras otro con `run`. Pulsa **p** para pausar la cadena: termina la ejecución en curso y se detiene. Al acabar, **Enter** vuelve al menú.
+El TUI escribe **un experimento por modelo y suite** en `experiments/generados/` y los lanza uno tras otro con `run`. Si ya hay uno con ese nombre y otros ajustes, no lo pisa: la serie nueva se llama `…-2`, `…-3`. Pulsa **p** para pausar la cadena: termina la ejecución en curso y se detiene. Al acabar, **Enter** vuelve al menú.
 
 No se puede lanzar mientras otro banco corre. Si Ollama no responde, la opción aparece desactivada.
 
@@ -61,11 +62,11 @@ Entre un experimento y el siguiente, el TUI descarga de Ollama los modelos carga
 
 Otras entradas del menú:
 
-- **Lanzar o reanudar un experimento existente**: lista los archivos de `experiments/` y `experiments/generados/` con lo hecho de cada uno (`3/31 hechas, 28 pendientes` o `completa`). Marca uno o varios y se lanzan en orden. Sirve también para reanudar o repetir lo que falló al arrancar: `run` conserva las ejecuciones guardadas y hace solo las pendientes. Un archivo con errores sale marcado y no se puede elegir. Así se lanzan los experimentos escritos a mano (prompts `golf`/`solve-tmp`, listas de tareas, `reps` distintas por serie).
-- **Estado de las series**: por experimento, ejecuciones hechas, pasadas y pendientes, y cuál está en marcha.
+- **Lanzar o reanudar un experimento existente**: lista los archivos de `experiments/`, `experiments/generados/` y los tuyos guardados en una carpeta de `results/` (fuera de git), con lo hecho de cada uno (`3/31 hechas, 28 pendientes` o `completa`). Los que empiezan por `humo` o `piloto` van al final. Marca uno o varios y se lanzan en orden. Sirve también para reanudar o repetir lo que falló al arrancar: `run` conserva las ejecuciones guardadas y hace solo las pendientes. Un archivo con errores sale marcado y no se puede elegir. Así se lanzan los experimentos escritos a mano (listas de tareas, variables o `reps` distintas por serie).
+- **Estado de las series**: una tabla por conjunto de tareas, con una fila por modelo y una columna por pasada (el `-p1`, `-p2`… con que termina el nombre de la serie). Cada celda dice las tareas resueltas (`resueltas/hechas` si no ha terminado) y cuántas acabaron con la salida cortada (`c`), sin tiempo (`t`) o con error del modelo (`e`). Arriba, qué está en marcha, aunque lo hayas lanzado fuera del TUI. Se actualiza sola cada 10 s y solo lee. Los humos y pilotos no salen.
 - **Descargar de Ollama**: aparece si hay modelos cargados. Los descarga (`keep_alive` 0), como `ollama stop`. Se niega si hay un banco corriendo, porque descargaría el modelo que se está midiendo.
 
-**Lo que el TUI no hace.** «Lanzar series» escribe un experimento por modelo y suite con una sola variable, `preset`, y sin prompt propio (usa el de la suite). Para otro prompt, otras tareas o variables, escribe el archivo a mano (3b) y lánzalo con «Lanzar o reanudar un experimento existente». «Comparar series» sirve para cualquier serie de `results/`.
+**Lo que el TUI no hace.** «Lanzar series» escribe un experimento por modelo y suite con una sola variable, `preset`, y todas las tareas por defecto. Para otras tareas o variables, escribe el archivo a mano (3b) y lánzalo con «Lanzar o reanudar un experimento existente». «Comparar series» sirve para cualquier serie de `results/`; las ordena por suite y pasada, para marcar juntos los modelos de una misma pasada.
 
 ### 3b. A mano
 

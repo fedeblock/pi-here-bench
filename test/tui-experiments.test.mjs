@@ -55,6 +55,19 @@ test('writeExperiments escribe, repite sin cambios y no pisa un archivo distinto
   assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), list[0].experiment);
   assert.doesNotThrow(() => writeExperiments(list, join(dir, 'generados')));
   writeFileSync(path, '{"otro": true}');
-  assert.throws(() => writeExperiments(list, join(dir, 'generados')), /ya existe|distinto/i);
+  assert.notEqual(writeExperiments(list, join(dir, 'generados'))[0], path);
   assert.equal(readFileSync(path, 'utf8'), '{"otro": true}');
+});
+
+test('otros ajustes con el mismo nombre crean la serie -2 y repetirlos la reanuda', (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'tui-exp-')));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const make = (timeLimitSec) => buildExperiments({ models: ['m:q8'], suites: [{ id: 'polyglot-js', tasks: 'default' }], settings: { ...DEFAULTS, timeLimitSec } });
+  const [first] = writeExperiments(make(900), dir);
+  const [second] = writeExperiments(make(1800), dir);
+  assert.notEqual(first, second);
+  assert.match(second, /-2\.json$/);
+  assert.equal(JSON.parse(readFileSync(second, 'utf8')).name, 'polyglot-js-m-q8-2');
+  assert.equal(JSON.parse(readFileSync(first, 'utf8')).timeLimitSec, 900);
+  assert.equal(writeExperiments(make(1800), dir)[0], second);
 });

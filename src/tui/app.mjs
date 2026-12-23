@@ -5,11 +5,11 @@ import { join } from 'node:path';
 import { compareCommand } from '../compare/command.mjs';
 import { safeSegment } from '../matrix.mjs';
 import { loadSeries } from '../compare/load.mjs';
-import { listModels, loadedModels, unload } from '../ollama.mjs';
+import { listModels, loadedModels, showModel, unload } from '../ollama.mjs';
 import { runningBench } from '../lock.mjs';
 import { parseExperiment } from '../experiment.mjs';
-import { listSuites } from '../suites.mjs';
-import { listExperimentFiles } from './catalog.mjs';
+import { findSuite, listSuites } from '../suites.mjs';
+import { experimentDirs, listExperimentFiles } from './catalog.mjs';
 import { writeExperiments } from './experiments.mjs';
 import { runChain } from './launch.mjs';
 import { summarize } from './summary.mjs';
@@ -34,6 +34,18 @@ export function gatherSeries(resultsDir) {
   return found.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Says of each model whether it fixes its own `num_ctx`; one Ollama cannot tell about is left as it was. */
+export async function withOwnContext(models, { showFn = showModel, baseUrl } = {}) {
+  return Promise.all(models.map(async (model) => {
+    try {
+      const { parameters } = await showFn(model.name, { baseUrl });
+      return { ...model, ownContext: /^num_ctx\s/m.test(parameters) };
+    } catch {
+      return model;
+    }
+  }));
+}
+
 const normalize = (name) => String(name).replace(/^ollama\//, '').replace(/:latest$/, '');
 // The model an experiment file asks for, or null when it cannot be read.
 function modelOfFile(file) {
@@ -43,6 +55,11 @@ function modelOfFile(file) {
     return null;
   }
 }
+
+const experimentsIn = (root, results) => {
+  const { dirs, quiet } = experimentDirs(root, results);
+  return listExperimentFiles(dirs, { results, quiet });
+};
 
 /** What the TUI's effects do. `runChainFn` is injectable for tests. */
 export function makeHandlers({ root, bin, results, lockPath, baseUrl, runChainFn = runChain, unloadFn = unload, loadedFn = loadedModels, runningFn = runningBench }) {
@@ -73,7 +90,7 @@ export function makeHandlers({ root, bin, results, lockPath, baseUrl, runChainFn
     } catch {
       // not knowing what is loaded only hides the shortcut
     }
-    return { type: 'fresh', experiments: listExperimentFiles([join(root, 'experiments'), join(root, 'experiments', 'generados')], { results }), loaded, running: (lockPath && runningFn(lockPath)?.experiment) || null };
+    return { type: 'fresh', experiments: experimentsIn(root, results), loaded, running: (lockPath && runningFn(lockPath)?.experiment) || null };
   };
   return {
     launch(effect, { event }) {
@@ -99,6 +116,10 @@ export function makeHandlers({ root, bin, results, lockPath, baseUrl, runChainFn
     },
     pause() {
       chain?.pause();
+    },
+    // Reads only: safe while a bench runs, started here or not.
+    refresh(_effect, { event }) {
+      event({ type: 'status', experiments: experimentsIn(root, results), running: (lockPath && runningFn(lockPath)?.experiment) || null });
     },
     async unload(effect, { event }) {
       if (!free()) {
@@ -137,16 +158,17 @@ export async function tuiCommand({ root, bin, results, lockPath, baseUrl, stdin 
   let models = [];
   let ollamaOk = true;
   try {
-    models = await listModels({ baseUrl });
+    models = await withOwnContext(await listModels({ baseUrl }), { baseUrl });
   } catch {
     ollamaOk = false;
   }
   const ctx = {
     ollamaOk,
     models,
-    suites: listSuites(),
+    // The prompts a suite offers, by the same rule an experiment file is checked with.
+    suites: listSuites().map((suite) => ({ ...suite, prompts: suite.error ? [] : findSuite(suite.id)?.prompts ?? ['golf', 'solve'] })),
     series: gatherSeries(results),
-    experiments: listExperimentFiles([join(root, 'experiments'), join(root, 'experiments', 'generados')], { results }),
+    experiments: experimentsIn(root, results),
     loaded: [],
     running: (lockPath && runningBench(lockPath)?.experiment) || null,
   };

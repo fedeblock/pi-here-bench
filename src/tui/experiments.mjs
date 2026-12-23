@@ -31,6 +31,7 @@ export function buildExperiments({ models, suites, settings = DEFAULTS }) {
           thinking: settings.thinking,
           autoReply: settings.autoReply,
           commandTimeoutSec: settings.commandTimeoutSec,
+          ...(settings.prompt ? { prompt: settings.prompt } : {}),
         },
         variable: 'preset',
         values: [settings.preset],
@@ -45,15 +46,21 @@ export function buildExperiments({ models, suites, settings = DEFAULTS }) {
   return list;
 }
 
-/** Writes each experiment to `<dir>/<name>.json`; never overwrites a different file. Returns the paths. */
+/**
+ * Writes each experiment to `<dir>/<name>.json` and returns the paths. A file already there
+ * is reused if it is the same (`run` resumes it) and never overwritten if it differs: the
+ * series takes the next free name, `<name>-2`, `<name>-3`…
+ */
 export function writeExperiments(list, dir) {
   mkdirSync(dir, { recursive: true });
   return list.map(({ name, experiment }) => {
-    const path = join(dir, `${name}.json`);
-    const text = `${JSON.stringify(experiment, null, 2)}\n`;
-    if (existsSync(path)) {
-      if (readFileSync(path, 'utf8') !== text) throw new Error(`${path} ya existe y es distinto: bórralo o cambia el nombre`);
-    } else writeFileSync(path, text);
-    return path;
+    for (let n = 1; ; n++) {
+      const own = n === 1 ? name : `${name}-${n}`;
+      const path = join(dir, `${own}.json`);
+      const text = `${JSON.stringify({ ...experiment, name: own }, null, 2)}\n`;
+      if (!existsSync(path)) writeFileSync(path, text);
+      else if (readFileSync(path, 'utf8') !== text) continue;
+      return path;
+    }
   });
 }

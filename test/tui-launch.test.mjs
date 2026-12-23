@@ -245,7 +245,7 @@ test('gatherSeries no ofrece carpetas con nombre que comparar no aceptaría', as
   assert.deepEqual(gatherSeries(base), []);
 });
 
-test('lanzar con un experimento ya escrito y distinto avisa en vez de lanzar', async (t) => {
+test('si no se puede escribir el experimento, avisa en vez de lanzar', async (t) => {
   const { mkdtempSync, realpathSync, rmSync, mkdirSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
@@ -254,15 +254,15 @@ test('lanzar con un experimento ya escrito y distinto avisa en vez de lanzar', a
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'tui-root-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const experiments = buildExperiments({ models: ['m:q8'], suites: [{ id: 'polyglot-js', tasks: 'default' }], settings: DEFAULTS });
-  mkdirSync(join(root, 'experiments', 'generados'), { recursive: true });
-  writeFileSync(join(root, 'experiments', 'generados', `${experiments[0].name}.json`), '{"otro":1}');
+  mkdirSync(join(root, 'experiments'), { recursive: true });
+  writeFileSync(join(root, 'experiments', 'generados'), 'no es una carpeta');
   const events = [];
   let started = 0;
   const handlers = makeHandlers({ root, bin: '/bin.mjs', results: root, runChainFn: () => { started += 1; return { done: new Promise(() => {}) }; } });
   await handlers.launch({ experiments }, { event: (e) => events.push(e) });
   assert.equal(started, 0);
   assert.equal(events[0].type, 'failed');
-  assert.match(events[0].message, /ya existe/);
+  assert.match(events[0].message, /No se pudo preparar el lanzamiento/);
 });
 
 // ---- experimentos existentes y descarga ----
@@ -407,4 +407,26 @@ test('al acabar la cadena, el TUI recibe los datos frescos antes del aviso de fi
   assert.deepEqual(events.map((e) => e.type), ['fresh', 'chain-done']);
   assert.deepEqual(events[0].loaded, ['a:1']);
   assert.deepEqual(events[0].experiments, []);
+});
+
+test('el estado se refresca solo mientras está a la vista', async () => {
+  const { stdin, stdout, key } = fakeTerminal();
+  let asked = 0;
+  const ctx = { ...CTX, experiments: [{ file: '/x/a.json', name: 'a', model: 'm', suites: ['s'], total: 1, done: 0, passed: 0, pending: 1 }] };
+  const done = runTui({ ctx, stdin, stdout, handlers: { refresh: () => { asked += 1; } }, refreshMs: 5 });
+  await tick();
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 60));
+  await wait();
+  assert.equal(asked, 0, 'en el menú no pregunta');
+  await key('\x1b[B');
+  await key('\x1b[B');
+  await key('\r');
+  await wait();
+  assert.ok(asked >= 3, `preguntó ${asked} veces`);
+  await key('\x1b');
+  const atMenu = asked;
+  await wait();
+  assert.equal(asked, atMenu);
+  await key('\x03');
+  await done;
 });

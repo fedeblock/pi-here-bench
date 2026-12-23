@@ -38,6 +38,20 @@ export function fit(text, width) {
   return `${stripAnsi(text).slice(0, Math.max(0, width - 1))}…`;
 }
 
+/** `text` as lines of at most `width` characters, broken at a space when there is one. Drops ANSI styles. */
+export function wrap(text, width) {
+  return stripAnsi(text).split('\n').flatMap((line) => {
+    const out = [];
+    let rest = line;
+    while (rest.length > width) {
+      const space = rest.lastIndexOf(' ', width);
+      out.push(rest.slice(0, space > 0 ? space : width));
+      rest = rest.slice(space > 0 ? space + 1 : width);
+    }
+    return [...out, rest];
+  });
+}
+
 /** The lines of a list that fit in `height`, scrolled so the cursor is in view. */
 export function renderList(state, { width, height }) {
   const { items, cursor, selected, multi } = state;

@@ -7,7 +7,8 @@
 import { ANALYSES } from '../compare/html.mjs';
 import { buildExperiments, DEFAULTS } from './experiments.mjs';
 import { basename } from 'node:path';
-import { bold, dim, fit, list, renderList } from './widgets.mjs';
+import { board, isTrial, passOf } from './board.mjs';
+import { bold, dim, fit, list, renderList, wrap } from './widgets.mjs';
 
 const MIN_WIDTH = 40;
 const MIN_HEIGHT = 8;
@@ -17,9 +18,10 @@ const SETTING_OPTIONS = {
   timeLimitSec: [300, 600, 900, 1800, 3600, 5400],
   thinking: ['off', 'low', 'medium'],
   commandTimeoutSec: [300, 600, 1200],
+  prompt: [null], // the rest depend on the suites chosen
 };
 const SETTING_LABELS = {
-  reps: 'Repeticiones por tarea', timeLimitSec: 'Límite por ejecución (s)', thinking: 'Razonamiento', commandTimeoutSec: 'Límite de cada comando (s)',
+  reps: 'Repeticiones por tarea', timeLimitSec: 'Límite por ejecución (s)', thinking: 'Razonamiento', commandTimeoutSec: 'Límite de cada comando (s)', prompt: 'Prompt',
 };
 
 const menuItems = (ctx, loaded = ctx.loaded ?? []) => [
@@ -49,9 +51,21 @@ const back = (state) => {
   return { ...state, ...previous, stack: state.stack.slice(0, -1), message: '' };
 };
 
+// Ollama says it when it can; otherwise the name is the only clue there is.
+const ownContext = (model) => model.ownContext ?? model.bench;
+
+const settingText = (name, value) => (name === 'prompt' ? value ?? 'el de la suite' : String(value));
+
+// What a setting can take: for the prompt, the variants every chosen suite offers.
+function optionsOf(name, state, ctx) {
+  if (name !== 'prompt') return SETTING_OPTIONS[name];
+  const offered = state.picks.suites.map((suite) => ctx.suites.find((one) => one.id === suite.id)?.prompts ?? []);
+  return [null, ...(offered[0] ?? []).filter((prompt) => offered.every((list) => list.includes(prompt)))];
+}
+
 function modelsScreen(state, ctx) {
   return go(state, 'models', {
-    list: multi(ctx.models.map((model) => ({ label: model.bench ? model.name : `${model.name}  ⚠ sin -bench`, value: model }))),
+    list: multi(ctx.models.map((model) => ({ label: ownContext(model) ? model.name : `${model.name}  ⚠ sin num_ctx propio`, value: model }))),
   });
 }
 
@@ -64,6 +78,8 @@ const runsIn = (state, ctx) => state.picks.suites
 
 export function reduce(state, key, startCtx) {
   const ctx = { ...startCtx, ...state.fresh }; // what the last chain left, over what the TUI started with
+  // Stopping: the run in progress has to end, and leaving now would hide that it is still going.
+  if (state.screen === 'stopping') return { state };
   if (state.screen === 'confirm-exit') {
     // Ctrl-C again is not a yes: only `s` leaves.
     if (typeof key === 'object' && ['s', 'y'].includes(key.char?.toLowerCase())) {
@@ -75,17 +91,19 @@ export function reduce(state, key, startCtx) {
     if (state.screen === 'progress' && state.chain === 'running') return { state: { ...state, screen: 'confirm-exit', stack: [...state.stack, { screen: 'progress', list: state.list, picks: state.picks }] } };
     return { state, effect: { type: 'exit' } };
   }
-  if (key === 'esc' && state.screen !== 'progress' && state.screen !== 'working') {
+  if (key === 'esc' && !['progress', 'working', 'done'].includes(state.screen)) { // `done` leaves for the menu
     return { state: back(state) };
   }
   switch (state.screen) {
     case 'menu': return menu(state, key, ctx);
     case 'models': return choose(state, key, 'models', 'Elige al menos un modelo', (s) => go(s, 'suites', {
-      picks: { ...s.picks, models: picked(s).map((item) => item.value.name) },
+      picks: { ...s.picks, models: picked(s).map((item) => item.value.name), unfixed: picked(s).filter((item) => !ownContext(item.value)).map((item) => item.value.name) },
       list: multi(ctx.suites.map((suite) => ({ label: suiteLabel(suite), value: suite }))),
     }));
     case 'suites': return choose(state, key, 'suites', 'Elige al menos una suite', (s) => go(s, 'settings', {
       picks: { ...s.picks, suites: picked(s).map((item) => ({ id: item.value.id, tasks: 'default' })) },
+      // A prompt chosen for other suites may not be one of these.
+      settings: { ...s.settings, prompt: undefined },
       list: single(Object.keys(SETTING_OPTIONS).map((name) => ({ label: name, value: name }))),
     }));
     case 'settings': return settings(state, key, ctx);
@@ -97,20 +115,22 @@ export function reduce(state, key, startCtx) {
         } catch (error) {
           return { state: { ...state, message: error.message } };
         }
-        return { state: go(state, 'progress', { chain: 'running', lines: [], names: experiments.map((item) => item.name) }), effect: { type: 'launch', experiments } };
+        return { state: go(state, 'progress', { chain: 'running', pauseAsked: false, lines: [], names: experiments.map((item) => item.name) }), effect: { type: 'launch', experiments } };
       }
       return { state };
     case 'progress':
-      if (typeof key === 'object' && key.char === 'p' && state.chain === 'running') return { state, effect: { type: 'pause' } };
+      if (typeof key === 'object' && key.char === 'p' && state.chain === 'running' && !state.pauseAsked) {
+        return { state: { ...state, pauseAsked: true }, effect: { type: 'pause' } };
+      }
       return { state };
     case 'pick-experiment': return pickExperiment(state, key);
     case 'confirm-files':
       if (key === 'enter') {
-        return { state: go(state, 'progress', { chain: 'running', lines: [], names: state.picks.chosen.map((one) => one.name) }), effect: { type: 'launch', files: state.picks.chosen.map((one) => one.file) } };
+        return { state: go(state, 'progress', { chain: 'running', pauseAsked: false, lines: [], names: state.picks.chosen.map((one) => one.name) }), effect: { type: 'launch', files: state.picks.chosen.map((one) => one.file) } };
       }
       return { state };
     case 'status': {
-      const rows = (state.statusRows ?? []).length;
+      const rows = board(state.statusRows ?? [], { width: MIN_WIDTH, running: state.running }).length;
       if (key === 'up') return { state: { ...state, scroll: Math.max(0, (state.scroll ?? 0) - 1) } };
       if (key === 'down') return { state: { ...state, scroll: Math.min(Math.max(0, rows - 1), (state.scroll ?? 0) + 1) } };
       return { state };
@@ -118,6 +138,9 @@ export function reduce(state, key, startCtx) {
     case 'pick-results': return pickResults(state, key, ctx);
     case 'analyses': return analyses(state, key);
     case 'done':
+      if (key === 'up') return { state: { ...state, scroll: Math.max(0, (state.scroll ?? 0) - 1) } };
+      // The wrapped lines depend on the width; at the narrowest there are most.
+      if (key === 'down') return { state: { ...state, scroll: Math.min(wrap(state.message ?? '', MIN_WIDTH).length + (state.results?.length ?? 0) + 7, (state.scroll ?? 0) + 1) } };
       if (key === 'enter' || key === 'esc') return { state: { ...initial(ctx), fresh: state.fresh } };
       return { state };
     default: return { state };
@@ -138,7 +161,7 @@ function menu(state, key, ctx) {
   switch (item.id) {
     case 'launch': return { state: modelsScreen(state, ctx) };
     case 'existing': return { state: pickExperimentScreen(state, ctx) };
-    case 'status': return { state: go(state, 'status', { statusRows: ctx.experiments, running: ctx.running, scroll: 0 }) };
+    case 'status': return { state: go(state, 'status', { statusRows: ctx.experiments, running: ctx.running, scroll: 0 }), effect: { type: 'refresh' } };
     case 'compare': return { state: pickResultsScreen(state, ctx) };
     case 'unload':
       if (ctx.running) return { state: { ...state, list: next, message: `Hay un banco corriendo (\`${ctx.running}\`): descargar su modelo falsearía las medidas` } };
@@ -160,7 +183,8 @@ export function differences(chosen) {
 const doneLabel = (one) => (one.pending === 0 ? 'completa' : `${one.done}/${one.total} hechas, ${one.pending} pendientes`);
 
 function pickExperimentScreen(state, ctx) {
-  const items = ctx.experiments.map((one) => (one.error
+  const trial = (one) => Number(isTrial(one.name ?? basename(one.file)));
+  const items = [...ctx.experiments].sort((a, b) => trial(a) - trial(b)).map((one) => (one.error
     ? { label: `${basename(one.file)}  [error: ${one.error}]`, disabled: true }
     : { label: `${one.name} · ${one.model} · ${doneLabel(one)}`, value: one }));
   return go(state, 'pick-experiment', { list: multi(items) });
@@ -185,8 +209,8 @@ function settings(state, key, ctx) {
   const next = { ...state, list: list(state.list, key) };
   const name = next.list.items[next.list.cursor].value;
   if (key === 'left' || key === 'right') {
-    const options = SETTING_OPTIONS[name];
-    const at = options.indexOf(next.settings[name]);
+    const options = optionsOf(name, next, ctx);
+    const at = options.indexOf(next.settings[name] ?? null);
     const to = options[Math.max(0, Math.min(options.length - 1, at + (key === 'right' ? 1 : -1)))];
     return { state: { ...next, settings: { ...next.settings, [name]: to } } };
   }
@@ -195,9 +219,11 @@ function settings(state, key, ctx) {
 }
 
 function pickResultsScreen(state, ctx) {
-  const series = [...ctx.series].sort((a, b) => a.model.localeCompare(b.model) || a.suite.localeCompare(b.suite) || a.name.localeCompare(b.name));
+  // One pass of every model sits together, which is what gets compared.
+  const series = [...ctx.series].sort((a, b) => isTrial(a.name) - isTrial(b.name) || a.suite.localeCompare(b.suite)
+    || passOf(a.name).localeCompare(passOf(b.name)) || a.model.localeCompare(b.model) || a.name.localeCompare(b.name));
   return go(state, 'pick-results', {
-    list: multi(series.map((one) => ({ label: `${one.model} · ${one.suite} · ${one.name} ${one.status === 'parcial' ? '· parcial' : ''}`.trimEnd(), value: one }))),
+    list: multi(series.map((one) => ({ label: `${one.suite} · ${one.name} · ${one.model} ${one.status === 'parcial' ? '· parcial' : ''}`.trimEnd(), value: one }))),
   });
 }
 
@@ -223,9 +249,9 @@ function analyses(state, key) {
 /** Something that happened outside the screens: a line of the running experiment, the end of a chain, a report made. */
 export function apply(state, event) {
   if (event.type === 'line') return { ...state, lines: [...(state.lines ?? []), event.text].slice(-200) };
-  if (event.type === 'chain-done') return { ...state, screen: 'done', chain: 'idle', results: event.results, paused: event.paused, message: '' };
-  if (event.type === 'failed') return { ...state, screen: 'done', chain: 'idle', message: event.message };
-  if (event.type === 'compared') return { ...state, screen: 'done', message: event.message };
+  if (event.type === 'chain-done') return { ...state, scroll: 0, screen: 'done', chain: 'idle', results: event.results, paused: event.paused, message: '' };
+  if (event.type === 'failed') return { ...state, scroll: 0, screen: 'done', chain: 'idle', message: event.message };
+  if (event.type === 'compared') return { ...state, scroll: 0, screen: 'done', message: event.message };
   if (event.type === 'unloaded') {
     const loaded = event.remaining ?? [];
     // Only the menu lists the unload entry; a list of another screen is not ours to rewrite.
@@ -235,6 +261,11 @@ export function apply(state, event) {
     };
     const stack = state.stack.map((entry) => (entry.screen === 'menu' ? { ...entry, list: rebuild(entry.list) } : entry));
     return { ...state, loaded, stack, message: event.message ?? '', ...(state.screen === 'menu' ? { list: rebuild(state.list) } : {}) };
+  }
+  // The board asks again while it is in sight; it also serves whatever comes after.
+  if (event.type === 'status') {
+    const { experiments, running } = event;
+    return { ...state, statusRows: experiments, running, fresh: { ...state.fresh, experiments, running } };
   }
   if (event.type === 'fresh') {
     const { experiments, loaded, running } = event;
@@ -253,22 +284,30 @@ const progressOf = (lines) => {
   return found ? `${found[1]}/${found[2]} · ${found[3]}` : 'arrancando…';
 };
 
+// The rows that fit in `room`, from `scroll` on, saying how many are left out.
+function scrolled(rows, room, scroll = 0) {
+  if (rows.length <= room) return rows;
+  const fits = Math.max(1, room - 1);
+  const start = Math.min(scroll, rows.length - fits);
+  return [...rows.slice(start, start + fits), dim(`… y ${rows.length - fits} más (↑ ↓ desplazan)`)];
+}
+
 function body(state, { width, height }) {
   const room = height - 5;
   switch (state.screen) {
     case 'settings':
-      return state.list.items.map((item, index) => `${index === state.list.cursor ? '> ' : '  '}${SETTING_LABELS[item.value]}: ${bold(String(state.settings[item.value]))}`);
+      return state.list.items.map((item, index) => `${index === state.list.cursor ? '> ' : '  '}${SETTING_LABELS[item.value]}: ${bold(settingText(item.value, state.settings[item.value]))}`);
     case 'confirm': {
-      const unmarked = state.picks.models.filter((name) => !ctxBench(state, name));
+      const { unfixed } = state.picks;
       const lines = [
         `${state.names?.length ?? state.picks.models.length * state.picks.suites.length} experimentos, ${state.runs} ejecuciones como mínimo.`,
         `Modelos: ${state.picks.models.join(', ')}`,
         `Suites: ${state.picks.suites.map((suite) => suite.id).join(', ')}`,
-        ...Object.keys(SETTING_OPTIONS).map((name) => `${SETTING_LABELS[name]}: ${state.settings[name]}`),
+        ...Object.keys(SETTING_OPTIONS).map((name) => `${SETTING_LABELS[name]}: ${settingText(name, state.settings[name])}`),
         'La duración depende de los modelos: no se puede anticipar.',
         'Enter lanza · Esc vuelve',
       ];
-      if (unmarked.length) lines.push(`⚠ ${unmarked.join(', ')}: sin -bench, el contexto lo decide el servidor y puede no ser comparable.`);
+      if (unfixed.length) lines.push(...wrap(`⚠ ${unfixed.join(', ')}: sin num_ctx propio, el contexto lo decide el servidor y puede no ser comparable.`, width));
       return lines;
     }
     case 'confirm-files': {
@@ -286,40 +325,34 @@ function body(state, { width, height }) {
       ];
     }
     case 'status': {
-      const rows = state.statusRows.map((one) => (one.error
-        ? `${basename(one.file)}: error`
-        : `${one.name}: ${one.done}/${one.total} · ${one.passed} pasadas · ${one.pending === 0 ? 'completa' : `${one.pending} pendientes`}${state.running === one.name ? ' · EN MARCHA' : ''}`));
-      const fits = Math.max(1, room - 1);
-      if (rows.length <= room) return rows;
-      const start = Math.min(state.scroll ?? 0, rows.length - fits);
-      const hidden = rows.length - fits;
-      return [...rows.slice(start, start + fits), dim(`… y ${hidden} más (↑ ↓ desplazan)`)];
+      const [head, ...rest] = board(state.statusRows, { width, running: state.running });
+      return [head, ...scrolled(rest, room - 1, state.scroll)]; // what is running stays in sight
     }
     case 'progress':
-      return [`Ahora: ${progressOf(state.lines ?? [])}`, '', ...(state.lines ?? []).slice(-Math.max(1, room - 3)), '', dim('p pausa · Ctrl-C sale (pide confirmación)')];
+      return [`Ahora: ${progressOf(state.lines ?? [])}`, '', ...(state.lines ?? []).slice(-Math.max(1, room - 3)), '',
+        state.pauseAsked ? 'Pausa pedida: termina la ejecución en curso y no lanza más.' : dim('p pausa · Ctrl-C sale (pide confirmación)')];
     case 'confirm-exit':
       return ['Hay una serie en marcha. ¿Seguro que quieres salir? (s/n)',
-        'Salir espera a que termine la ejecución en curso (puede tardar minutos) y deja la serie lista para reanudar con `run`.'];
+        ...wrap('Salir espera a que termine la ejecución en curso (puede tardar minutos) y deja la serie lista para reanudar con `run`.', width)];
     case 'stopping':
-      return ['Deteniendo… esperando a que termine la ejecución en curso.', dim('El terminal se libera al acabar.')];
+      return ['Deteniendo… esperando a que termine la ejecución en curso.', dim('El terminal se libera al acabar.'),
+        ...wrap('Para no esperar, cierra la terminal: la ejecución en curso no se guarda.', width).map(dim)];
     case 'working': return ['Generando el informe…'];
     case 'done': {
       const results = state.results ?? [];
       const failed = results.some((one) => one.code !== 0);
       const head = state.message || (failed ? 'La cadena se detuvo: una serie terminó con error.' : state.paused ? 'Cadena pausada.' : 'Terminado.');
       const why = failed ? ['', 'Últimas líneas:', ...(state.lines ?? []).slice(-5)] : [];
-      return [head, ...results.map((one) => `${basename(one.file, '.json')}: ${one.code === 0 ? 'bien' : `código ${one.code}`}`), ...why, '', 'Enter vuelve al menú'];
+      const all = [head, ...results.map((one) => `${basename(one.file, '.json')}: ${one.code === 0 ? 'bien' : `código ${one.code}`}`), ...why];
+      return [...scrolled(all.flatMap((line) => wrap(line, width)), height - 4, state.scroll), '', 'Enter vuelve al menú'];
     }
     default:
       return renderList(state.list, { width, height: Math.max(1, room) });
   }
 }
 
-// Whether the model is a `-bench` variant, from the name (the choice screen marked it the same way).
-const ctxBench = (_state, name) => name.split(':')[0].endsWith('-bench');
-
 export function render(state, { width, height }) {
   if (width < MIN_WIDTH || height < MIN_HEIGHT) return `Terminal demasiado pequeña (mínimo ${MIN_WIDTH}×${MIN_HEIGHT})`;
-  const lines = [bold(TITLES[state.screen] ?? ''), '', ...body(state, { width, height }), ...(state.message ? ['', state.message] : [])];
+  const lines = [bold(TITLES[state.screen] ?? ''), '', ...body(state, { width, height }), ...(state.message && state.screen !== 'done' ? ['', state.message] : [])]; // `done` already shows it
   return lines.slice(0, height).map((line) => fit(line, width)).join('\n');
 }

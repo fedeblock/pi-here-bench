@@ -9,10 +9,11 @@ const CLEAR = '\x1b[H\x1b[2J';
 
 /**
  * Runs the TUI until an `exit` effect. `handlers` do the effects: `launch(effect, {event})`,
- * `compare(effect, {event})`, `pause(effect)`, `exit(effect)`; `event(e)` feeds `apply`.
+ * `compare(effect, {event})`, `pause(effect)`, `refresh(effect, {event})`, `exit(effect)`;
+ * `event(e)` feeds `apply`. While the status board is in sight it asks to refresh every `refreshMs`.
  * Rejects (after restoring the terminal) if anything inside throws.
  */
-export async function runTui({ ctx, stdin, stdout, handlers = {} }) {
+export async function runTui({ ctx, stdin, stdout, handlers = {}, refreshMs = 10_000 }) {
   if (!stdin.isTTY) throw new Error('El TUI necesita una terminal interactiva (no se puede usar con una tubería ni un archivo)');
   let state = initial(ctx);
   let restored = false;
@@ -32,7 +33,9 @@ export async function runTui({ ctx, stdin, stdout, handlers = {} }) {
   };
 
   return new Promise((resolve, reject) => {
+    let timer;
     const finish = (error) => {
+      clearInterval(timer);
       stdin.off('data', onData);
       stdout.off('resize', draw);
       process.off('exit', restore);
@@ -75,6 +78,14 @@ export async function runTui({ ctx, stdin, stdout, handlers = {} }) {
     stdin.on('data', onData);
     stdout.on('resize', draw);
     process.once('exit', restore);
+    timer = setInterval(async () => {
+      if (state.screen !== 'status') return;
+      try {
+        await act({ type: 'refresh' });
+      } catch (error) {
+        finish(error);
+      }
+    }, refreshMs);
     draw();
   });
 }

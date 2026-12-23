@@ -79,12 +79,12 @@ test('comparar deja elegir series de suites distintas', () => {
   assert.equal(s.screen, 'analyses');
 });
 
-test('comparar ordena por modelo y luego suite, y marca las parciales', () => {
+test('comparar ordena por suite y luego modelo, y marca las parciales', () => {
   const s = press(initial(ctx()), TO_COMPARE).state;
   const shown = text(s);
   assert.match(shown, /parcial/);
-  assert.ok(shown.indexOf('inkling-bench:26b') < shown.indexOf('qwen4-bench:q8_0'));
-  assert.ok(shown.indexOf('codegolf-js · cg-a') < shown.indexOf('polyglot-js · polyglot-a'));
+  assert.ok(shown.indexOf('codegolf-js · cg-a') < shown.indexOf('polyglot-js · polyglot-b'));
+  assert.ok(shown.indexOf('polyglot-b · inkling-bench:26b') < shown.indexOf('polyglot-a · qwen4-bench:q8_0'));
 });
 
 test('sin Ollama: lanzar no es alcanzable pero comparar sí', () => {
@@ -219,8 +219,10 @@ test('estado de las series: hechas, pasadas y la que está en marcha', () => {
   const c = withExp({ running: 'mlx-golf' });
   const s = press(initial(c), ['down', 'down', 'enter'], c).state;
   const shown = text(s);
-  assert.match(shown, /mlx-golf: 3\/31 · 3 pasadas · 28 pendientes · EN MARCHA/);
-  assert.match(shown, /hecho: 31\/31 · 31 pasadas · completa/);
+  assert.match(shown, /En marcha: mlx-golf · 3\/31/);
+  assert.match(shown, /\(mlx-golf\)\s+3\/3$/m);
+  assert.match(shown, /\(hecho\)\s+31$/m);
+  assert.doesNotMatch(shown, /undefined/);
   assert.equal(press(s, ['esc'], c).state.screen, 'menu');
 });
 
@@ -274,16 +276,19 @@ test('tras terminar una cadena, el menú y el estado usan los datos nuevos, no l
   assert.equal(s.screen, 'menu');
   assert.match(text(s), /Descargar de Ollama: qwen-x:q8_0/);
   s = press(s, ['down', 'down', 'enter'], c).state; // estado
-  assert.match(text(s), /completa/);
+  assert.match(text(s), /\(mlx-golf\)\s+3$/m); // completa: ya sin «/hechas»
 });
 
 test('el estado de las series avisa de las filas que no caben', () => {
-  const many = Array.from({ length: 30 }, (_, i) => ({ file: `/x/e${i}.json`, name: `e${i}`, model: 'm', suites: [], reps: 1, timeLimitSec: 900, total: 2, done: 0, passed: 0, pending: 2 }));
+  const many = Array.from({ length: 30 }, (_, i) => ({ file: `/x/e${i}.json`, name: `e${i}`, model: 'm', suites: [], reps: 1, timeLimitSec: 900, total: 2, done: 1, passed: 1, pending: 1 }));
   const c = withExp({ experiments: many });
   const s = press(initial(c), ['down', 'down', 'enter'], c).state;
   assert.equal(s.screen, 'status');
-  assert.match(text(s), /e0:/);
+  assert.match(text(s), /\n  m\s+1\/1/);
   assert.match(text(s), /… y \d+ más/);
+  let last = s;
+  for (let i = 0; i < 60; i++) last = press(last, ['down'], c).state;
+  assert.match(text(last), /c cortadas/);
 });
 
 test('el evento unloaded no toca la lista de otra pantalla', () => {
@@ -300,4 +305,109 @@ test('el evento unloaded no toca la lista de otra pantalla', () => {
 test('un elemento desactivado dice su propia causa', () => {
   const c = withExp({ ollamaOk: false, experiments: [] });
   assert.match(text(press(initial(c), ['down', 'enter'], c).state), /Ollama no responde.*No hay experimentos|No hay experimentos.*Ollama no responde/s);
+});
+
+const compared = (message) => apply(initial(ctx()), { type: 'compared', message });
+const times = (haystack, needle) => haystack.split(needle).length - 1;
+
+test('el resultado de comparar se ve entero y una sola vez', () => {
+  const t = text(compared('Informe: results/compare/x.html\n\npolyglot-a: 28/45 en la primera repetición\npolyglot-b: 36/45 en la primera repetición'));
+  for (const line of ['Informe: results/compare/x.html', 'polyglot-a: 28/45', 'polyglot-b: 36/45']) assert.equal(times(t, line), 1, line);
+});
+
+test('una línea larga del resumen se parte en vez de cortarse', () => {
+  const t = text(compared('tareas-muse-p1 frente a tareas-mlx262-p1: 45 tareas comunes; solo pasa tareas-mlx262-p1 en 3, solo tareas-muse-p1 en 11; p = 0.057 (no distinguible)'));
+  assert.match(t.replace(/\n/g, ' '), /p = 0\.057 \(no distinguible\)/);
+});
+
+test('un resumen que no cabe avisa de lo que falta y se desplaza', () => {
+  let s = compared(Array.from({ length: 30 }, (_, i) => `linea-${i};`).join('\n'));
+  assert.match(text(s), /linea-0;/);
+  assert.match(text(s), /y \d+ más/);
+  assert.doesNotMatch(text(s), /linea-29;/);
+  assert.match(text(s), /Enter vuelve/);
+  for (let i = 0; i < 40; i++) s = press(s, ['down']).state;
+  assert.match(text(s), /linea-29;/);
+});
+
+test('un segundo ctrl-c mientras se detiene no cierra el TUI', () => {
+  const stopping = press(launchedState(), ['ctrl-c', { char: 's' }]).state;
+  assert.equal(stopping.screen, 'stopping');
+  const { state, effect } = press(stopping, ['ctrl-c']);
+  assert.equal(effect, undefined);
+  assert.equal(state.screen, 'stopping');
+});
+
+test('pulsar p dice que la pausa está pedida y no la pide dos veces', () => {
+  let s = launchedState();
+  for (let i = 0; i < 40; i++) s = apply(s, { type: 'line', text: `linea ${i}` });
+  const first = press(s, [{ char: 'p' }]);
+  assert.equal(first.effect.type, 'pause');
+  assert.match(text(first.state), /Pausa pedida/);
+  assert.equal(press(first.state, [{ char: 'p' }]).effect, undefined);
+});
+
+test('solo avisa del contexto en los modelos que no fijan num_ctx', () => {
+  const c = ctx({ models: [{ name: 'qwen4-262k:35b', bench: false, ownContext: true }, { name: 'llama3:8b', bench: false, ownContext: false }] });
+  const s = press(initial(c), ['enter', 'space', 'down', 'space', 'enter', 'space', 'enter', 'enter'], c).state;
+  const warnings = render(s, { width: 200, height: 40 }).split('\n').filter((line) => line.includes('⚠'));
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /llama3:8b/);
+  assert.doesNotMatch(warnings[0], /qwen4-262k/);
+});
+
+// ---- uso real: estado vivo, prompt y salidas ----
+const seriesRow = (extra = {}) => ({ file: '/x/s-p1.json', name: 's-p1', model: 'alfa', suites: ['mio'], taskKey: 'mio:a', taskCount: 45, total: 45, done: 10, passed: 7, pending: 35, cut: 0, noTime: 0, errors: 0, updatedAt: 1, ...extra });
+
+test('entrar en el estado pide datos frescos y los que llegan sustituyen a los del arranque', () => {
+  const c = ctx({ experiments: [seriesRow()] });
+  const { state, effect } = press(initial(c), ['down', 'down', 'enter'], c);
+  assert.equal(effect.type, 'refresh');
+  assert.match(text(state), /7\/10/);
+  const after = apply(state, { type: 'status', experiments: [seriesRow({ done: 45, passed: 33, pending: 0 })], running: 's-p1' });
+  assert.match(text(after), /alfa\s+33/);
+  assert.match(text(after), /En marcha: s-p1/);
+});
+
+test('esc en «Listo» vuelve al menú y no a la confirmación', () => {
+  let s = apply(launchedState(), { type: 'chain-done', results: [], paused: false });
+  s = press(s, ['esc']).state;
+  assert.equal(s.screen, 'menu');
+});
+
+test('la pantalla de salir se ve entera', () => {
+  const s = press(launchedState(), ['ctrl-c']).state;
+  assert.match(text(s).replace(/\n/g, ' '), /lista para reanudar con `run`\./);
+});
+
+test('el prompt se elige entre los que ofrecen las suites marcadas', () => {
+  const c = ctx({ suites: [{ id: 'codegolf-js', taskCount: 10, prompts: ['golf', 'solve', 'solve-tmp'] }, { id: 'polyglot-js', taskCount: 48, prompts: ['solve', 'solve-tmp'] }] });
+  let s = press(initial(c), ['enter', 'space', 'enter', 'space', 'down', 'space', 'enter'], c).state; // dos suites → ajustes
+  assert.match(text(s), /Prompt: el de la suite/);
+  s = press(s, ['down', 'down', 'down', 'down', 'right', 'right'], c).state;
+  assert.match(text(s), /Prompt: solve-tmp/);
+  s = press(s, ['enter'], c).state;
+  assert.match(text(s), /Prompt: solve-tmp/);
+  const { effect } = press(s, ['enter'], c);
+  assert.equal(effect.experiments[0].experiment.fixed.prompt, 'solve-tmp');
+});
+
+test('sin elegir prompt el experimento no fija ninguno', () => {
+  let s = press(initial(ctx()), ['enter', 'space', 'enter', 'space', 'enter', 'enter']).state;
+  const { effect } = press(s, ['enter']);
+  assert.equal('prompt' in effect.experiments[0].experiment.fixed, false);
+});
+
+test('comparar ordena por suite y pasada, con los humos y pilotos al final', () => {
+  const one = (name, model, suite = 'mio') => ({ name, model, suite, status: 'completo' });
+  const c = ctx({ series: [one('humo-t', 'alfa'), one('t-alfa-p2', 'alfa'), one('t-beta-p1', 'beta'), one('t-alfa-p1', 'alfa'), one('t-beta-p2', 'beta'), one('o', 'alfa', 'aaa')] });
+  const s = press(initial(c), TO_COMPARE, c).state;
+  assert.deepEqual(s.list.items.map((item) => item.value.name), ['o', 't-alfa-p1', 't-beta-p1', 't-alfa-p2', 't-beta-p2', 'humo-t']);
+  assert.match(text(s), /mio · t-alfa-p1 · alfa/);
+});
+
+test('al lanzar uno existente, los humos y pilotos van al final', () => {
+  const c = ctx({ experiments: [exp('humo-a', 1, 1), exp('b', 0, 1), exp('piloto-c', 0, 1), exp('d', 0, 1)] });
+  const s = press(initial(c), ['down', 'enter'], c).state;
+  assert.deepEqual(s.list.items.map((item) => item.value.name), ['b', 'd', 'humo-a', 'piloto-c']);
 });

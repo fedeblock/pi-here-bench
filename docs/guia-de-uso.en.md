@@ -44,16 +44,17 @@ It needs an interactive terminal. Keys: arrows to move, **space** marks or unmar
 
 The "Lanzar series" (launch series) flow:
 
-1. **Models**: those in your Ollama. Mark one or several. A model without the `-bench` suffix can be chosen, with a warning: the server decides the context and it may not be comparable.
-2. **Suites**: mark `codegolf-js`, `polyglot-js` or both.
+1. **Models**: those in your Ollama. Mark one or several. A model that does not fix its own `num_ctx` can be chosen, with a warning: the server decides the context and it may not be comparable.
+2. **Suites**: mark one or several (your own sets too, shown with `[set]`).
 3. **Settings** (← → change the value):
    - Repetitions per task: 1, 2, 3 or 5.
    - Limit per run: 300, 600, 900, 1800, 3600 or 5400 s.
    - Thinking: `off`, `low` or `medium`.
    - Limit of each command: 300, 600 or 1200 s.
+   - Prompt: the suite's own, or one that every marked suite offers (e.g. `solve-tmp`).
 4. **Confirm**: shows how many experiments and at least how many runs. The duration cannot be predicted.
 
-The TUI writes **one experiment per model and suite** to `experiments/generados/` and runs them one after another with `run`. Press **p** to pause the chain: it finishes the current run and stops. When done, **Enter** returns to the menu.
+The TUI writes **one experiment per model and suite** to `experiments/generados/` and runs them one after another with `run`. If one with that name and other settings exists, it is not overwritten: the new series is named `…-2`, `…-3`. Press **p** to pause the chain: it finishes the current run and stops. When done, **Enter** returns to the menu.
 
 It cannot launch while another bench is running. If Ollama does not respond, the option appears disabled.
 
@@ -61,11 +62,11 @@ Between one experiment and the next, the TUI unloads the models loaded in Ollama
 
 Other menu entries:
 
-- **Launch or resume an existing experiment**: lists the files in `experiments/` and `experiments/generados/` with how far each one is (`3/31 hechas, 28 pendientes` or `completa`). Mark one or several and they run in order. It also resumes or repeats what failed to start: `run` keeps the saved runs and does only the pending ones. A file with errors is shown marked and cannot be chosen. This is how hand-written experiments are launched (`golf`/`solve-tmp` prompts, task lists, different `reps` per series).
-- **Series status**: per experiment, runs done, passed and pending, and which one is running.
+- **Launch or resume an existing experiment**: lists the files in `experiments/`, `experiments/generados/` and your own kept in a folder of `results/` (out of git), with how far each one is (`3/31 hechas, 28 pendientes` or `completa`). Those starting with `humo` or `piloto` go last. Mark one or several and they run in order. It also resumes or repeats what failed to start: `run` keeps the saved runs and does only the pending ones. A file with errors is shown marked and cannot be chosen. This is how hand-written experiments are launched (task lists, variables or different `reps` per series).
+- **Series status**: one table per set of tasks, with a row per model and a column per pass (the `-p1`, `-p2`… a series name ends with). Each cell gives the tasks solved (`solved/done` while unfinished) and how many ended with the output cut (`c`), out of time (`t`) or with a model error (`e`). On top, what is running, even if you launched it outside the TUI. It refreshes every 10 s and only reads. Smoke tests and pilots are left out.
 - **Unload from Ollama**: shown when models are loaded. It unloads them (`keep_alive` 0), like `ollama stop`. It refuses while a bench is running, because it would unload the model being measured.
 
-**What the TUI does not do.** "Launch series" writes one experiment per model and suite with a single variable, `preset`, and no prompt of its own (it uses the suite's). For another prompt, other tasks or variables, write the file by hand (3b) and launch it with "Launch or resume an existing experiment". "Compare series" works for any series in `results/`.
+**What the TUI does not do.** "Launch series" writes one experiment per model and suite with a single variable, `preset`, and every default task. For other tasks or variables, write the file by hand (3b) and launch it with "Launch or resume an existing experiment". "Compare series" works for any series in `results/`; it sorts them by suite and pass, so the models of one pass can be marked together.
 
 ### 3b. By hand
 
