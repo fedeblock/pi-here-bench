@@ -2,13 +2,14 @@
 // and can send any HTTP request here, so only two exact request lines pass and
 // everything that reaches Ollama is built here: fixed path, own headers and, for
 // a chat, the re-serialised parse of a body that names the allowed model.
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { once } from 'node:events';
 import { appendFileSync } from 'node:fs';
 import { createServer, request } from 'node:http';
 import { request as secureRequest } from 'node:https';
 import { pipeline } from 'node:stream';
 import { BenchBreakdown } from './errors.mjs';
-import { describeBody, PROVIDERS } from './providers.mjs';
+import { describeBody, MAX_REMOTE_REQUESTS, PROVIDERS } from './providers.mjs';
 
 // Far above a full context of text; a longer body is not buffered.
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
@@ -80,9 +81,21 @@ export async function startProxy({ model, provider = 'ollama', apiKey = null, up
   if (provider !== 'ollama' && (!remote || !apiKey)) throw new BenchBreakdown(`El proxy necesita un proveedor conocido y su clave: ${provider}`);
   const target = upstream ?? remote?.upstream ?? 'http://127.0.0.1:11434';
   const lines = remote ? remote.chat.map((path) => `POST ${path}`) : [CHAT];
-  let failure = null; // the last refusal or error of a remote API, until it answers well
+  // Only a remote API costs money: there a request also needs the token of this
+  // proxy, so no other process of the machine can spend the key through it.
+  const token = remote ? randomBytes(24).toString('hex') : null;
+  const opens = (value) => typeof value === 'string' && value.length === token.length && timingSafeEqual(Buffer.from(value), Buffer.from(token));
+  let sent = 0; // chats forwarded to a remote API
+  // Kept apart: what the provider answered, and what the bench refused.
+  let failure = null;
+  let refusal = null;
   const note = (status, message) => {
-    if (remote) failure = status < 400 ? null : { status, message };
+    if (!remote) return;
+    failure = status < 400 ? null : { status, message };
+    if (status < 400) refusal = null;
+  };
+  const refuse = (message) => {
+    if (remote) refusal = message;
   };
   if (typeof model !== 'string' || !model) throw new BenchBreakdown('El proxy necesita el nombre del modelo permitido');
   let log = logFile;
@@ -122,7 +135,6 @@ export async function startProxy({ model, provider = 'ollama', apiKey = null, up
   // For a request that ends in an error. A response queued behind another one
   // (pipelining) is not closed until that one ends, so its slot is freed here.
   function fail(call, status, message) {
-    note(status, message);
     answer(call.res, status, message);
     call.finish();
   }
@@ -149,7 +161,11 @@ export async function startProxy({ model, provider = 'ollama', apiKey = null, up
     });
     upstreamReq.on('error', () => {
       if (call.done) return;
-      if (!res.headersSent) return fail(call, 502, `El banco no pudo conectar con ${remote ? provider : 'Ollama'}`);
+      if (!res.headersSent) {
+        const message = `El banco no pudo conectar con ${remote ? provider : 'Ollama'}`;
+        note(502, message);
+        return fail(call, 502, message);
+      }
       note(502, 'la respuesta se cortó');
       res.destroy();
       call.finish();
@@ -168,10 +184,15 @@ export async function startProxy({ model, provider = 'ollama', apiKey = null, up
 
   async function handle(req, res) {
     const line = `${req.method} ${req.url}`;
+    if (token && !opens(req.headers['x-api-key']) && !opens(/^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1])) {
+      req.resume();
+      refuse('llegó una petición sin el testigo del proxy');
+      return answer(res, 401, FORBIDDEN);
+    }
     const isChat = lines.includes(line);
     if (!isChat && (remote || line !== MODELS)) {
       req.resume();
-      note(403, `el banco no permite ${line}`);
+      refuse(`el banco no permite ${line}`);
       return answer(res, 403, FORBIDDEN);
     }
     if (isChat && chats >= MAX_CHATS) {
@@ -188,9 +209,11 @@ export async function startProxy({ model, provider = 'ollama', apiKey = null, up
     if (raw === null) return fail(call, 413, 'La petición es demasiado grande');
     const text = chatText(raw, model, remote?.forward);
     if (text === null) {
-      fail(call, 403, FORBIDDEN);
-      return note(403, `el banco rechazó la petición (${describeBody(raw)})`);
+      refuse(describeBody(raw));
+      return fail(call, 403, FORBIDDEN);
     }
+    // Counts against the model, not the bench: a run that gets here is looping.
+    if (remote && ++sent > MAX_REMOTE_REQUESTS) return fail(call, 429, 'El banco cortó la ejecución: demasiadas peticiones');
     record(text);
     forward(call, 'POST', req.url, text, remote?.headers(apiKey, req.headers));
   }
@@ -220,6 +243,8 @@ export async function startProxy({ model, provider = 'ollama', apiKey = null, up
     port: server.address().port,
     inFlight: () => calls.size,
     failure: () => failure,
+    refusal: () => refusal,
+    token,
     remote: remote !== null,
     waitIdle(timeoutMs = 60000) {
       if (!calls.size) return Promise.resolve(true);

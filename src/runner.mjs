@@ -246,7 +246,7 @@ export function makeConductor({
       proxy = await openProxy();
       const suite = getSuite(run.suite);
       const suiteDir = suiteDirs[run.suite] ?? null;
-      const runEnv = prepare({ arm: run.arm, task, contextWindow, proxyPort: proxy.port, home, jarDir, suite, suiteDir });
+      const runEnv = prepare({ arm: run.arm, task, contextWindow, proxyPort: proxy.port, proxyToken: proxy.token, home, jarDir, suite, suiteDir });
       let driven;
       let copies;
       let failure;

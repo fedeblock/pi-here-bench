@@ -9,6 +9,15 @@ import { BenchBreakdown } from './errors.mjs';
 // The same limits for every remote model, as the local ones had.
 export const REMOTE_CONTEXT = 262144;
 export const REMOTE_MAX_TOKENS = 16384;
+// Chats one run may send to a paid API: well above any real run, so a model that
+// loops or asks on its own cannot spend without end.
+export const MAX_REMOTE_REQUESTS = 200;
+
+/** Text from a run or an API with no control characters, so it cannot drive the terminal. */
+export const plain = (text) => String(text ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ');
+
+// Whatever the request asked for, never more than the limit.
+const capped = (value) => (Number.isInteger(value) && value > 0 ? Math.min(value, REMOTE_MAX_TOKENS) : REMOTE_MAX_TOKENS);
 
 const BETAS = ['mid-conversation-output-config-2026-07-01', 'thinking-binding-controls-2026-08-01', 'inline-tools-2026-09-15'];
 
@@ -69,7 +78,7 @@ export const PROVIDERS = {
       const betas = String(incoming['anthropic-beta'] ?? '').split(',').map((one) => one.trim()).filter((one) => BETAS.includes(one));
       return { 'x-api-key': key, 'anthropic-version': '2023-06-01', ...(betas.length ? { 'anthropic-beta': betas.join(',') } : {}) };
     },
-    forward: (body) => (anthropicBody(body) ? body : null),
+    forward: (body) => (anthropicBody(body) ? { ...body, max_tokens: capped(body.max_tokens) } : null),
   },
   openai: {
     upstream: 'https://api.openai.com',
@@ -78,7 +87,7 @@ export const PROVIDERS = {
     chat: ['/v1/responses'],
     headers: (key) => ({ authorization: `Bearer ${key}` }),
     // Nothing of a run is kept on their side.
-    forward: (body) => (openaiBody(body) ? { ...body, store: false } : null),
+    forward: (body) => (openaiBody(body) ? { ...body, store: false, max_output_tokens: capped(body.max_output_tokens) } : null),
   },
 };
 
@@ -105,13 +114,13 @@ export function apiKey(provider, { env = process.env, root }) {
   return value;
 }
 
-/** The models.json of a run: pi's own catalogue, through the proxy, with no real key. */
-export function remoteModels({ provider, id }, contextWindow, port) {
+/** The models.json of a run: pi's own catalogue, through the proxy, with no real key: `token` only opens that proxy. */
+export function remoteModels({ provider, id }, contextWindow, port, token) {
   return {
     providers: {
       [provider]: {
         baseUrl: `http://127.0.0.1:${port}${PROVIDERS[provider].basePath}`,
-        apiKey: 'bench',
+        apiKey: token,
         modelOverrides: { [id]: { contextWindow, maxTokens: REMOTE_MAX_TOKENS } },
       },
     },
@@ -139,8 +148,11 @@ const API_TROUBLE = /overloaded|rate.?limit|api_error|server.?error|server had a
 export function checkRemote(end, proxy, message = '') {
   if (end !== 'error_modelo') return;
   const failure = proxy?.failure?.();
-  if (failure) throw new BenchBreakdown(`La API respondió ${failure.status}: ${failure.message}`, { fatal: [401, 403, 404].includes(failure.status) });
-  if (proxy?.remote && API_TROUBLE.test(message)) throw new BenchBreakdown(`Fallo de la API: ${message.slice(0, 300)}`);
+  if (failure) throw new BenchBreakdown(`La API respondió ${failure.status}: ${plain(failure.message)}`, { fatal: [401, 403, 404].includes(failure.status) });
+  // The bench's own refusal: retried, but never fatal, since anything in a run can cause one.
+  const refusal = proxy?.refusal?.();
+  if (refusal) throw new BenchBreakdown(`El banco rechazó una petición: ${plain(refusal)}`);
+  if (proxy?.remote && API_TROUBLE.test(message)) throw new BenchBreakdown(`Fallo de la API: ${plain(message).slice(0, 300)}`);
 }
 
 /** The field and type names of a refused request, to see why; never its content. */

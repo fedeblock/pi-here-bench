@@ -143,6 +143,7 @@ Qué cambia respecto a un modelo local:
 - No se comprueban Ollama, la GPU, Songe ni las sesiones de `pi` abiertas. Antes de arrancar se pregunta al proveedor si el modelo existe, lo que no cuesta nada.
 - No hay digest: el manifiesto anota el proveedor y el nombre. El proveedor puede cambiar o retirar el modelo sin que lo veas.
 - El proxy solo deja pasar peticiones de conversación, sin herramientas del servidor (búsqueda web, ejecución de código) ni enlaces que el proveedor tenga que descargar. A OpenAI se le pide no guardar las respuestas (`store: false`).
+- El proxy solo atiende a la ejecución (cada una tiene su testigo), impone los 16 384 tokens de salida y corta a las 200 peticiones por ejecución. Aun así, pon un límite de gasto en tu cuenta del proveedor.
 - Un fallo de la API (clave, cuota, modelo retirado, sobrecarga) no se anota como fallo del modelo. Repite `run` para seguir.
 - No hay ensayo, y «Lanzar series» del TUI solo ofrece modelos de Ollama.
 - El coste estimado por `pi`, a precio de catálogo, queda en el `session.jsonl` de cada ejecución; el informe no lo suma.

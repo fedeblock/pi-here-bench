@@ -13,7 +13,7 @@ import { acquireLock } from '../src/lock.mjs';
 import { DEFAULT_BASE_URL, ollamaVersion, otherModels, warm } from '../src/ollama.mjs';
 import { piVersion, preflight } from '../src/preflight.mjs';
 import { startProxy } from '../src/proxy.mjs';
-import { apiKey, remoteModel } from '../src/providers.mjs';
+import { apiKey, plain, remoteModel } from '../src/providers.mjs';
 import { ANALYSES, compareCommand } from '../src/compare/command.mjs';
 import { publishReport, readResults, summaryMarkdown, toCsv } from '../src/report.mjs';
 import { DEFAULT_ROOT } from '../src/runenv.mjs';
@@ -139,7 +139,9 @@ async function runLocked(experiment, { results, rehearsal, baseUrl }) {
   const { arms, tasks, contextWindow, manifest, fingerprint } = await preflight(experiment, { root: ROOT, baseUrl, rehearsal });
   for (const arm of arms) for (const warning of arm.warnings) console.log(`Aviso (${arm.id}): ${warning}`);
   const store = openStore(resultsDir, experiment.name, manifest, fingerprint);
-  const log = (line) => {
+  const log = (text) => {
+    // Parts of a message can come from a run or an API: no escape sequences.
+    const line = String(text).split('\n').map(plain).join('\n');
     console.log(line);
     try {
       appendFileSync(join(store.dir, 'bench.log'), `${new Date().toISOString()} ${line}\n`);

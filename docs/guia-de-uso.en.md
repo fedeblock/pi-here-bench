@@ -143,6 +143,7 @@ What differs from a local model:
 - Ollama, the GPU, Songe and open `pi` sessions are not checked. Before starting, the provider is asked whether the model exists, which costs nothing.
 - There is no digest: the manifest records the provider and the name. The provider can change or retire the model without you seeing it.
 - The proxy only lets conversation requests through, with no server-side tools (web search, code execution) and no links the provider would have to fetch. OpenAI is asked not to store the responses (`store: false`).
+- The proxy only serves its own run (each has its token), imposes the 16,384 output tokens and cuts off at 200 requests per run. Even so, set a spending limit in your provider account.
 - An API failure (key, quota, retired model, overload) is not recorded as a model failure. Run `run` again to go on.
 - There is no rehearsal, and the TUI's series launcher only offers Ollama models.
 - The cost `pi` estimates, at catalogue prices, stays in each run's `session.jsonl`; the report does not add it up.

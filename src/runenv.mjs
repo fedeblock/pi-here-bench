@@ -56,9 +56,9 @@ function readConfig(path, { optional = false } = {}) {
   return value;
 }
 
-function runModels(path, { model, thinking }, contextWindow, proxyPort) {
+function runModels(path, { model, thinking }, contextWindow, proxyPort, proxyToken) {
   const remote = remoteModel(model);
-  if (remote) return remoteModels(remote, contextWindow, proxyPort);
+  if (remote) return remoteModels(remote, contextWindow, proxyPort, proxyToken);
   const id = /^ollama\/(.+)$/.exec(model)?.[1];
   if (!id) throw fatal(`El modelo de la rama debe ser "ollama/...", no \`${model}\``);
   const provider = readConfig(path).providers?.ollama;
@@ -189,13 +189,13 @@ function remove(holder, made) {
 
 // Only `task`'s prompt reaches the run: its tests and best size stay outside.
 export function prepareRun({
-  arm, task, contextWindow, proxyPort, home, jarDir, root = DEFAULT_ROOT, suite = getSuite('codegolf-js'), suiteDir = null,
+  arm, task, contextWindow, proxyPort, proxyToken, home, jarDir, root = DEFAULT_ROOT, suite = getSuite('codegolf-js'), suiteDir = null,
 }) {
   if (!Number.isInteger(contextWindow) || contextWindow <= 0) {
     throw fatal(`Contexto efectivo no válido: ${JSON.stringify(contextWindow)}`);
   }
   const original = join(home, '.pi', 'agent');
-  const models = runModels(join(original, 'models.json'), arm, contextWindow, proxyPort);
+  const models = runModels(join(original, 'models.json'), arm, contextWindow, proxyPort, proxyToken);
   const settings = runSettings(join(original, 'settings.json'));
   let tools; // pi, rg and fd
   let pi; // started by its path: nothing is looked up where the run can write
