@@ -18,7 +18,7 @@
 - El banco llama a `pi` directamente; no se ha comprobado que equivalga a `ollama launch pi`.
 - `sandbox-exec` está marcado como obsoleto en macOS.
 - El modelo puede volver a consultarse a sí mismo a través del proxy.
-- `pi` pide como máximo 16384 tokens de salida por respuesta; Ollama no lo respeta (confirmado): 22 de 4119 respuestas guardadas lo superaron, hasta 68650 tokens, con cuatro modelos distintos. No sesga entre ramas, pero alarga las ejecuciones; el banco no lo impone (cortaría respuestas y cambiaría lo que se mide).
+- `pi` pide como máximo 16384 tokens de salida por respuesta; con modelos locales ese tope depende de Ollama, y no siempre lo ha respetado. En las primeras series, 22 de 4119 respuestas guardadas lo superaron, hasta 68650 tokens, con cuatro modelos distintos. En las series completas de tareas y arreglos de diciembre de 2026 ninguna lo superó, y las que llegaron se cortaron en 16384 exactos, a veces sin haber entregado nada. Conviene comprobarlo en cada serie: según se aplique o no, cambian los aciertos y la duración. El banco solo lo impone en las API de pago.
 - Todas las ramas, `bare` incluido, pueden leer todos los paquetes y extensiones de `pi` instalados (los necesita el sandbox). Antes de fiarte de «bare», mira `skills_read` en el CSV.
 - Un Ollama colgado (que no responde pero no corta) queda como `sin_tiempo`, no como avería.
 - Un proceso desvinculado que borre su entorno y salga de la carpeta de la ejecución no se encontraría.

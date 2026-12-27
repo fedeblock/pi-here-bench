@@ -20,7 +20,7 @@ The names in quotes are the Spanish labels the report prints.
 - The benchmark calls `pi` directly; equivalence with `ollama launch pi` has not been checked.
 - `sandbox-exec` is marked as deprecated in macOS.
 - The model can query itself again through the proxy.
-- `pi` requests at most 16384 output tokens per answer; Ollama does not honour it (confirmed): 22 of 4119 saved answers exceeded it, up to 68650 tokens, with four different models. It does not bias the arms, but it lengthens runs; the bench does not enforce it (it would cut answers and change what is measured).
+- `pi` requests at most 16384 output tokens per answer; for local models that cap is up to Ollama, which has not always honoured it. In the early series, 22 of 4119 saved answers exceeded it, up to 68650 tokens, with four different models. In the full task and fix series of December 2026 none exceeded it, and those that reached it were cut at exactly 16384, sometimes without having delivered anything. Check it for each series: whether it applies changes both the pass counts and the run time. The bench only enforces it on the paid APIs.
 - Every arm, `bare` included, can read every installed `pi` package and extension (the sandbox needs them). Before trusting "bare", look at `skills_read` in the CSV.
 - A hung Ollama (that does not answer but does not drop the connection) is recorded as `sin_tiempo`, not as a breakdown.
 - A detached process that wipes its environment and leaves the run folder would not be found.
