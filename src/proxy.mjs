@@ -1,12 +1,14 @@
-// The only way from a run to Ollama. The model inside the sandbox is untrusted
+// The only way from a run to its model (Ollama, or a commercial API). The model inside the sandbox is untrusted
 // and can send any HTTP request here, so only two exact request lines pass and
 // everything that reaches Ollama is built here: fixed path, own headers and, for
 // a chat, the re-serialised parse of a body that names the allowed model.
 import { once } from 'node:events';
 import { appendFileSync } from 'node:fs';
 import { createServer, request } from 'node:http';
+import { request as secureRequest } from 'node:https';
 import { pipeline } from 'node:stream';
 import { BenchBreakdown } from './errors.mjs';
+import { describeBody, PROVIDERS } from './providers.mjs';
 
 // Far above a full context of text; a longer body is not buffered.
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
@@ -56,7 +58,7 @@ function readBody(req) {
 }
 
 // The text to forward, or `null` if the body is not a chat for `model`.
-function chatText(raw, model) {
+function chatText(raw, model, forward = (body) => body) {
   try {
     const body = JSON.parse(raw.toString('utf8'));
     if (body === null || typeof body !== 'object' || Array.isArray(body)) return null;
@@ -64,15 +66,24 @@ function chatText(raw, model) {
     // Ollama is written in Go, whose JSON decoder matches keys ignoring case
     // and keeps the last one: a `Model` key would replace the checked `model`.
     if (Object.keys(body).some((key) => key !== 'model' && key.toLowerCase() === 'model')) return null;
-    return JSON.stringify(body);
+    const allowed = forward(body);
+    return allowed === null ? null : JSON.stringify(allowed);
   } catch {
     return null; // not JSON, or nested too deeply to serialise
   }
 }
 
-// `model` is the Ollama name, without the `ollama/` prefix. `logFile` must be
-// somewhere the run cannot write.
-export async function startProxy({ model, upstream = 'http://127.0.0.1:11434', logFile = null }) {
+// `model` is the name without its `provider/` prefix. `logFile` must be somewhere
+// the run cannot write. `apiKey` is added here: the run never sees it.
+export async function startProxy({ model, provider = 'ollama', apiKey = null, upstream, logFile = null }) {
+  const remote = provider === 'ollama' ? null : PROVIDERS[provider];
+  if (provider !== 'ollama' && (!remote || !apiKey)) throw new BenchBreakdown(`El proxy necesita un proveedor conocido y su clave: ${provider}`);
+  const target = upstream ?? remote?.upstream ?? 'http://127.0.0.1:11434';
+  const lines = remote ? remote.chat.map((path) => `POST ${path}`) : [CHAT];
+  let failure = null; // the last refusal or error of a remote API, until it answers well
+  const note = (status, message) => {
+    if (remote) failure = status < 400 ? null : { status, message };
+  };
   if (typeof model !== 'string' || !model) throw new BenchBreakdown('El proxy necesita el nombre del modelo permitido');
   let log = logFile;
   const sockets = new Set();
@@ -111,21 +122,23 @@ export async function startProxy({ model, upstream = 'http://127.0.0.1:11434', l
   // For a request that ends in an error. A response queued behind another one
   // (pipelining) is not closed until that one ends, so its slot is freed here.
   function fail(call, status, message) {
+    note(status, message);
     answer(call.res, status, message);
     call.finish();
   }
 
-  function forward(call, method, path, text) {
+  function forward(call, method, path, text, own = {}) {
     const { res } = call;
-    const headers = text === undefined ? {} : { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) };
+    const headers = text === undefined ? {} : { ...own, 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) };
     // A connection of its own, so destroying it cancels this request only.
-    const upstreamReq = request(new URL(path, upstream), { method, headers, agent: false });
+    const upstreamReq = (target.startsWith('https:') ? secureRequest : request)(new URL(path, target), { method, headers, agent: false });
     call.upstreamReq = upstreamReq;
     upstreamReq.on('response', (reply) => {
       const relayed = {};
       for (const name of ['content-type', 'content-length']) {
         if (reply.headers[name] !== undefined) relayed[name] = reply.headers[name];
       }
+      note(reply.statusCode, `respuesta ${reply.statusCode} del proveedor`);
       res.writeHead(reply.statusCode, relayed);
       res.flushHeaders();
       reply.once('close', () => {
@@ -136,7 +149,8 @@ export async function startProxy({ model, upstream = 'http://127.0.0.1:11434', l
     });
     upstreamReq.on('error', () => {
       if (call.done) return;
-      if (!res.headersSent) return fail(call, 502, 'El banco no pudo conectar con Ollama');
+      if (!res.headersSent) return fail(call, 502, `El banco no pudo conectar con ${remote ? provider : 'Ollama'}`);
+      note(502, 'la respuesta se cortó');
       res.destroy();
       call.finish();
     });
@@ -154,11 +168,12 @@ export async function startProxy({ model, upstream = 'http://127.0.0.1:11434', l
 
   async function handle(req, res) {
     const line = `${req.method} ${req.url}`;
-    if (line !== CHAT && line !== MODELS) {
+    const isChat = lines.includes(line);
+    if (!isChat && (remote || line !== MODELS)) {
       req.resume();
+      note(403, `el banco no permite ${line}`);
       return answer(res, 403, FORBIDDEN);
     }
-    const isChat = line === CHAT;
     if (isChat && chats >= MAX_CHATS) {
       req.resume(); // discarded as it arrives, never buffered
       return answer(res, 429, 'Demasiadas peticiones de chat a la vez');
@@ -171,10 +186,13 @@ export async function startProxy({ model, upstream = 'http://127.0.0.1:11434', l
     const raw = await readBody(req);
     if (raw === undefined || call.done) return;
     if (raw === null) return fail(call, 413, 'La petición es demasiado grande');
-    const text = chatText(raw, model);
-    if (text === null) return fail(call, 403, FORBIDDEN);
+    const text = chatText(raw, model, remote?.forward);
+    if (text === null) {
+      fail(call, 403, FORBIDDEN);
+      return note(403, `el banco rechazó la petición (${describeBody(raw)})`);
+    }
     record(text);
-    forward(call, 'POST', '/v1/chat/completions', text);
+    forward(call, 'POST', req.url, text, remote?.headers(apiKey, req.headers));
   }
 
   const server = createServer((req, res) => {
@@ -201,6 +219,8 @@ export async function startProxy({ model, upstream = 'http://127.0.0.1:11434', l
   return {
     port: server.address().port,
     inFlight: () => calls.size,
+    failure: () => failure,
+    remote: remote !== null,
     waitIdle(timeoutMs = 60000) {
       if (!calls.size) return Promise.resolve(true);
       return new Promise((resolve) => {

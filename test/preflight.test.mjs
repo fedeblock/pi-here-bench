@@ -506,3 +506,17 @@ test('runner flags are kept by allowlist, with simple values only: unknown flags
   assert.ok(!JSON.stringify(manifest).includes('abc123'));
   for (const secret of ['abc123', 'api-key', 'secret-thing', 'a=b', 'alias']) assert.ok(!text.includes(secret), secret);
 });
+
+test('a commercial model asks nothing of Ollama or the GPU, and its key is not recorded', async (t) => {
+  const b = box(t, { experiment: { fixed: { model: 'anthropic/claude-haiku-5-5', thinking: 'medium' } } });
+  const asked = [];
+  const out = await b.run({ env: { ANTHROPIC_API_KEY: 'SECRET-anthropic' }, verify: async (model, key) => asked.push([model.id, key]) });
+  assert.deepEqual(asked, [['claude-haiku-5-5', 'SECRET-anthropic']]);
+  assert.deepEqual(b.calls.filter(([name]) => ['version', 'show', 'warm'].includes(name)), []);
+  assert.equal(out.contextWindow, 262144);
+  assert.equal(out.manifest.ollama, undefined);
+  assert.deepEqual(out.manifest.api, { provider: 'anthropic' });
+  assert.equal(out.manifest.model.digest, 'claude-haiku-5-5');
+  assert.equal(out.manifest.model.maxOutputTokens.value, 16384);
+  assert.ok(!JSON.stringify(out.manifest).includes('SECRET'));
+});

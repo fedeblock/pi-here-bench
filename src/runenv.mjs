@@ -15,6 +15,7 @@ import {
 import { dirname, isAbsolute, join } from 'node:path';
 import { commandLimitSource } from './command-limit.mjs';
 import { BenchBreakdown } from './errors.mjs';
+import { remoteModel, remoteModels } from './providers.mjs';
 import { jarName, writeRhinoShim } from './rhino.mjs';
 import { defaultReadAllow, isWithin, runProfile } from './sandbox.mjs';
 import { getSuite } from './suites.mjs';
@@ -56,6 +57,8 @@ function readConfig(path, { optional = false } = {}) {
 }
 
 function runModels(path, { model, thinking }, contextWindow, proxyPort) {
+  const remote = remoteModel(model);
+  if (remote) return remoteModels(remote, contextWindow, proxyPort);
   const id = /^ollama\/(.+)$/.exec(model)?.[1];
   if (!id) throw fatal(`El modelo de la rama debe ser "ollama/...", no \`${model}\``);
   const provider = readConfig(path).providers?.ollama;

@@ -107,6 +107,46 @@ pi-here-bench run experiments/resuelve-qwen4.json
 
 Each run is saved when it ends. To pause: `Ctrl-C` once (it finishes the current run) or, from another terminal, `pi-here-bench pause resuelve-qwen4`. To resume, run the same `run` command again. Pause and resume details are in the [README](operacion.en.md#pause).
 
+### 3c. Commercial models (Anthropic and OpenAI)
+
+Besides `ollama/…`, `fixed.model` accepts `anthropic/<model>` and `openai/<model>`. It puts an API model next to your local ones, with the same tasks and the same harness.
+
+> **Privacy and cost.** With a commercial model, the statement and files of every task, your private sets included, **leave your machine** for the provider, and every run is billed to your account. The bench asks for no confirmation and has no spending cap.
+
+**Keys.** In the environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) or in `experiments/.env`, one per line (`NAME=value`). That file is in `.gitignore`. The key never enters the run: `pi` talks to a local proxy, and only the proxy knows it.
+
+```json
+{
+  "name": "solve-haiku",
+  "suites": [{ "id": "codegolf-js", "tasks": "default" }],
+  "reps": 1,
+  "timeLimitSec": 1800,
+  "fixed": {
+    "model": "anthropic/claude-haiku-5-5",
+    "thinking": "medium",
+    "autoReply": false,
+    "prompt": "solve",
+    "commandTimeoutSec": 600
+  },
+  "variable": "preset",
+  "values": ["bare"],
+  "reference": "bare"
+}
+```
+
+Launch it with `run`, like any other. Before paying for a series, try a single task (`"tasks": ["01"]`).
+
+What differs from a local model:
+
+- The model has to be in `pi`'s catalogue, and it needs no entry in `models.json`. Tested with `claude-haiku-5-5` and `gpt-6-luna` on `pi` 1.7.0.
+- A context of 262,144 and up to 16,384 output tokens per answer for all of them.
+- Ollama, the GPU, Songe and open `pi` sessions are not checked. Before starting, the provider is asked whether the model exists, which costs nothing.
+- There is no digest: the manifest records the provider and the name. The provider can change or retire the model without you seeing it.
+- The proxy only lets conversation requests through, with no server-side tools (web search, code execution) and no links the provider would have to fetch. OpenAI is asked not to store the responses (`store: false`).
+- An API failure (key, quota, retired model, overload) is not recorded as a model failure. Run `run` again to go on.
+- There is no rehearsal, and the TUI's series launcher only offers Ollama models.
+- The cost `pi` estimates, at catalogue prices, stays in each run's `session.jsonl`; the report does not add it up.
+
 ## 4. Follow progress
 
 ```

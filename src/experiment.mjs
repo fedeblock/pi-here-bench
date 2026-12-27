@@ -58,7 +58,7 @@ function parseFixed(fixed, variable, suites) {
     `\`${variable}\` es la variable y también está en \`fixed\`: no puede estar en los dos`);
 
   const { model, thinking, preset, autoReply = false } = fixed;
-  check(isText(model) && /^ollama\/./.test(model), '`fixed.model` debe ser un modelo "ollama/..."');
+  check(isText(model) && /^(ollama|anthropic|openai)\/./.test(model), '`fixed.model` debe ser un modelo "ollama/...", "anthropic/..." u "openai/..."');
 
   check(thinking !== 'xhigh', 'el razonamiento `xhigh` está bloqueado hasta resolver la deuda técnica DT-1');
   check(THINKING_LEVELS.includes(thinking), `\`fixed.thinking\` debe ser uno de: ${THINKING_LEVELS.join(', ')}`);

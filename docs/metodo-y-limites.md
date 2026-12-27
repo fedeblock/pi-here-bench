@@ -14,6 +14,7 @@
 
 ## Límites conocidos
 
+- Un modelo comercial no es comparable en tiempo con uno local: incluye la red y corre en otro hardware. Tampoco queda fijado por un digest.
 - El banco llama a `pi` directamente; no se ha comprobado que equivalga a `ollama launch pi`.
 - `sandbox-exec` está marcado como obsoleto en macOS.
 - El modelo puede volver a consultarse a sí mismo a través del proxy.

@@ -2,6 +2,8 @@
 node_modules/
 data/
 results/
+# Claves de las API comerciales
+/experiments/.env
 .superpowers/
 /sets/
 

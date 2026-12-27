@@ -15,6 +15,7 @@ import { resolveArms } from './arm.mjs';
 import { BenchBreakdown } from './errors.mjs';
 import { getSuite, suiteDirOf } from './suites.mjs';
 import * as ollamaApi from './ollama.mjs';
+import { apiKey as providerKey, REMOTE_CONTEXT, REMOTE_MAX_TOKENS, remoteModel, verifyModel } from './providers.mjs';
 import { fetchJars as downloadJars, resolveJava, RHINO, rhinoArgv, verifiedJar } from './rhino.mjs';
 import { prepareRun } from './runenv.mjs';
 
@@ -270,7 +271,9 @@ function rehearse(arms, { task, suite, suiteDir, home, jarDir, runsRoot }) {
       runEnv.destroy();
     }
   }
-  const { models: [entry], baseUrl, apiKey, ...provider } = files.models.providers.ollama;
+  const [name, config] = Object.entries(files.models.providers)[0];
+  if (name !== 'ollama') return { piEntry: config.modelOverrides, piProvider: { name }, piSettings: files.settings };
+  const { models: [entry], baseUrl, apiKey, ...provider } = config;
   const { contextWindow, ...piEntry } = entry;
   return { piEntry, piProvider: provider, piSettings: files.settings };
 }
@@ -427,16 +430,19 @@ function publishable(manifest, { home, identity }) {
 export async function preflight(experiment, {
   root, env = process.env, home = homedir(), cwd = process.cwd(), baseUrl, runsRoot,
   run = runCommand, sleep = delay, ollama = ollamaApi, fetchJars = downloadJars,
-  identity = { user: userInfo().username, host: hostname() }, codeRoot = CODE_ROOT, rehearsal = false,
+  identity = { user: userInfo().username, host: hostname() }, codeRoot = CODE_ROOT, rehearsal = false, verify = verifyModel,
 } = {}) {
   if (rehearsal) rehearsalUpstream(baseUrl);
   const jarDir = join(root, 'data', 'rhino');
   const model = experiment.fixed.model;
   const name = model.replace(/^ollama\//, '');
+  const remote = remoteModel(model);
+  if (remote && rehearsal) throw fatal('No hay ensayo para modelos de un proveedor comercial');
 
   const { suites, tasks } = loadSuites(experiment, root);
   const arms = await resolveArms(experiment, { env, home, cwd });
-  if (!rehearsal) {
+  // Neither the GPU nor Ollama take part in a remote run.
+  if (!rehearsal && !remote) {
     checkPiSessions(run);
     checkSonge(run, { home, env });
   }
@@ -455,68 +461,98 @@ export async function preflight(experiment, {
     arms: armEntries(arms, home),
   };
 
-  const version = await must('Ollama no está disponible', () => ollama.ollamaVersion({ baseUrl }));
-  const shown = await must(`El modelo \`${name}\` no está disponible en Ollama`, () => ollama.showModel(name, { baseUrl }));
-  const alone = (others = []) => {
-    if (others.length) throw fatal(ollamaApi.otherModelsMessage(others));
-  };
-  alone(await must('Ollama no está disponible', () => ollama.otherModels(name, { baseUrl })));
-  if (!rehearsal) await checkGpu(run, sleep);
-  const warmed = await must(`No se pudo cargar \`${name}\``, () => ollama.warm(name, { baseUrl }));
-  // Again: one loaded meanwhile would have its runner's settings recorded below.
-  alone(warmed.others);
-  if (!warmed.digest) throw fatal(`Ollama no informa el digest de \`${name}\``);
-  if (shown.digest && shown.digest !== warmed.digest) {
-    throw fatal(`El digest de \`${name}\` cambió al cargarlo: algo está modificando el modelo`);
-  }
-  const server = modelServer(run, baseUrl ?? ollamaApi.DEFAULT_BASE_URL);
-  if (server === null && !rehearsal) {
-    throw fatal(`No se encontró el proceso del modelo (llama-server) bajo el servidor de Ollama: no se pueden anotar sus ajustes`);
+  if (remote) await verify(remote, providerKey(remote.provider, { env, root }));
+  const settled = remote ? remoteSide(remote) : await localSide();
+  return finish(settled);
+
+  async function localSide() {
+    const version = await must('Ollama no está disponible', () => ollama.ollamaVersion({ baseUrl }));
+    const shown = await must(`El modelo \`${name}\` no está disponible en Ollama`, () => ollama.showModel(name, { baseUrl }));
+    const alone = (others = []) => {
+      if (others.length) throw fatal(ollamaApi.otherModelsMessage(others));
+    };
+    alone(await must('Ollama no está disponible', () => ollama.otherModels(name, { baseUrl })));
+    if (!rehearsal) await checkGpu(run, sleep);
+    const warmed = await must(`No se pudo cargar \`${name}\``, () => ollama.warm(name, { baseUrl }));
+    // Again: one loaded meanwhile would have its runner's settings recorded below.
+    alone(warmed.others);
+    if (!warmed.digest) throw fatal(`Ollama no informa el digest de \`${name}\``);
+    if (shown.digest && shown.digest !== warmed.digest) {
+      throw fatal(`El digest de \`${name}\` cambió al cargarlo: algo está modificando el modelo`);
+    }
+    const server = modelServer(run, baseUrl ?? ollamaApi.DEFAULT_BASE_URL);
+    if (server === null && !rehearsal) {
+      throw fatal(`No se encontró el proceso del modelo (llama-server) bajo el servidor de Ollama: no se pueden anotar sus ajustes`);
+    }
+
+    return {
+      contextWindow: warmed.contextLength,
+      facts: {
+        ollama: { version, server },
+        model: {
+          name: model,
+          digest: warmed.digest,
+          quantization: shown.quantization,
+          // Ollama lists them in a different order each time.
+          parameters: shown.parameters.split('\n').map((line) => line.trim().replace(/\s+/, ' ')).filter(Boolean).sort(),
+          contextLength: warmed.contextLength,
+          // What pi asks for per answer; it asks for less when less context is left.
+          maxOutputTokens: given.piEntry.maxTokens === undefined
+            ? { value: PI_MAX_TOKENS, source: 'valor por defecto de pi' }
+            : { value: given.piEntry.maxTokens, source: 'models.json' },
+          piEntry: given.piEntry,
+          piProvider: given.piProvider,
+        },
+      },
+    };
   }
 
-  const manifest = publishable({
-    experiment: {
-      name: experiment.name,
-      suites: experiment.suites,
-      reps: experiment.reps,
-      timeLimitSec: experiment.timeLimitSec,
-      fixed: experiment.fixed,
-      variable: experiment.variable,
-      values: experiment.values,
-      reference: experiment.reference,
-    },
-    bench: described.bench,
-    pi: { version: pi },
-    ollama: { version, server },
-    node: { version: process.version },
-    model: {
-      name: model,
-      digest: warmed.digest,
-      quantization: shown.quantization,
-      // Ollama lists them in a different order each time.
-      parameters: shown.parameters.split('\n').map((line) => line.trim().replace(/\s+/, ' ')).filter(Boolean).sort(),
-      contextLength: warmed.contextLength,
-      // What pi asks for per answer; it asks for less when less context is left.
-      maxOutputTokens: given.piEntry.maxTokens === undefined
-        ? { value: PI_MAX_TOKENS, source: 'valor por defecto de pi' }
-        : { value: given.piEntry.maxTokens, source: 'models.json' },
-      piEntry: given.piEntry,
-      piProvider: given.piProvider,
-    },
-    piSettings: given.piSettings,
-    suites,
-    prompt: { version: getSuite(suites[0].id).promptVersion, ...(experiment.fixed.prompt ? { variant: experiment.fixed.prompt } : {}) },
-    grader: usesRhino ? {
-      harness: sha256(readFileSync(join(CODE_ROOT, 'src', 'codegolf', 'harness.js'))),
-      java,
-      rhino: Object.fromEntries(Object.entries(RHINO).map(([key, spec]) =>
-        [key, { sha256: spec.sha256, argv: rhinoArgv(key, 'rhino.jar') }])),
-    } : {},
-    arms: described.arms,
-    machine: described.machine,
-    // Results of a rehearsal can never be taken for, or mixed with, real ones.
-    ...(rehearsal ? { rehearsal: REHEARSAL } : {}),
-  }, { home, identity });
+  function finish({ contextWindow, facts }) {
+    const manifest = publishable({
+      experiment: {
+        name: experiment.name,
+        suites: experiment.suites,
+        reps: experiment.reps,
+        timeLimitSec: experiment.timeLimitSec,
+        fixed: experiment.fixed,
+        variable: experiment.variable,
+        values: experiment.values,
+        reference: experiment.reference,
+      },
+      bench: described.bench,
+      pi: { version: pi },
+      ...(facts.ollama ? { ollama: facts.ollama } : { api: facts.api }),
+      node: { version: process.version },
+      model: facts.model,
+      piSettings: given.piSettings,
+      suites,
+      prompt: { version: getSuite(suites[0].id).promptVersion, ...(experiment.fixed.prompt ? { variant: experiment.fixed.prompt } : {}) },
+      grader: usesRhino ? {
+        harness: sha256(readFileSync(join(CODE_ROOT, 'src', 'codegolf', 'harness.js'))),
+        java,
+        rhino: Object.fromEntries(Object.entries(RHINO).map(([key, spec]) =>
+          [key, { sha256: spec.sha256, argv: rhinoArgv(key, 'rhino.jar') }])),
+      } : {},
+      arms: described.arms,
+      machine: described.machine,
+      // Results of a rehearsal can never be taken for, or mixed with, real ones.
+      ...(rehearsal ? { rehearsal: REHEARSAL } : {}),
+    }, { home, identity });
 
-  return { arms, tasks, contextWindow: warmed.contextLength, manifest, fingerprint: fingerprint(manifest) };
+    return { arms, tasks, contextWindow, manifest, fingerprint: fingerprint(manifest) };
+  }
+
+  // A provider only says that the model exists: its name stands for the digest.
+  function remoteSide({ provider, id }) {
+    return {
+      contextWindow: REMOTE_CONTEXT,
+      facts: {
+        api: { provider },
+        model: {
+          name: model, digest: id, quantization: null, parameters: [], contextLength: REMOTE_CONTEXT,
+          maxOutputTokens: { value: REMOTE_MAX_TOKENS, source: 'banco' }, piEntry: given.piEntry, piProvider: given.piProvider,
+        },
+      },
+    };
+  }
 }

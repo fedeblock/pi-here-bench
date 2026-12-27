@@ -14,6 +14,7 @@ import { driveRun } from './driver.mjs';
 import { BenchBreakdown, Interrupted } from './errors.mjs';
 import { plan } from './matrix.mjs';
 import { otherModelsMessage } from './ollama.mjs';
+import { checkRemote } from './providers.mjs';
 import { prepareRun } from './runenv.mjs';
 import { checkLoaded, endState, metrics, readSession } from './session.mjs';
 
@@ -269,6 +270,7 @@ export function makeConductor({
       const measured = metrics(entries);
       checkLoaded(run.arm, measured);
       const end = endState(entries, driven, contextWindow);
+      checkRemote(end, proxy, entries.findLast((entry) => entry.message?.role === 'assistant')?.message.errorMessage);
 
       const graded = await gradeSnapshots(copies.snapshots, copies.finalPath, task, { jarDir, signal, suiteDir, gradeFn: gradeFn ?? suite.gradeFn });
       const relative = (path) => `snapshots/${basename(path)}`;

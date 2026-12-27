@@ -107,6 +107,46 @@ pi-here-bench run experiments/resuelve-qwen4.json
 
 Guarda cada ejecución al terminar. Para pausar: `Ctrl-C` una vez (termina la ejecución en curso) o, desde otra terminal, `pi-here-bench pause resuelve-qwen4`. Para reanudar, repite la misma orden `run`. Los detalles de pausa y reanudación están en el [README](operacion.md#pausar).
 
+### 3c. Modelos comerciales (Anthropic y OpenAI)
+
+Además de `ollama/…`, `fixed.model` admite `anthropic/<modelo>` y `openai/<modelo>`. Sirve para poner un modelo por API al lado de los locales, con las mismas tareas y el mismo arnés.
+
+> **Privacidad y coste.** Con un modelo comercial, el enunciado y los archivos de cada tarea, también los de tus sets privados, **salen de tu máquina** hacia el proveedor, y cada ejecución se cobra en tu cuenta. El banco no pide confirmación ni tiene tope de gasto.
+
+**Claves.** En el entorno (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) o en `experiments/.env`, una por línea (`NOMBRE=valor`). Ese archivo está en `.gitignore`. La clave no entra en la ejecución: `pi` habla con un proxy local, y solo el proxy la conoce.
+
+```json
+{
+  "name": "resuelve-haiku",
+  "suites": [{ "id": "codegolf-js", "tasks": "default" }],
+  "reps": 1,
+  "timeLimitSec": 1800,
+  "fixed": {
+    "model": "anthropic/claude-haiku-5-5",
+    "thinking": "medium",
+    "autoReply": false,
+    "prompt": "solve",
+    "commandTimeoutSec": 600
+  },
+  "variable": "preset",
+  "values": ["bare"],
+  "reference": "bare"
+}
+```
+
+Se lanza con `run`, como cualquier otro. Antes de gastar en una serie, prueba con una sola tarea (`"tasks": ["01"]`).
+
+Qué cambia respecto a un modelo local:
+
+- El modelo tiene que estar en el catálogo de `pi`, y no hace falta declararlo en `models.json`. Probado con `claude-haiku-5-5` y `gpt-6-luna` en `pi` 1.7.0.
+- Contexto de 262 144 y hasta 16 384 tokens de salida por respuesta para todos.
+- No se comprueban Ollama, la GPU, Songe ni las sesiones de `pi` abiertas. Antes de arrancar se pregunta al proveedor si el modelo existe, lo que no cuesta nada.
+- No hay digest: el manifiesto anota el proveedor y el nombre. El proveedor puede cambiar o retirar el modelo sin que lo veas.
+- El proxy solo deja pasar peticiones de conversación, sin herramientas del servidor (búsqueda web, ejecución de código) ni enlaces que el proveedor tenga que descargar. A OpenAI se le pide no guardar las respuestas (`store: false`).
+- Un fallo de la API (clave, cuota, modelo retirado, sobrecarga) no se anota como fallo del modelo. Repite `run` para seguir.
+- No hay ensayo, y «Lanzar series» del TUI solo ofrece modelos de Ollama.
+- El coste estimado por `pi`, a precio de catálogo, queda en el `session.jsonl` de cada ejecución; el informe no lo suma.
+
 ## 4. Ver el avance
 
 ```

@@ -16,6 +16,7 @@ The names in quotes are the Spanish labels the report prints.
 
 ## Known limitations
 
+- A commercial model is not comparable in time with a local one: it includes the network and runs on other hardware. Nor is it pinned by a digest.
 - The benchmark calls `pi` directly; equivalence with `ollama launch pi` has not been checked.
 - `sandbox-exec` is marked as deprecated in macOS.
 - The model can query itself again through the proxy.

@@ -244,11 +244,11 @@ function reproducibilityLines(manifest, records) {
     `- Cuantización: ${code(model.quantization)}`,
     `- Parámetros del modelo: ${codes(model.parameters ?? [])}`,
     `- Contexto efectivo: ${code(model.contextLength)} tokens`,
-    `- Tokens de salida pedidos por respuesta: ${code(output.value)} (${output.source ?? NONE}). Ollama no lo respeta: hay respuestas más largas (ver «Límites conocidos» del README).`,
+    `- Tokens de salida pedidos por respuesta: ${code(output.value)} (${output.source ?? NONE}).${manifest.api ? '' : ' Ollama no lo respeta: hay respuestas más largas (ver «Límites conocidos» del README).'}`,
     `- Razonamiento: ${code(experiment.fixed?.thinking)}`,
     `- Límite de tiempo por ejecución: ${code(experiment.timeLimitSec)} s; repeticiones: ${code(experiment.reps)}`,
     `- pi: ${code(manifest.pi?.version)}`,
-    `- Ollama: ${code(manifest.ollama?.version)}`,
+    manifest.api ? `- API: ${code(manifest.api.provider)}` : `- Ollama: ${code(manifest.ollama?.version)}`,
     `- Banco: código ${code(bench.source)}, commit del primer arranque ${code(bench.commit)}${bench.dirty ? ' con cambios sin confirmar' : ''}`,
     ...(manifest.suites ?? []).map((suite) => `- Suite: ${code(suite.id)}, hash ${code(suite.hash)}, tareas `
       + `${codes(experiment.suites.find((one) => one.id === suite.id)?.tasks ?? [])}`),

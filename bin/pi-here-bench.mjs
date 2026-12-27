@@ -13,6 +13,7 @@ import { acquireLock } from '../src/lock.mjs';
 import { DEFAULT_BASE_URL, ollamaVersion, otherModels, warm } from '../src/ollama.mjs';
 import { piVersion, preflight } from '../src/preflight.mjs';
 import { startProxy } from '../src/proxy.mjs';
+import { apiKey, remoteModel } from '../src/providers.mjs';
 import { ANALYSES, compareCommand } from '../src/compare/command.mjs';
 import { publishReport, readResults, summaryMarkdown, toCsv } from '../src/report.mjs';
 import { DEFAULT_ROOT } from '../src/runenv.mjs';
@@ -148,23 +149,39 @@ async function runLocked(experiment, { results, rehearsal, baseUrl }) {
   };
   log(`${rehearsal ? 'ENSAYO' : 'Experimento'} \`${experiment.name}\` en ${store.dir}: ${store.done.size} ejecuciones ya hechas`);
 
-  const name = experiment.fixed.model.replace(/^ollama\//, '');
+  const remote = remoteModel(experiment.fixed.model);
+  const name = remote ? remote.id : experiment.fixed.model.replace(/^ollama\//, '');
+  const key = remote ? apiKey(remote.provider, { root: ROOT }) : null;
+  // Nothing of Ollama is asked for a remote model.
+  const served = remote ? {
+    warm: async () => ({ digest: manifest.model.digest, contextLength: contextWindow }),
+    otherModels: async () => [],
+    versions: async () => ({ pi: piVersion() }),
+    ready: async () => true,
+    proxy: { model: name, provider: remote.provider, apiKey: key },
+  } : {
+    warm: () => warm(name, { baseUrl }),
+    otherModels: () => otherModels(name, { baseUrl }),
+    versions: async () => ({ pi: piVersion(), ollama: await ollamaVersion({ baseUrl }) }),
+    ready: () => ollamaVersion({ baseUrl }).then(() => true, () => false),
+    proxy: { model: name, upstream: baseUrl },
+  };
   const awake = keepAwake();
   try {
     const outcome = await runExperiment(experiment, {
       arms,
       store,
-      warm: () => warm(name, { baseUrl }),
-      otherModels: () => otherModels(name, { baseUrl }),
-      expected: { digest: manifest.model.digest, contextWindow, pi: manifest.pi.version, ollama: manifest.ollama.version },
-      versions: async () => ({ pi: piVersion(), ollama: await ollamaVersion({ baseUrl }) }),
-      ready: () => ollamaVersion({ baseUrl }).then(() => true, () => false),
+      warm: served.warm,
+      otherModels: served.otherModels,
+      expected: { digest: manifest.model.digest, contextWindow, pi: manifest.pi.version, ollama: manifest.ollama?.version },
+      versions: served.versions,
+      ready: served.ready,
       pauseFile: join(store.dir, 'PAUSE'),
       log,
       conduct: makeConductor({
         tasks, contextWindow, timeLimitMs: experiment.timeLimitSec * 1000, home: homedir(),
         // A new one (a new port) for each attempt.
-        openProxy: () => startProxy({ model: name, upstream: baseUrl }),
+        openProxy: () => startProxy(served.proxy),
         jarDir: join(ROOT, 'data', 'rhino'), log,
         suiteDirs: Object.fromEntries(experiment.suites.map(({ id }) => [id, suiteDirOf(ROOT, id)])),
       }),
